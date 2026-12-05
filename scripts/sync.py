@@ -2,16 +2,19 @@
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""repo/meta.yaml의 sources를 clone/최신화하고 repo/index.yaml을 다시 생성한다.
+"""repo/meta.yaml의 sources를 clone/최신화하고 repo/index.yaml과 repo/routes.yaml을 다시 생성한다.
 
 사용법:
     uv run scripts/sync.py            # fetch 후 인덱싱
-    uv run scripts/sync.py --offline  # fetch 없이 인덱싱만 (include 수정 후 확인용)
+    uv run scripts/sync.py --offline  # fetch 없이 인덱싱만 (meta.yaml 수정 후 확인용)
 
 meta.yaml은 사람이 편집하며 이 스크립트는 읽기만 한다.
-index.yaml은 이 스크립트만 기록한다(source별 commit, skills).
+index.yaml은 이 스크립트만 기록한다(source별 commit, priority, skills).
+routes.yaml은 라우터가 먼저 읽는 축약 인덱스이며 역시 이 스크립트만 기록한다.
 """
 
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,11 +24,25 @@ import yaml
 REPO_DIR = Path(__file__).resolve().parent.parent / "repo"
 META = REPO_DIR / "meta.yaml"
 INDEX = REPO_DIR / "index.yaml"
+ROUTES = REPO_DIR / "routes.yaml"
 HEADER = """\
 # 생성 파일: `uv run scripts/sync.py` 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
 # - sources[].commit 은 인덱싱한 clone 의 HEAD 다.
 # - skills[].path 는 repo/ 기준 스킬 디렉토리, skills[].id 는 <source.id>/<name> 이다.
+# - skills[].category 는 meta.yaml 의 분야, invocation 은 auto(자동 호출 가능) 또는 manual(이름 지정 시만) 이다.
+# - 값이 없는 선택 필드는 키를 생략한다. mentions_keys 는 스킬 파일에 언급된 API 키로, 필수 조건이 아닌 참고 정보다.
 """
+ROUTES_HEADER = """\
+# 생성 파일: `uv run scripts/sync.py` 가 index.yaml 과 함께 기록한다. 직접 고치지 않는다.
+# 라우터가 먼저 읽는 축약 인덱스다. 후보를 좁힌 뒤 상세 정보는 index.yaml 에서 id 로 찾는다.
+# - summary 는 short_description 또는 description 첫 문장이며 200자를 넘으면 자른다.
+# - invocation: manual 스킬은 사용자가 이름을 지정할 때만 고른다. priority 는 클수록 우선하는 동점 판정 값이다.
+# - mentions_keys 는 참고 정보이므로 후보 제외에 쓰지 않는다. subcommands 에서 deprecated 명령은 뺐다.
+# - 값이 없는 category, mentions_keys, subcommands 는 키를 생략한다.
+"""
+SUMMARY_MAX = 200
+KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
+KEY_EXTS = {".md", ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".yaml", ".yml", ".json", ".toml"}
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
@@ -64,42 +81,169 @@ def parse_frontmatter(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
+    try:
+        data = yaml.safe_load((skill_dir / "agents" / "openai.yaml").read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return {}, {}
+    if not isinstance(data, dict):
+        return {}, {}
+    iface, policy = data.get("interface"), data.get("policy")
+    return (iface if isinstance(iface, dict) else {}), (policy if isinstance(policy, dict) else {})
+
+
+def invocation(fm: dict, policy: dict) -> str:
+    # fallback 파서는 값을 문자열로 돌려주므로 truthy 대신 문자열로 비교한다.
+    if str(fm.get("disable-model-invocation")).lower() == "true":
+        return "manual"
+    if str(policy.get("allow_implicit_invocation")).lower() == "false":
+        return "manual"
+    return "auto"
+
+
+def category(src: dict, rel_dir: str) -> str | None:
+    if "category_from_path" in src:
+        parts, i = rel_dir.split("/"), src["category_from_path"]
+        return parts[i] if 0 <= i < len(parts) else None
+    return src.get("category")
+
+
+def subcommands(text: str) -> list[dict]:
+    cmds, header = [], None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        lowered = [c.lower() for c in cells]
+        if lowered[0] == "command" and "description" in lowered:
+            header = cells
+            continue
+        if header is None or set(line) <= set("|-: "):
+            continue
+        name = cells[0].replace("`", "").split()
+        if len(cells) < len(header) or not name:
+            continue
+        cmds.append({"name": name[0], "description": cells[[h.lower() for h in header].index("description")]})
+    return cmds
+
+
+def mentions_keys(skill_dir: Path) -> list[str]:
+    keys = set()
+    for dirpath, dirnames, filenames in os.walk(skill_dir):
+        # 자체 SKILL.md를 가진 하위 디렉토리는 별도 스킬로 인덱싱되므로 건너뛴다.
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in ("node_modules", "test", "tests") and not (Path(dirpath, d) / "SKILL.md").exists()
+        )
+        for name in sorted(filenames):
+            f = Path(dirpath, name)
+            if f.suffix in KEY_EXTS and f.is_file():
+                keys.update(KEY_RE.findall(f.read_text(encoding="utf-8", errors="ignore")))
+    return sorted(keys)
+
+
+def truncate(text: str) -> str:
+    return text if len(text) <= SUMMARY_MAX else text[: SUMMARY_MAX - 1] + "…"
+
+
+def summarize(text: str) -> str:
+    m = re.search(r"[.!?](\s|$)", text)
+    return truncate(text[: m.start() + 1] if m else text)
+
+
+def optional(value) -> str | None:
+    return str(value) if value not in (None, "") else None
+
+
 def index(src: dict) -> list[dict]:
     root = REPO_DIR / src["id"]
-    files = sorted({p for pattern in src["include"] for p in root.glob(pattern)})
+    included = {p for pattern in src["include"] for p in root.glob(pattern)}
+    excluded = set()
+    for pattern in src.get("exclude", []):
+        hits = set(root.glob(pattern))
+        if not hits:
+            print(f"warn: {src['id']}: exclude {pattern} 에 맞는 파일 없음", file=sys.stderr)
+        excluded |= hits
+    files = sorted(included - excluded)
     if not files:
         print(f"warn: {src['id']}: include 에 맞는 SKILL.md 없음", file=sys.stderr)
     skills = []
     for f in files:
-        fm = parse_frontmatter(f.read_text(encoding="utf-8"))
+        text = f.read_text(encoding="utf-8")
+        fm = parse_frontmatter(text)
         name = str(fm.get("name") or f.parent.name)
         desc = " ".join(str(fm.get("description") or "").split())
         if not desc:
             print(f"warn: {f.relative_to(REPO_DIR)}: description 없음", file=sys.stderr)
-        skills.append({
+        cat = category(src, str(f.parent.relative_to(root)))
+        if not cat:
+            print(f"warn: {f.relative_to(REPO_DIR)}: 분야 없음", file=sys.stderr)
+        iface, policy = openai_meta(f.parent)
+        demo = f.parent / "demo"
+        skill = {
             "id": f"{src['id']}/{name}",
             "name": name,
             "path": str(f.parent.relative_to(REPO_DIR)),
+            "category": optional(cat),
+            "invocation": invocation(fm, policy),
             "description": desc,
-        })
+            "short_description": optional(iface.get("short_description")),
+            "default_prompt": optional(iface.get("default_prompt")),
+            "argument_hint": optional(fm.get("argument-hint")),
+            "subcommands": subcommands(text),
+            "mentions_keys": mentions_keys(f.parent),
+            "preview": str((demo / "preview.jpg").relative_to(REPO_DIR)) if (demo / "preview.jpg").is_file() else None,
+            "demo_prompt": str((demo / "PROMPT.md").relative_to(REPO_DIR)) if (demo / "PROMPT.md").is_file() else None,
+        }
+        skills.append({k: v for k, v in skill.items() if v not in (None, [])})
     return skills
+
+
+def route(skill: dict, priority: int) -> dict:
+    r = {
+        "id": skill["id"],
+        "category": skill.get("category"),
+        "summary": truncate(skill["short_description"]) if "short_description" in skill else summarize(skill["description"]),
+        "invocation": skill["invocation"],
+        "priority": priority,
+        "mentions_keys": skill.get("mentions_keys"),
+        # 폐기된 별칭으로 라우팅하지 않도록 routes에서만 뺀다(원문은 index.yaml에 남는다).
+        "subcommands": [
+            {"name": c["name"], "summary": truncate(c["description"])}
+            for c in skill.get("subcommands", [])
+            if "deprecated" not in c["description"].lower()
+        ],
+    }
+    return {k: v for k, v in r.items() if v not in (None, [])}
+
+
+def dump(path: Path, header: str, data: dict) -> None:
+    body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
+    path.write_text(header + body, encoding="utf-8")
 
 
 def main() -> None:
     offline = "--offline" in sys.argv[1:]
     meta = yaml.safe_load(META.read_text(encoding="utf-8"))
     seen: dict[str, str] = {}
-    sources = []
+    names: dict[str, str] = {}
+    sources, routes = [], []
     for src in meta["sources"]:
         if not offline:
             fetch(src)
         commit = git("rev-parse", "HEAD", cwd=REPO_DIR / src["id"])
+        priority = int(src.get("priority", 0))
         skills = index(src)
         for s in skills:
             if s["id"] in seen:
                 print(f"warn: 스킬 id 중복 {s['id']} ({seen[s['id']]}, {s['path']})", file=sys.stderr)
             seen[s["id"]] = s["path"]
-        sources.append({"id": src["id"], "commit": commit, "skills": skills})
+            if names.setdefault(s["name"], src["id"]) != src["id"]:
+                print(f"warn: 스킬 이름 중복 {s['name']} ({names[s['name']]}, {src['id']})", file=sys.stderr)
+            routes.append(route(s, priority))
+        sources.append({"id": src["id"], "commit": commit, "priority": priority, "skills": skills})
         print(f"{src['id']}: {len(skills)} skills @ {commit[:7]}")
 
     known = {s["id"] for s in meta["sources"]}
@@ -107,9 +251,8 @@ def main() -> None:
         if f"{d.parent.name}/{d.name}" not in known:
             print(f"warn: meta.yaml 에 없는 clone {d.relative_to(REPO_DIR)}", file=sys.stderr)
 
-    out = {"version": 1, "sources": sources}
-    body = yaml.safe_dump(out, sort_keys=False, allow_unicode=True, width=1000)
-    INDEX.write_text(HEADER + body, encoding="utf-8")
+    dump(INDEX, HEADER, {"version": 2, "sources": sources})
+    dump(ROUTES, ROUTES_HEADER, {"version": 1, "skills": routes})
     print(f"total: {len(seen)} skills")
 
 

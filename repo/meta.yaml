@@ -4,8 +4,13 @@
 # - url     : clone 주소
 # - branch  : 추적할 브랜치
 # - include : SKILL.md 를 찾을 glob 목록(저장소 루트 기준). 사본이 여러 벌이면 정규 사본 한 벌만 고른다.
+# - exclude : include 와 같은 기준으로 해석하는 glob 목록. 여기에 걸린 SKILL.md 는 인덱스에서 뺀다.
+# - category : 이 source 의 모든 스킬에 붙일 분야
+# - category_from_path : 스킬 디렉토리 경로(저장소 루트 기준)를 / 로 나눈 segment 중 이 번호(0부터)의 값을 분야로 쓴다.
+#   이 필드가 있으면 category 는 무시한다. 둘 다 없으면 분야를 비우고 경고한다.
+# - priority : 정수, 생략 시 0. 값이 클수록 우선하며, 비슷한 후보가 여럿일 때 동점 판정에만 쓴다.
 #
-# 수정 후 `uv run scripts/sync.py` 를 실행하면 index.yaml 이 다시 생성된다.
+# 수정 후 `uv run scripts/sync.py` 를 실행하면 index.yaml 과 routes.yaml 이 다시 생성된다.
 # commit 과 스킬 목록은 index.yaml 에 기록되므로 이 파일에는 적지 않는다.
 version: 1
 sources:
@@ -13,38 +18,50 @@ sources:
   url: https://github.com/emilkowalski/skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  category: motion
 
 - id: ConardLi/garden-skills
   url: https://github.com/ConardLi/garden-skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  category: general
 
 - id: elayadesign/ai-design-skills
   url: https://github.com/elayadesign/ai-design-skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  category: web-design
 
 # 웹 디자인 외에 game-development, 3d, codex 등 여러 분야의 스킬을 포함한다.
 - id: MengTo/Skills
   url: https://github.com/MengTo/Skills.git
   branch: main
   include: [agent-skills/*/*/SKILL.md]
+  exclude:
+  - agent-skills/game-development/*/SKILL.md
+  - agent-skills/game-combat/*/SKILL.md
+  - agent-skills/codex/*/SKILL.md
+  - agent-skills/workflow/*/SKILL.md
+  category_from_path: 1
 
 - id: jakubkrehel/skills
   url: https://github.com/jakubkrehel/skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  category: ui-design
 
 # 하위 스킬(tastemaker/ideagram)이 있어 재귀 glob 을 쓴다.
 - id: codeswithroh/tastemaker
   url: https://github.com/codeswithroh/tastemaker.git
   branch: main
   include: [skills/**/SKILL.md]
+  category: visual-style
 
 - id: Owl-Listener/designer-skills
   url: https://github.com/Owl-Listener/designer-skills.git
   branch: main
   include: ['*/skills/*/SKILL.md']
+  category_from_path: 0
 
 # 문서, 개발 스킬을 제외하고 디자인 스킬만 경로로 지정한다.
 - id: anthropics/skills
@@ -57,20 +74,24 @@ sources:
   - skills/brand-guidelines/SKILL.md
   - skills/theme-factory/SKILL.md
   - skills/web-artifacts-builder/SKILL.md
+  category: general
 
 # cli/assets/skills 는 사본이므로 .claude/skills 만 쓴다.
 - id: nextlevelbuilder/ui-ux-pro-max-skill
   url: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git
   branch: main
   include: [.claude/skills/*/SKILL.md]
+  category: ui-design
 
 - id: Leonxlnx/taste-skill
   url: https://github.com/Leonxlnx/taste-skill.git
   branch: main
   include: [skills/*/SKILL.md]
+  category: web-design
 
 # 에이전트별 사본(.claude/, .cursor/ 등)이 20여 벌 있어 plugin/skills 만 쓴다.
 - id: pbakaus/impeccable
   url: https://github.com/pbakaus/impeccable.git
   branch: main
   include: [plugin/skills/*/SKILL.md]
+  category: ui-design
