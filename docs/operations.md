@@ -18,22 +18,22 @@ uv run scripts/sync.py --offline  # fetch 없이 index.yaml, routes.yaml만 재�
 - 옵션 없는 실행은 clone이 없는 source를 clone하고, 있는 source는 fetch 후 `reset --hard FETCH_HEAD`로 upstream 상태에 맞춘다.
 - `--offline`은 clone이 이미 있어야 한다. clone이 없는 source가 meta.yaml에 있으면 실패한다.
 
-## source 추가 절차
+## source 관리
 
-1. 저장소의 SKILL.md 위치와 배포용 사본 여부를 확인한다. 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 추가하지 않는다.
-2. `repo/meta.yaml`에 `id`, `url`, `branch`, `include`를 적는다. 사본이 여러 벌이면 정규 사본 한 벌만 `include`로 고른다.
-3. 분야를 정한다. 폴더 구조에 분야가 있으면 `category_from_path`(0부터 세는 segment 번호), 없으면 `category`를 적는다. 새 분야 이름이면 `category_groups`의 알맞은 그룹에도 넣는다.
-4. 빼고 싶은 범주가 있으면 `exclude`에 glob을 적는다.
-5. 옵션 없이 `uv run scripts/sync.py`를 실행해 새 source를 clone하고 인덱스를 만든다.
-6. stdout의 새 source 스킬 수와 stderr 경고(include 결과 없음, 분야 없음, 그룹 없음, id 중복 등)를 확인한다.
-7. 설정을 고치는 동안에는 `uv run scripts/sync.py --offline`으로 다시 확인한다.
-8. `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다.
+source 추가, 제거, 최신화는 `managing-skills` 스킬로 한다. 절차 상세(분석 기준, 확인 항목, 검증, 되돌리기)는 `.agents/skills/managing-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
 
-## source 제거 절차
+| 하려는 일 | 호출 |
+|---|---|
+| 주소로 추가 | `/managing-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
+| meta.yaml에 직접 적은 항목 마무리 | `repo/meta.yaml`에 `url`(또는 `id`)만 적고 `/managing-skills`를 입력 없이 실행 |
+| 제거 | `/managing-skills remove <owner>/<repo>` |
+| 전체 최신화 | `/managing-skills refresh` |
+| 등록 현황 | `/managing-skills status` 또는 입력 없이 실행 |
 
-1. `repo/meta.yaml`에서 항목을 지운다.
-2. `uv run scripts/sync.py --offline`을 실행한다. 남은 clone마다 "meta.yaml 에 없는 clone" 경고가 나온다.
-3. 필요하면 `repo/<owner>/<repo>/`를 직접 삭제한다.
+- 스킬은 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. push는 하지 않는다.
+- Codex에서는 같은 스킬을 `.agents/skills/`에서 찾는다.
+
+손으로 등록할 때는 `repo/AGENTS.md`의 meta.yaml 편집 패턴과 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
 
 ## 환경 변수
 

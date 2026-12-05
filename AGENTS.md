@@ -2,7 +2,7 @@
 
 ## 개요
 
-여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
+여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. source의 추가, 제거, 최신화는 프로젝트 스킬 `managing-skills`(`.agents/skills/managing-skills/`)가 맡는다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
 
 ## 프로젝트 구조
 
@@ -16,7 +16,7 @@ design-router/
 │   ├── security.md               ← 외부 저장소 텍스트 취급 원칙
 │   ├── standards.md              ← 반드시 지킬 규칙, 커밋 규칙, 검증 기준
 │   ├── engineering-notes.md      ← 저장소별 함정, 파서 동작 메커니즘
-│   ├── operations.md             ← 실행 명령, source 추가 절차
+│   ├── operations.md             ← 실행 명령, source 관리 방법
 │   ├── contracts.md              ← meta.yaml, index.yaml, routes.yaml 형식과 경고
 │   └── tracking/
 │       ├── status.md             ← 구현 현황과 남은 일
@@ -24,6 +24,8 @@ design-router/
 │       │   ├── index.md          ← 결정 기록 목록
 │       │   └── NNNN-<slug>.md     ← 개별 결정 기록
 │       └── findings.md           ← 아직 해결하지 않은 문제
+├── .agents/skills/managing-skills/ ← source 추가, 제거, 최신화, 현황 스킬 (Codex)
+├── .claude/skills/managing-skills  ← 위 폴더를 가리키는 링크 (Claude Code)
 ├── scripts/
 │   └── AGENTS.md                 ← sync.py의 범위, 불변 조건, 테스트 기준
 └── repo/
@@ -44,7 +46,8 @@ design-router/
 
 - 모든 작업: `docs/standards.md`, `docs/engineering-notes.md`, 수정할 디렉토리의 `AGENTS.md`
 - `sync.py`의 추출 규칙을 바꿀 때: `docs/business-rules.md`의 해당 규칙, `docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다.
-- source를 추가하거나 `include`, `exclude`를 고칠 때: `docs/engineering-notes.md`의 배포용 사본 함정, `docs/operations.md`의 source 추가 절차
+- source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-skills` 스킬을 쓴다. 손으로 고칠 때는 `docs/engineering-notes.md`의 배포용 사본 함정과 `docs/operations.md`를 본다.
+- `managing-skills` 스킬을 고칠 때: `.agents/skills/managing-skills/SKILL.md`, 같은 폴더의 `references/`
 - 검증할 때: 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
 
 ## 문제 처리

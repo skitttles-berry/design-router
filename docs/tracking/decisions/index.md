@@ -8,3 +8,4 @@
 | 0004 | [라우팅용 축약 인덱스를 별도 파일로 둔다](0004-separate-routes-index.md) |
 | 0005 | [저장소 고유 분야 위에 공통 그룹을 별도 필드로 둔다](0005-category-groups.md) |
 | 0006 | [문서에 등록 목록 전체의 수치를 적지 않는다](0006-no-volatile-counts-in-docs.md) |
+| 0007 | [managing-skills 스킬이 meta.yaml을 편집한다](0007-managing-skills-edits-meta.md) |

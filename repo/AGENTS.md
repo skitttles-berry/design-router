@@ -4,7 +4,7 @@
 
 | 경로 | 성격 | 누가 쓰는가 |
 |---|---|---|
-| `meta.yaml` | 선언 파일: 수집 source 목록과 source별 include, exclude, 분야, 우선순위 | 사람 |
+| `meta.yaml` | 선언 파일: 수집 source 목록과 source별 include, exclude, 분야, 우선순위, 공통 그룹 대응표 | 사람, managing-skills 스킬 |
 | `index.yaml` | 생성 파일: 스킬별 상세 메타데이터 (version 2) | `scripts/sync.py`만 |
 | `routes.yaml` | 생성 파일: 라우터가 먼저 읽는 축약 인덱스 (version 1) | `scripts/sync.py`만 |
 | `<owner>/<repo>/` | upstream shallow clone, git 미추적 | git (sync가 clone, fetch, reset) |
@@ -24,6 +24,7 @@
 
 ## meta.yaml 편집 패턴
 
+- source 추가, 제거, 최신화는 `managing-skills` 스킬로 한다. 스킬은 아래 패턴을 따라 항목을 만들고 확인을 한 번 받은 뒤 커밋한다.
 - 사본이 여러 벌인 저장소는 정규 사본 한 벌만 `include`로 지정한다. 2026-12-05 기준으로 impeccable은 `plugin/skills`, ui-ux-pro-max는 `.claude/skills`, anthropics는 디자인 스킬을 경로로 하나씩 지정한다.
 - 폴더 구조에 분야가 있으면 `category_from_path`를 쓴다 (MengTo 1, Owl-Listener 0). segment 번호는 저장소 루트 기준 스킬 디렉토리 경로에서 센다.
 - 범주를 빼려면 `exclude` glob을 쓴다 (MengTo의 `agent-skills/<범주>/*/SKILL.md`).
@@ -34,7 +35,7 @@
 ## 확인 기준
 
 meta.yaml을 고친 뒤 확인할 사항:
-- `uv run scripts/sync.py --offline`을 실행한다. 새 source를 추가했다면 옵션 없이 실행한다.
+- `uv run scripts/sync.py --offline`을 실행한다. 손으로 새 source를 추가했다면 clone이 없으므로 옵션 없이 실행한다. managing-skills 스킬은 clone을 먼저 받아 두므로 `--offline`으로 검증한다.
 - 고친 source의 스킬 수를 확인한다.
 - include 결과 없음, exclude 결과 없음, 분야 없음, 그룹 없음 경고가 없는지 확인한다.
 - 고치지 않은 source의 스킬 수가 그대로인지 확인한다.

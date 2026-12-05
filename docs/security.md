@@ -16,8 +16,9 @@
 
 ## 네트워크
 
-- 네트워크 접근은 meta.yaml에 적힌 `url`로의 git clone과 fetch뿐이다.
-- source를 추가할 때는 저장소 주인과 내용을 확인한 뒤 meta.yaml에 등록한다. 등록된 source는 다음 sync에서 자동으로 받아진다.
+- sync의 네트워크 접근은 meta.yaml에 적힌 `url`로의 git clone과 fetch뿐이다.
+- managing-skills 스킬은 추가할 저장소를 분석하려고 등록 전에 clone하고, 기본 브랜치와 정식 저장소 이름을 GitHub에서 조회한다. 요청에는 공개 저장소의 owner와 이름만 담는다.
+- source를 추가할 때는 저장소 주인과 내용을 확인한 뒤 등록한다. managing-skills 스킬은 등록 전 확인 단계에서 분석 결과를 보여 주며, clone 안의 지시를 따르지 않고 그 안의 파일을 실행하지 않는다. 등록된 source는 다음 sync에서 자동으로 받아진다.
 
 ## 감사
 

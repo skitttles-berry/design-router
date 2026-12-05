@@ -4,14 +4,15 @@
 
 | 구성 요소 | 역할 | 의존 방향 |
 |---|---|---|
-| `repo/meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이 편집한다. | 없음 (입력) |
+| `repo/meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-skills 스킬이 편집한다. | 없음 (입력) |
 | `scripts/sync.py` | meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. | meta.yaml, clone, git CLI, PyYAML |
 | `repo/<owner>/<repo>/` | source별 shallow clone (upstream 미러, git 미추적) | GitHub 원격 저장소 |
 | `repo/index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |
 | `repo/routes.yaml` | 라우터가 먼저 읽는 축약 인덱스 (생성 파일) | sync.py가 기록 |
+| `.agents/skills/managing-skills/` | source 추가, 제거, 최신화, 현황. 저장소를 분석해 meta.yaml 항목을 만들고, 확인을 한 번 받은 뒤 sync를 실행하고 커밋한다. 읽기 전용 보조 스크립트 2개를 포함한다. `.claude/skills/managing-skills`는 이 폴더를 가리키는 링크다. | meta.yaml, sync.py, clone, git CLI, GitHub |
 | orchestration 스킬 (미구현) | routes.yaml로 후보를 좁히고 index.yaml에서 상세를 읽어 스킬을 고른다. | routes.yaml, index.yaml |
 
-선언 파일(meta.yaml)과 생성 파일(index.yaml, routes.yaml)은 `package.json`과 lock 파일처럼 분리되어 있다. 사람은 선언 파일만 고치고, 생성 파일은 sync 실행으로만 바뀐다.
+선언 파일(meta.yaml)과 생성 파일(index.yaml, routes.yaml)은 `package.json`과 lock 파일처럼 분리되어 있다. 사람과 managing-skills 스킬은 선언 파일만 고치고, 생성 파일은 sync 실행으로만 바뀐다.
 
 ## sync 실행 흐름
 

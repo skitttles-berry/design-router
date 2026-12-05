@@ -1,6 +1,6 @@
 # 외부 계약
 
-이 프로젝트의 외부 소비자는 두 종류다. 사람은 `repo/meta.yaml`을 편집하고 sync CLI를 실행한다. orchestration 스킬(라우터)은 `repo/routes.yaml`과 `repo/index.yaml`을 읽는다.
+이 프로젝트의 외부 소비자는 두 종류다. 사람과 managing-skills 스킬은 `repo/meta.yaml`을 편집하고 sync CLI를 실행한다. orchestration 스킬(라우터)은 `repo/routes.yaml`과 `repo/index.yaml`을 읽는다.
 
 ## 공통 규칙
 

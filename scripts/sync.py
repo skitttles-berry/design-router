@@ -8,7 +8,7 @@
     uv run scripts/sync.py            # fetch 후 인덱싱
     uv run scripts/sync.py --offline  # fetch 없이 인덱싱만 (meta.yaml 수정 후 확인용)
 
-meta.yaml은 사람이 편집하며 이 스크립트는 읽기만 한다.
+meta.yaml은 사람이나 managing-skills 스킬이 편집하며 이 스크립트는 읽기만 한다.
 index.yaml은 이 스크립트만 기록한다(source별 commit, priority, skills).
 routes.yaml은 라우터가 먼저 읽는 축약 인덱스이며 역시 이 스크립트만 기록한다.
 """
