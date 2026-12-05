@@ -1,0 +1,76 @@
+# 디자인 스킬 저장소 레지스트리 (사람이 편집하는 파일)
+#
+# - id      : <owner>/<repo>. repo/ 아래 clone 경로와 같다.
+# - url     : clone 주소
+# - branch  : 추적할 브랜치
+# - include : SKILL.md 를 찾을 glob 목록(저장소 루트 기준). 사본이 여러 벌이면 정규 사본 한 벌만 고른다.
+#
+# 수정 후 `uv run scripts/sync.py` 를 실행하면 index.yaml 이 다시 생성된다.
+# commit 과 스킬 목록은 index.yaml 에 기록되므로 이 파일에는 적지 않는다.
+version: 1
+sources:
+- id: emilkowalski/skills
+  url: https://github.com/emilkowalski/skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+
+- id: ConardLi/garden-skills
+  url: https://github.com/ConardLi/garden-skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+
+- id: elayadesign/ai-design-skills
+  url: https://github.com/elayadesign/ai-design-skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+
+# 웹 디자인 외에 game-development, 3d, codex 등 여러 분야의 스킬을 포함한다.
+- id: MengTo/Skills
+  url: https://github.com/MengTo/Skills.git
+  branch: main
+  include: [agent-skills/*/*/SKILL.md]
+
+- id: jakubkrehel/skills
+  url: https://github.com/jakubkrehel/skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+
+# 하위 스킬(tastemaker/ideagram)이 있어 재귀 glob 을 쓴다.
+- id: codeswithroh/tastemaker
+  url: https://github.com/codeswithroh/tastemaker.git
+  branch: main
+  include: [skills/**/SKILL.md]
+
+- id: Owl-Listener/designer-skills
+  url: https://github.com/Owl-Listener/designer-skills.git
+  branch: main
+  include: ['*/skills/*/SKILL.md']
+
+# 문서, 개발 스킬을 제외하고 디자인 스킬만 경로로 지정한다.
+- id: anthropics/skills
+  url: https://github.com/anthropics/skills.git
+  branch: main
+  include:
+  - skills/frontend-design/SKILL.md
+  - skills/canvas-design/SKILL.md
+  - skills/algorithmic-art/SKILL.md
+  - skills/brand-guidelines/SKILL.md
+  - skills/theme-factory/SKILL.md
+  - skills/web-artifacts-builder/SKILL.md
+
+# cli/assets/skills 는 사본이므로 .claude/skills 만 쓴다.
+- id: nextlevelbuilder/ui-ux-pro-max-skill
+  url: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git
+  branch: main
+  include: [.claude/skills/*/SKILL.md]
+
+- id: Leonxlnx/taste-skill
+  url: https://github.com/Leonxlnx/taste-skill.git
+  branch: main
+  include: [skills/*/SKILL.md]
+
+# 에이전트별 사본(.claude/, .cursor/ 등)이 20여 벌 있어 plugin/skills 만 쓴다.
+- id: pbakaus/impeccable
+  url: https://github.com/pbakaus/impeccable.git
+  branch: main
+  include: [plugin/skills/*/SKILL.md]
