@@ -1,4 +1,7 @@
 # 외부 스킬 저장소 clone (meta.yaml 만 추적)
 /repo/*/
 
+# 에이전트 도구
 .serena
+# dryforge 작업 문서
+.dryforge/
