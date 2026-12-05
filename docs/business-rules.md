@@ -1,0 +1,66 @@
+# 도메인 규칙
+
+## 용어
+
+- **source**: 수집 대상 저장소 하나. 식별자는 `<owner>/<repo>`이며 clone 경로 `repo/<owner>/<repo>/`와 같다.
+- **skill**: source 안의 SKILL.md 하나. 식별자는 `<source.id>/<name>`이다. `name`은 frontmatter `name`이며, 없으면 SKILL.md가 있는 디렉토리 이름이다.
+- **category(분야)**: 스킬이 속한 분야. 저장소마다 고유 명칭을 그대로 쓰며 공통 체계로 통일하지 않는다. 그래서 `web-design`(MengTo)과 `ui-design`(Owl-Listener, jakubkrehel 등)처럼 비슷한 분야가 다른 이름으로 공존한다.
+- **invocation**: `auto`는 라우터가 자동으로 고를 수 있는 스킬, `manual`은 사용자가 이름을 지정했을 때만 쓰는 스킬이다.
+- **subcommand**: 스킬 하나 안의 하위 명령 (예: impeccable의 `typeset`, `polish`). 라우팅 단위가 스킬보다 작아지는 경우다.
+
+## 수집 규칙
+
+- 한 source에서 인덱싱하는 SKILL.md는 `include` glob에 걸리고 `exclude` glob에 걸리지 않는 파일이다. 둘 다에 걸리면 제외한다.
+- 저장소가 배포용 사본(에이전트별 디렉토리 등)을 여러 벌 두면 정규 사본 한 벌만 `include`로 고른다. 같은 스킬이 두 번 인덱싱되면 안 된다.
+- 현재 MengTo/Skills에서 `game-development`, `game-combat`, `codex`, `workflow` 범주를 제외한다. 영상(`video-editing`, `procedural-film`, `media`), `3d`, `illustration`은 웹 3D 히어로나 일러스트 제작에 쓰일 수 있어 유지한다.
+- 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 수집 대상이 아니다.
+- skill id는 전역에서 유일해야 한다. `name`은 source가 달라도 겹칠 수 있으며(현재 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
+
+## 분야 결정
+
+1. source에 `category_from_path`(0부터 세는 정수)가 있으면, 저장소 루트 기준 스킬 디렉토리 경로를 `/`로 나눈 segment 중 그 번호의 값을 분야로 쓴다. 이때 `category`는 무시한다.
+   - MengTo/Skills: `agent-skills/<category>/<skill>`이므로 1
+   - Owl-Listener/designer-skills: `<plugin>/skills/<skill>`이므로 0
+2. `category_from_path`가 없으면 `category` 값을 쓴다.
+3. 둘 다 없거나, 번호가 음수이거나 segment 개수 이상이면 분야를 비운다.
+
+`general`(ConardLi/garden-skills, anthropics/skills)은 글, 이미지, 웹, 브랜드가 섞인 source에 붙인 값이라 후보를 좁히지 못한다.
+
+## 자동 호출 판정
+
+다음 중 하나라도 해당하면 `manual`, 아니면 `auto`다.
+- frontmatter `disable-model-invocation` 값을 문자열로 바꿔 소문자로 만든 결과가 `true`다.
+- `agents/openai.yaml`의 `policy.allow_implicit_invocation` 값을 문자열로 바꿔 소문자로 만든 결과가 `false`다.
+
+문자열 `"false"`인 `disable-model-invocation`은 `auto`다. `user-invocable: true`는 사용자가 직접 호출할 수 있다는 뜻일 뿐 자동 호출을 막지 않으므로 `auto`다. 현재 `manual`은 12개(emilkowalski 5, jakubkrehel 7)다.
+
+`manual` 스킬은 라우팅 후보 목록에서 빠지지 않는다. 라우터는 사용자가 이름을 지정한 경우에만 고른다.
+
+## 하위 명령
+
+- SKILL.md 본문에서 첫 칸이 `Command`(대소문자 무시)이고 `Description` 열이 있는 표를 명령표로 본다.
+- 명령 이름은 첫 칸의 backtick을 벗긴 뒤 첫 단어다. `` `generate [n] [action] [element]` ``는 `generate`가 된다.
+- 칸 수가 헤더보다 적은 행은 버린다.
+- 상세 인덱스에는 표의 모든 행을 남긴다. 라우팅 인덱스에서는 설명에 `deprecated`(대소문자 무시)가 들어간 명령을 뺀다. 폐기된 별칭으로 라우팅하지 않기 위해서다. 현재 impeccable은 24개 중 `craft`를 뺀 23개가 라우팅 대상이다.
+
+## 요약
+
+- `agents/openai.yaml`의 `interface.short_description`이 있으면 그대로 쓴다.
+- 없으면 description의 첫 문장을 쓴다. 첫 문장은 처음으로 `.`, `!`, `?` 뒤에 공백이 오거나 문자열이 끝나는 지점까지다. `v1.2`처럼 문장 부호 뒤에 공백이 없으면 끊지 않는다. 끊을 지점이 없으면 description 전체를 쓴다.
+- 결과가 200자를 넘으면 앞 199자에 `…`를 붙여 정확히 200자로 만든다. 하위 명령 요약에도 같은 규칙을 적용한다.
+
+## API 키 언급
+
+- 스킬 디렉토리 아래 텍스트 파일(`.md .py .js .mjs .cjs .ts .sh .yaml .yml .json .toml`)에서 `\b[A-Z][A-Z0-9_]*_API_KEY\b`에 걸리는 이름을 모아 정렬하고 중복을 없앤다.
+- `test`, `tests`, `node_modules` 디렉토리와 자체 SKILL.md를 가진 하위 디렉토리(별도 스킬)는 건너뛴다.
+- 이 값은 필수 키 목록이 아니다. 선택 키(예: tastemaker의 `PIXABAY_API_KEY`는 키 없이도 동작)와 대체 키(예: ui-ux-pro-max `design`은 공급자별 키 5개 중 하나만 있으면 됨)가 섞여 있다. 라우터는 이 값으로 후보를 제외하지 않고, 스킬을 고른 뒤 키가 필요할 수 있다고 안내하는 데만 쓴다.
+
+## 우선순위
+
+- source 단위 정수이며 생략하면 0이다. 값이 클수록 우선한다.
+- 라우터가 비슷한 후보 여럿을 두고 고를 때만 동점 판정에 쓴다. 설명 적합도보다 앞서지 않는다.
+- 현재 모든 source가 0이다.
+
+## 미리보기
+
+스킬 디렉토리에 `demo/preview.jpg`가 있으면 그 경로를, `demo/PROMPT.md`가 있으면 그 경로를 기록한다. 스타일을 시각적으로 고르는 요청에 쓴다. 현재 MengTo에서 `demo/`가 있는 스킬은 모두 두 파일을 갖는다.

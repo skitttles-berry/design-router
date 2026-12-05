@@ -1,49 +1,58 @@
-# CLAUDE.md
+# design-router
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+## 개요
 
-## 목표
+여러 GitHub 디자인 스킬 저장소(현재 11개, 인덱싱 스킬 365개)를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
 
-여러 디자인 스킬 저장소를 한곳에 모으고, 하나의 orchestration 스킬이 요청을 분석해 알맞은 스킬로 라우팅하게 한다. orchestration 스킬은 아직 구현하지 않았다.
+## 프로젝트 구조
 
-## 명령
-
-```bash
-uv run scripts/sync.py            # 모든 source를 clone 또는 fetch한 뒤 index.yaml, routes.yaml 재생성
-uv run scripts/sync.py --offline  # fetch 없이 index.yaml, routes.yaml만 재생성 (meta.yaml 수정 확인용)
+```
+design-router/
+├── CLAUDE.md                     ← Claude Code 진입 문서 (AGENTS.md와 동일)
+├── AGENTS.md                     ← Codex 진입 문서 (CLAUDE.md와 동일)
+├── docs/
+│   ├── architecture.md           ← 구성 요소, sync 실행 흐름
+│   ├── business-rules.md         ← 수집, 분야, 자동 호출, 요약, 우선순위 규칙
+│   ├── security.md               ← 외부 저장소 텍스트 취급 원칙
+│   ├── standards.md              ← 반드시 지킬 규칙, 커밋 규칙, 검증 기준
+│   ├── engineering-notes.md      ← 저장소별 함정, 파서 동작 메커니즘
+│   ├── operations.md             ← 실행 명령, source 추가 절차
+│   ├── contracts.md              ← meta.yaml, index.yaml, routes.yaml 형식과 경고
+│   └── tracking/
+│       ├── status.md             ← 구현 현황과 남은 일
+│       ├── decisions/
+│       │   ├── index.md          ← 결정 기록 목록
+│       │   └── NNNN-<slug>.md     ← 개별 결정 기록
+│       └── findings.md           ← 아직 해결하지 않은 문제
+├── scripts/
+│   └── AGENTS.md                 ← sync.py의 범위, 불변 조건, 테스트 기준
+└── repo/
+    └── AGENTS.md                 ← 선언 파일, 생성 파일, clone 미러의 경계
 ```
 
-`uv`가 PEP 723 인라인 의존성(`pyyaml`)을 자동 설치하므로 별도 설치 단계가 없다. 빌드, 린트, 테스트 설정은 없다.
+## 반드시 지킬 규칙
 
-## 구조
+- `repo/index.yaml`과 `repo/routes.yaml`은 손으로 고치지 않는다. `uv run scripts/sync.py`만 이 두 파일을 기록한다.
+- `repo/<owner>/<repo>/` clone은 수정하지 않는다. upstream 미러이며 sync가 `reset --hard`로 로컬 변경을 덮어쓴다.
+- 입력이 같으면 sync 출력은 바이트 단위로 같아야 한다. 파일 시스템 순회 결과는 반드시 정렬한다.
+- 의존성은 PEP 723 인라인 `pyyaml>=6` 하나만 쓴다.
+- 커밋 메시지는 Conventional Commits 형식의 한국어 50자 이내 명사형 제목을 쓰고, `Co-Authored-By` 같은 트레일러를 붙이지 않는다.
 
-선언 파일과 생성 파일을 분리한다(`package.json`과 lock 파일의 관계와 같다).
+전체 규칙은 `docs/standards.md`에 있다.
 
-- `repo/meta.yaml`: 수집 저장소 목록. 사람이 편집하고 `sync.py`는 읽기만 한다. 필드는 `sources[].id`, `url`, `branch`, `include`이며 주석을 자유롭게 적을 수 있다. 선택 필드는 다음과 같다.
-  - `exclude`: `include`와 같은 기준(저장소 루트)의 glob 목록. 걸린 SKILL.md는 인덱스에서 뺀다. `include`와 `exclude`에 모두 걸리면 제외한다.
-  - `category`: source의 모든 스킬에 붙일 분야.
-  - `category_from_path`: 스킬 디렉토리 경로(저장소 루트 기준)를 `/`로 나눈 segment 중 이 번호(0부터)의 값을 분야로 쓴다. 있으면 `category`를 무시한다. 번호가 경로 길이를 넘으면 분야를 비운다.
-  - `priority`: 정수, 생략 시 0. 값이 클수록 우선하며, 비슷한 후보가 여럿일 때 동점 판정에 쓴다.
-- `repo/index.yaml`: `sync.py`가 생성하는 상세 스킬 인덱스(`version: 2`). source별 `commit`, `priority`와 `skills[]`를 기록한다. `skills[]` 필드는 `id`, `name`, `path`, `category`, `invocation`(`auto` 또는 `manual`), `description`, `short_description`, `default_prompt`, `argument_hint`, `subcommands`, `mentions_keys`, `preview`, `demo_prompt`이며, 값이 없는 선택 필드는 키를 생략한다. `mentions_keys`는 스킬 파일에 언급된 API 키 이름이다. 필수 키를 뜻하지 않는 참고 정보이므로 라우터는 이 값으로 후보를 거르지 않는다.
-- `repo/routes.yaml`: `sync.py`가 생성하는 라우팅용 축약 인덱스. orchestration 스킬은 이 파일을 먼저 읽어 후보를 좁히고, 필요한 스킬의 상세 정보만 `index.yaml`에서 찾는다. 필드는 `id`, `category`, `summary`, `invocation`, `priority`, `mentions_keys`, `subcommands`이다. `invocation: manual` 스킬도 빼지 않고 표시만 하며, deprecated 하위 명령은 제외한다.
-- `index.yaml`과 `routes.yaml`은 `sync.py`만 기록하므로 직접 고치지 않는다. upstream 변경이 없으면 재실행해도 두 파일의 내용이 바뀌지 않는다.
-- `repo/<owner>/<repo>/`: `source.id`와 같은 경로의 shallow clone. git에서 추적하지 않는다(`.gitignore`). upstream 미러이므로 직접 수정하지 않는다. `sync.py`가 `fetch` 후 `reset --hard FETCH_HEAD`로 로컬 변경을 덮어쓴다.
-- `skills[].path`는 `repo/` 기준 스킬 디렉토리, `skills[].id`는 `<source.id>/<name>`이다.
+## 작업 전 확인
 
-## source 추가 시 주의
+- 모든 작업: `docs/standards.md`, `docs/engineering-notes.md`, 수정할 디렉토리의 `AGENTS.md`
+- `sync.py`의 추출 규칙을 바꿀 때: `docs/business-rules.md`의 해당 규칙, `docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다.
+- source를 추가하거나 `include`, `exclude`를 고칠 때: `docs/engineering-notes.md`의 배포용 사본 함정, `docs/operations.md`의 source 추가 절차
+- 검증할 때: 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
 
-저장소마다 SKILL.md 위치가 다르고, 배포용 사본을 여러 벌 두는 경우가 있다. `include` glob으로 정규 사본 한 벌만 고르고, 필요하면 `exclude`로 범주를 뺀다. 새 source에는 분야 설정(`category` 또는 `category_from_path`)이 필요하다.
+## 문제 처리
 
-- `pbakaus/impeccable`: 에이전트별 사본(`.claude/`, `.cursor/` 등 20여 개) 중 `plugin/skills`만 사용
-- `nextlevelbuilder/ui-ux-pro-max-skill`: `.claude/skills`만 사용 (`cli/assets/skills`는 사본)
-- `anthropics/skills`: 문서, 개발 스킬을 제외하고 디자인 스킬만 경로로 지정
-- `MengTo/Skills`: `exclude`로 game-development, game-combat, codex, workflow 범주 제외
-- 스킬 파일 없이 원격 레지스트리만 제공하는 저장소(예: `ibelick/ui-skills`)는 대상이 아니다.
+다음은 즉시 사용자에게 알린다.
+- 두 번 연속 실행한 sync 결과가 다르다 (결정성 붕괴).
+- 수정한 적 없는 source의 스킬 수가 크게 줄거나 0이 된다 (include, exclude 오작동 또는 upstream 구조 변경).
+- sync가 clone 밖의 파일을 덮어쓰거나, meta.yaml을 기록한다.
+- routes.yaml에서 기존 필드가 사라지거나 의미가 바뀐다.
 
-`sync.py`는 include 결과 없음, exclude 패턴 결과 없음, description 누락, 분야 없음, 스킬 id 중복, source 간 스킬 이름 중복, meta.yaml에 없는 clone을 stderr 경고로 알린다. source를 제거해도 clone은 자동 삭제하지 않는다.
-
-## 미정 사항
-
-- orchestration 스킬의 위치와 형식
-- Owl-Listener `*/commands/*.md` 워크플로 command 수집
-- description 속 "For X use Y" 형식의 스킬 간 상호 참조 구조화
+그 밖의 문제는 `docs/tracking/findings.md`에 기록한다.

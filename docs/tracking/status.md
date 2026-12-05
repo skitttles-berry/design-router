@@ -1,0 +1,22 @@
+# 진행 현황
+
+## 완료
+
+- source 수집과 상세 인덱스 생성: source 11개, 인덱싱 스킬 365개(MengTo 게임, codex, workflow 범주 69개 제외 후).
+- 라우팅 메타데이터 추출: 분야, 자동 호출 여부(manual 12개), openai.yaml 짧은 설명과 기본 프롬프트, argument-hint, 하위 명령(impeccable 24개), API 키 언급, 미리보기 경로.
+- 라우팅용 축약 인덱스 `repo/routes.yaml` 생성 (365개, impeccable 하위 명령 23개).
+- 경고: 이름 중복, 분야 없음, exclude 결과 없음 추가.
+
+검증 상태: 자동 테스트는 없다. `uv run scripts/sync.py --offline`의 종료 코드 0, 위 수치, 두 번 실행 결과의 해시 일치를 수동으로 확인했다. 추출 함수별 단위 테스트는 저장소에 없다(빌드됨, 자동 테스트 없음).
+
+## 남은 일 (우선순위순)
+
+1. orchestration(라우터) 스킬 구현. 위치와 형식은 미정이며, routes.yaml로 후보를 좁히고 index.yaml에서 상세를 읽는 구조를 전제로 한다.
+2. Owl-Listener `*/commands/*.md` 워크플로 34개를 라우팅 단위로 수집. 여러 스킬을 순서대로 호출하는 복합 요청에 쓴다.
+3. description 속 "For X use Y" 형식의 스킬 간 상호 참조(약 121개)를 `see_also` 같은 필드로 구조화.
+4. 필요해지면 Owl-Listener `plugin.json`의 범주 설명과 keywords 수집.
+5. 저장소 고유 분야를 공통 체계로 통일할지 라우터 품질을 본 뒤 재검토.
+
+## 막힌 점
+
+없음.
