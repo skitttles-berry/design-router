@@ -10,9 +10,21 @@
 #   이 필드가 있으면 category 는 무시한다. 둘 다 없으면 분야를 비우고 경고한다.
 # - priority : 정수, 생략 시 0. 값이 클수록 우선하며, 비슷한 후보가 여럿일 때 동점 판정에만 쓴다.
 #
+# category_groups : 저장소마다 다른 분야 이름을 공통 그룹으로 묶는다(그룹: [분야, ...]).
+#   한 분야는 한 그룹에만 넣는다. 그룹에 없는 분야가 생기면 sync 가 경고한다.
+#
 # 수정 후 `uv run scripts/sync.py` 를 실행하면 index.yaml 과 routes.yaml 이 다시 생성된다.
 # commit 과 스킬 목록은 index.yaml 에 기록되므로 이 파일에는 적지 않는다.
 version: 1
+
+category_groups:
+  ui: [ui, ui-design, web-design, visual-style]
+  motion: [motion]
+  visual: [3d, illustration, media, procedural-film, video-editing]
+  ux: [ux-strategy, design-research, interaction-design, prototyping-testing, visual-critique]
+  system: [design-systems, design-ops, designer-toolkit]
+  general: [general]
+
 sources:
 - id: emilkowalski/skills
   url: https://github.com/emilkowalski/skills.git

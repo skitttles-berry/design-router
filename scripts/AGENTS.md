@@ -28,6 +28,7 @@
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다.
 - 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `demo_file`, `summarize`, `truncate`). `index()`가 조합하고 `route()`가 파생한다.
+- 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `main()`이 분야마다 한 번만 낸다.
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`)는 모듈 상단에 둔다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
 - YAML 쓰기는 `dump()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`).

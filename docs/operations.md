@@ -22,10 +22,10 @@ uv run scripts/sync.py --offline  # fetch 없이 index.yaml, routes.yaml만 재�
 
 1. 저장소의 SKILL.md 위치와 배포용 사본 여부를 확인한다. 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 추가하지 않는다.
 2. `repo/meta.yaml`에 `id`, `url`, `branch`, `include`를 적는다. 사본이 여러 벌이면 정규 사본 한 벌만 `include`로 고른다.
-3. 분야를 정한다. 폴더 구조에 분야가 있으면 `category_from_path`(0부터 세는 segment 번호), 없으면 `category`를 적는다.
+3. 분야를 정한다. 폴더 구조에 분야가 있으면 `category_from_path`(0부터 세는 segment 번호), 없으면 `category`를 적는다. 새 분야 이름이면 `category_groups`의 알맞은 그룹에도 넣는다.
 4. 빼고 싶은 범주가 있으면 `exclude`에 glob을 적는다.
 5. 옵션 없이 `uv run scripts/sync.py`를 실행해 새 source를 clone하고 인덱스를 만든다.
-6. stdout의 새 source 스킬 수와 stderr 경고(include 결과 없음, 분야 없음, id 중복 등)를 확인한다.
+6. stdout의 새 source 스킬 수와 stderr 경고(include 결과 없음, 분야 없음, 그룹 없음, id 중복 등)를 확인한다.
 7. 설정을 고치는 동안에는 `uv run scripts/sync.py --offline`으로 다시 확인한다.
 8. `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다.
 

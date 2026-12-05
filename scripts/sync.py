@@ -30,15 +30,17 @@ HEADER = """\
 # - sources[].commit 은 인덱싱한 clone 의 HEAD 다.
 # - skills[].path 는 repo/ 기준 스킬 디렉토리, skills[].id 는 <source.id>/<name> 이다.
 # - skills[].category 는 meta.yaml 의 분야, invocation 은 auto(자동 호출 가능) 또는 manual(이름 지정 시만) 이다.
+# - skills[].group 은 meta.yaml category_groups 가 여러 분야를 묶은 공통 그룹이다.
 # - 값이 없는 선택 필드는 키를 생략한다. mentions_keys 는 스킬 파일에 언급된 API 키로, 필수 조건이 아닌 참고 정보다.
 """
 ROUTES_HEADER = """\
 # 생성 파일: `uv run scripts/sync.py` 가 index.yaml 과 함께 기록한다. 직접 고치지 않는다.
 # 라우터가 먼저 읽는 축약 인덱스다. 후보를 좁힌 뒤 상세 정보는 index.yaml 에서 id 로 찾는다.
+# - group 은 저장소마다 다른 분야(category)를 묶은 공통 그룹이며, 후보를 좁힐 때 쓴다.
 # - summary 는 short_description 또는 description 첫 문장이며 200자를 넘으면 자른다.
 # - invocation: manual 스킬은 사용자가 이름을 지정할 때만 고른다. priority 는 클수록 우선하는 동점 판정 값이다.
 # - mentions_keys 는 참고 정보이므로 후보 제외에 쓰지 않는다. subcommands 에서 deprecated 명령은 뺐다.
-# - 값이 없는 category, mentions_keys, subcommands 는 키를 생략한다.
+# - 값이 없는 category, group, mentions_keys, subcommands 는 키를 생략한다.
 """
 SUMMARY_MAX = 200
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
@@ -165,7 +167,18 @@ def demo_file(skill_dir: Path, name: str) -> str | None:
     return None
 
 
-def index(src: dict) -> list[dict]:
+def group_map(meta: dict) -> dict[str, str]:
+    groups: dict[str, str] = {}
+    for group, cats in (meta.get("category_groups") or {}).items():
+        for cat in cats:
+            if cat in groups:
+                print(f"warn: 분야 {cat} 가 여러 그룹에 있음 ({groups[cat]}, {group})", file=sys.stderr)
+                continue
+            groups[cat] = group
+    return groups
+
+
+def index(src: dict, groups: dict[str, str]) -> list[dict]:
     root = REPO_DIR / src["id"]
     included = {p for pattern in src["include"] for p in root.glob(pattern)}
     excluded = set()
@@ -194,6 +207,7 @@ def index(src: dict) -> list[dict]:
             "name": name,
             "path": str(f.parent.relative_to(REPO_DIR)),
             "category": optional(cat),
+            "group": groups.get(cat),
             "invocation": invocation(fm, policy),
             "description": desc,
             "short_description": optional(iface.get("short_description")),
@@ -212,6 +226,7 @@ def route(skill: dict, priority: int) -> dict:
     r = {
         "id": skill["id"],
         "category": skill.get("category"),
+        "group": skill.get("group"),
         "summary": truncate(skill["short_description"]) if "short_description" in skill else summarize(skill["description"]),
         "invocation": skill["invocation"],
         "priority": priority,
@@ -236,14 +251,18 @@ def main() -> None:
     meta = yaml.safe_load(META.read_text(encoding="utf-8"))
     seen: dict[str, str] = {}
     names: dict[str, str] = {}
+    groups = group_map(meta)
+    ungrouped: set[str] = set()
     sources, routes = [], []
     for src in meta["sources"]:
         if not offline:
             fetch(src)
         commit = git("rev-parse", "HEAD", cwd=REPO_DIR / src["id"])
         priority = int(src.get("priority", 0))
-        skills = index(src)
+        skills = index(src, groups)
         for s in skills:
+            if "category" in s and "group" not in s:
+                ungrouped.add(s["category"])
             if s["id"] in seen:
                 print(f"warn: 스킬 id 중복 {s['id']} ({seen[s['id']]}, {s['path']})", file=sys.stderr)
             seen[s["id"]] = s["path"]
@@ -252,6 +271,9 @@ def main() -> None:
             routes.append(route(s, priority))
         sources.append({"id": src["id"], "commit": commit, "priority": priority, "skills": skills})
         print(f"{src['id']}: {len(skills)} skills @ {commit[:7]}")
+
+    for cat in sorted(ungrouped):
+        print(f"warn: 분야 {cat} 가 category_groups 에 없음", file=sys.stderr)
 
     known = {s["id"] for s in meta["sources"]}
     for d in sorted(REPO_DIR.glob("*/*/")):

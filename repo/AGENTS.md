@@ -18,6 +18,7 @@
 
 - meta.yaml의 `id`는 `<owner>/<repo>` 형식이고 clone 경로와 같다.
 - 모든 source는 `category` 또는 `category_from_path`를 가진다. 없으면 해당 스킬이 분야 없이 인덱싱되고 경고가 나온다.
+- 인덱싱되는 모든 분야는 `category_groups`의 그룹 하나에만 들어 있다. 빠진 분야의 스킬은 그룹 없이 인덱싱되어 라우터의 그룹 필터에서 빠진다.
 - `index.yaml`과 `routes.yaml`의 스킬 수와 id 집합이 같다.
 - 두 생성 파일은 같은 sync 실행의 결과로 함께 커밋한다.
 
@@ -26,6 +27,7 @@
 - 사본이 여러 벌인 저장소는 정규 사본 한 벌만 `include`로 지정한다. 현재 impeccable은 `plugin/skills`, ui-ux-pro-max는 `.claude/skills`, anthropics는 디자인 스킬 6개를 경로로 지정한다.
 - 폴더 구조에 분야가 있으면 `category_from_path`를 쓴다 (MengTo 1, Owl-Listener 0). segment 번호는 저장소 루트 기준 스킬 디렉토리 경로에서 센다.
 - 범주를 빼려면 `exclude` glob을 쓴다 (MengTo의 `agent-skills/<범주>/*/SKILL.md`).
+- 새 분야가 생기면(새 source, upstream 폴더 추가) `category_groups`의 알맞은 그룹 목록에 넣는다. 맞는 그룹이 없을 때만 새 그룹을 만든다.
 - `priority`는 기본 0이다. 비슷한 후보 사이의 우선순위를 정할 때만 적는다.
 - 왜 그렇게 설정했는지는 source 위 주석으로 남긴다. sync는 주석을 무시한다.
 
@@ -34,5 +36,5 @@
 meta.yaml을 고친 뒤 확인할 사항:
 - `uv run scripts/sync.py --offline`을 실행한다. 새 source를 추가했다면 옵션 없이 실행한다.
 - 고친 source의 스킬 수를 확인한다.
-- include 결과 없음, exclude 결과 없음, 분야 없음 경고가 없는지 확인한다.
+- include 결과 없음, exclude 결과 없음, 분야 없음, 그룹 없음 경고가 없는지 확인한다.
 - 고치지 않은 source의 스킬 수가 그대로인지 확인한다.

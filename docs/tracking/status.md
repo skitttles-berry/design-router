@@ -6,6 +6,7 @@
 - 라우팅 메타데이터 추출: 분야, 자동 호출 여부(manual 12개), openai.yaml 짧은 설명과 기본 프롬프트, argument-hint, 하위 명령(impeccable 24개), API 키 언급, 미리보기 경로(152개).
 - 라우팅용 축약 인덱스 `repo/routes.yaml` 생성 (365개, impeccable 하위 명령 23개).
 - 경고: 이름 중복, 분야 없음, exclude 결과 없음 추가.
+- 공통 그룹: 저장소 고유 분야 19개를 그룹 6개(ui, motion, visual, ux, system, general)로 묶어 index.yaml과 routes.yaml에 `group` 필드로 기록.
 
 검증 상태: 자동 테스트는 없다. `uv run scripts/sync.py --offline`의 종료 코드 0, 위 수치, 두 번 실행 결과의 해시 일치를 수동으로 확인했다. 추출 함수별 단위 테스트는 저장소에 없다(빌드됨, 자동 테스트 없음).
 
@@ -15,7 +16,7 @@
 2. Owl-Listener `*/commands/*.md` 워크플로 34개를 라우팅 단위로 수집. 여러 스킬을 순서대로 호출하는 복합 요청에 쓴다.
 3. description 속 "For X use Y" 형식의 스킬 간 상호 참조(약 121개)를 `see_also` 같은 필드로 구조화.
 4. 필요해지면 Owl-Listener `plugin.json`의 범주 설명과 keywords 수집.
-5. 저장소 고유 분야를 공통 체계로 통일할지 라우터 품질을 본 뒤 재검토.
+5. 라우터를 만든 뒤 공통 그룹 대응표가 후보를 알맞게 좁히는지 확인하고 조정.
 
 ## 막힌 점
 

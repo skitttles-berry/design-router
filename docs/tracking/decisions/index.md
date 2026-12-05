@@ -6,3 +6,4 @@
 | 0002 | [API 키 언급은 참고 정보로만 기록한다](0002-mentions-keys-reference-only.md) |
 | 0003 | [요약은 기존 문구에서 결정적으로 추출한다](0003-deterministic-summary.md) |
 | 0004 | [라우팅용 축약 인덱스를 별도 파일로 둔다](0004-separate-routes-index.md) |
+| 0005 | [저장소 고유 분야 위에 공통 그룹을 별도 필드로 둔다](0005-category-groups.md) |

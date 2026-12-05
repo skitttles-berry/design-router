@@ -4,7 +4,8 @@
 
 - **source**: 수집 대상 저장소 하나. 식별자는 `<owner>/<repo>`이며 clone 경로 `repo/<owner>/<repo>/`와 같다.
 - **skill**: source 안의 SKILL.md 하나. 식별자는 `<source.id>/<name>`이다. `name`은 frontmatter `name`이며, 없으면 SKILL.md가 있는 디렉토리 이름이다.
-- **category(분야)**: 스킬이 속한 분야. 저장소마다 고유 명칭을 그대로 쓰며 공통 체계로 통일하지 않는다. 그래서 `web-design`(MengTo)과 `ui-design`(Owl-Listener, jakubkrehel 등)처럼 비슷한 분야가 다른 이름으로 공존한다.
+- **category(분야)**: 스킬이 속한 분야. 저장소마다 고유 명칭을 그대로 쓴다. 그래서 `web-design`(MengTo)과 `ui-design`(Owl-Listener, jakubkrehel 등)처럼 비슷한 분야가 다른 이름으로 공존한다.
+- **group(공통 그룹)**: 여러 저장소의 분야를 묶은 공통 분류. 라우터가 후보를 좁히는 기준이다.
 - **invocation**: `auto`는 라우터가 자동으로 고를 수 있는 스킬, `manual`은 사용자가 이름을 지정했을 때만 쓰는 스킬이다.
 - **subcommand**: 스킬 하나 안의 하위 명령 (예: impeccable의 `typeset`, `polish`). 라우팅 단위가 스킬보다 작아지는 경우다.
 
@@ -25,6 +26,24 @@
 3. 둘 다 없거나, 번호가 음수이거나 segment 개수 이상이면 분야를 비운다.
 
 `general`(ConardLi/garden-skills, anthropics/skills)은 글, 이미지, 웹, 브랜드가 섞인 source에 붙인 값이라 후보를 좁히지 못한다.
+
+## 공통 그룹
+
+- meta.yaml `category_groups`의 대응표로 분야를 그룹에 넣는다. 분야 이름은 그대로 두고 그룹을 별도 필드로 붙인다.
+- 한 분야는 한 그룹에만 속한다. 두 그룹에 적혀 있으면 meta.yaml에서 먼저 나온 그룹을 쓴다.
+- 대응표에 없는 분야의 스킬은 그룹 없이 인덱싱된다. 라우터가 그룹으로 거르면 이 스킬은 빠지므로, 새 분야가 생기면 바로 대응표에 넣는다.
+- 분야가 없는 스킬은 그룹도 없다.
+
+| 그룹 | 분야 | 스킬 수 |
+|---|---|---|
+| ui | `ui`, `ui-design`, `web-design`, `visual-style` | 165 |
+| motion | `motion` | 21 |
+| visual | `3d`, `illustration`, `media`, `procedural-film`, `video-editing` | 75 |
+| ux | `ux-strategy`, `design-research`, `interaction-design`, `prototyping-testing`, `visual-critique` | 65 |
+| system | `design-systems`, `design-ops`, `designer-toolkit` | 27 |
+| general | `general` | 12 |
+
+`general` 그룹은 성격이 섞인 스킬이므로, 라우터가 그룹으로 후보를 거를 때도 함께 후보에 넣는다.
 
 ## 자동 호출 판정
 

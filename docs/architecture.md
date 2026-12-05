@@ -4,7 +4,7 @@
 
 | 구성 요소 | 역할 | 의존 방향 |
 |---|---|---|
-| `repo/meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정. 사람이 편집한다. | 없음 (입력) |
+| `repo/meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이 편집한다. | 없음 (입력) |
 | `scripts/sync.py` | meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. | meta.yaml, clone, git CLI, PyYAML |
 | `repo/<owner>/<repo>/` | source별 shallow clone (upstream 미러, git 미추적) | GitHub 원격 저장소 |
 | `repo/index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |

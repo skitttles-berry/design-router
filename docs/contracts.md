@@ -14,6 +14,8 @@
 
 ```yaml
 version: 1
+category_groups:              # 선택. 공통 그룹 이름: [분야, ...]. 한 분야는 한 그룹에만 넣는다.
+  <group>: [<category>, ...]
 sources:
 - id: <owner>/<repo>          # 필수. clone 경로 repo/<owner>/<repo>/와 같다.
   url: <git url>              # 필수
@@ -38,6 +40,7 @@ sources:
     name: <문자열>
     path: <스킬 디렉토리 경로>
     category: <문자열>                  # 선택
+    group: <문자열>                     # 선택. category_groups에서 category가 속한 그룹
     invocation: auto | manual
     description: <문자열>               # frontmatter 원문, 공백 정규화. 누락 시 빈 문자열
     short_description: <문자열>         # 선택. agents/openai.yaml interface.short_description
@@ -57,7 +60,8 @@ sources:
 version: 1
 skills:
 - id: <source.id>/<name>
-  category: <문자열>          # 선택
+  category: <문자열>          # 선택. 저장소 고유 분야
+  group: <문자열>             # 선택. 공통 그룹 (ui, motion, visual, ux, system, general)
   summary: <최대 200자>
   invocation: auto | manual
   priority: <정수>            # source의 priority
@@ -69,6 +73,7 @@ skills:
 
 - routes.yaml의 스킬 수는 index.yaml과 같다. `manual` 스킬도 들어 있다.
 - 라우터는 routes.yaml로 후보를 좁힌 뒤, 고른 스킬의 상세(description, default_prompt, preview 등)를 index.yaml에서 id로 찾는다.
+- 분야로 후보를 좁힐 때는 `category`가 아니라 `group`을 쓴다. `category`는 저장소마다 이름이 달라(`web-design`, `ui-design` 등) 비슷한 스킬이 빠진다. `general` 그룹은 성격이 섞인 스킬이므로 그룹 필터를 적용할 때도 후보에 함께 넣는다.
 - 라우터는 `invocation: manual` 스킬을 사용자가 이름을 지정한 경우에만 고른다. `mentions_keys`로 후보를 제외하지 않는다. `priority`는 비슷한 후보 사이의 동점 판정에만 쓴다.
 
 ## CLI: scripts/sync.py
@@ -88,6 +93,8 @@ skills:
 | `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 아무 파일에도 걸리지 않았다. |
 | `<SKILL.md 경로>: description 없음` | frontmatter에 description이 없다. |
 | `<SKILL.md 경로>: 분야 없음` | 분야를 정하지 못했다. |
+| `분야 <category> 가 category_groups 에 없음` | 인덱싱한 분야가 어느 그룹에도 없다. 분야마다 한 번 나온다. |
+| `분야 <category> 가 여러 그룹에 있음 (<그룹1>, <그룹2>)` | 한 분야가 두 그룹에 있다. meta.yaml에서 먼저 나온 그룹을 쓴다. |
 | `스킬 id 중복 <id> (<경로1>, <경로2>)` | 같은 id가 두 번 나왔다. |
 | `스킬 이름 중복 <name> (<source1>, <source2>)` | 서로 다른 source에 같은 name이 있다. |
 | `meta.yaml 에 없는 clone <경로>` | `repo/` 아래 clone이 meta.yaml에 없다. |
