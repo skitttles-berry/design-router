@@ -37,7 +37,7 @@
 
 자동 테스트는 없다. 변경 후 확인할 사항:
 - `uv run scripts/sync.py --offline`의 종료 코드가 0이고, 연속 2회 실행 결과의 해시가 같다.
-- 수치를 직전 상태와 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(index 24, routes 23).
+- 수치를 직전 커밋의 생성 파일과 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(2026-12-05 기준 index 24, routes 23).
 - 추출 함수를 바꿀 때 확인할 경계 사례:
   - 문자열 `"false"`인 `disable-model-invocation`은 `auto`
   - openai.yaml이 없거나 딕셔너리가 아님

@@ -13,9 +13,9 @@
 
 - 한 source에서 인덱싱하는 SKILL.md는 `include` glob에 걸리고 `exclude` glob에 걸리지 않는 파일이다. 둘 다에 걸리면 제외한다.
 - 저장소가 배포용 사본(에이전트별 디렉토리 등)을 여러 벌 두면 정규 사본 한 벌만 `include`로 고른다. 같은 스킬이 두 번 인덱싱되면 안 된다.
-- 현재 MengTo/Skills에서 `game-development`, `game-combat`, `codex`, `workflow` 범주를 제외한다. 영상(`video-editing`, `procedural-film`, `media`), `3d`, `illustration`은 웹 3D 히어로나 일러스트 제작에 쓰일 수 있어 유지한다.
+- MengTo/Skills에서 `game-development`, `game-combat`, `codex`, `workflow` 범주를 제외한다. 영상(`video-editing`, `procedural-film`, `media`), `3d`, `illustration`은 웹 3D 히어로나 일러스트 제작에 쓰일 수 있어 유지한다.
 - 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 수집 대상이 아니다.
-- skill id는 전역에서 유일해야 한다. `name`은 source가 달라도 겹칠 수 있으며(현재 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
+- skill id는 전역에서 유일해야 한다. `name`은 source가 달라도 겹칠 수 있으며(2026-12-05 기준으로 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
 
 ## 분야 결정
 
@@ -34,14 +34,7 @@
 - 대응표에 없는 분야의 스킬은 그룹 없이 인덱싱된다. 라우터가 그룹으로 거르면 이 스킬은 빠지므로, 새 분야가 생기면 바로 대응표에 넣는다.
 - 분야가 없는 스킬은 그룹도 없다.
 
-| 그룹 | 분야 | 스킬 수 |
-|---|---|---|
-| ui | `ui`, `ui-design`, `web-design`, `visual-style` | 165 |
-| motion | `motion` | 21 |
-| visual | `3d`, `illustration`, `media`, `procedural-film`, `video-editing` | 75 |
-| ux | `ux-strategy`, `design-research`, `interaction-design`, `prototyping-testing`, `visual-critique` | 65 |
-| system | `design-systems`, `design-ops`, `designer-toolkit` | 27 |
-| general | `general` | 12 |
+그룹 이름과 그룹별 분야 목록은 `repo/meta.yaml`의 `category_groups`가 정한다. 그룹별 스킬 수는 등록 현황(managing-skills 스킬의 현황 동작)으로 확인한다.
 
 `general` 그룹은 성격이 섞인 스킬이므로, 라우터가 그룹으로 후보를 거를 때도 함께 후보에 넣는다.
 
@@ -51,7 +44,7 @@
 - frontmatter `disable-model-invocation` 값을 문자열로 바꿔 소문자로 만든 결과가 `true`다.
 - `agents/openai.yaml`의 `policy.allow_implicit_invocation` 값을 문자열로 바꿔 소문자로 만든 결과가 `false`다.
 
-문자열 `"false"`인 `disable-model-invocation`은 `auto`다. `user-invocable: true`는 사용자가 직접 호출할 수 있다는 뜻일 뿐 자동 호출을 막지 않으므로 `auto`다. 현재 `manual`은 12개(emilkowalski 5, jakubkrehel 7)다.
+문자열 `"false"`인 `disable-model-invocation`은 `auto`다. `user-invocable: true`는 사용자가 직접 호출할 수 있다는 뜻일 뿐 자동 호출을 막지 않으므로 `auto`다. 2026-12-05 기준으로 `manual`은 emilkowalski 5개, jakubkrehel 7개다.
 
 `manual` 스킬은 라우팅 후보 목록에서 빠지지 않는다. 라우터는 사용자가 이름을 지정한 경우에만 고른다.
 
@@ -60,7 +53,7 @@
 - SKILL.md 본문에서 첫 칸이 `Command`(대소문자 무시)이고 `Description` 열이 있는 표를 명령표로 본다.
 - 명령 이름은 첫 칸의 backtick을 벗긴 뒤 첫 단어다. `` `generate [n] [action] [element]` ``는 `generate`가 된다.
 - 칸 수가 헤더보다 적은 행은 버린다.
-- 상세 인덱스에는 표의 모든 행을 남긴다. 라우팅 인덱스에서는 설명에 `deprecated`(대소문자 무시)가 들어간 명령을 뺀다. 폐기된 별칭으로 라우팅하지 않기 위해서다. 현재 impeccable은 24개 중 `craft`를 뺀 23개가 라우팅 대상이다.
+- 상세 인덱스에는 표의 모든 행을 남긴다. 라우팅 인덱스에서는 설명에 `deprecated`(대소문자 무시)가 들어간 명령을 뺀다. 폐기된 별칭으로 라우팅하지 않기 위해서다. 2026-12-05 기준으로 impeccable은 24개 중 `craft`를 뺀 23개가 라우팅 대상이다.
 
 ## 요약
 
@@ -78,8 +71,8 @@
 
 - source 단위 정수이며 생략하면 0이다. 값이 클수록 우선한다.
 - 라우터가 비슷한 후보 여럿을 두고 고를 때만 동점 판정에 쓴다. 설명 적합도보다 앞서지 않는다.
-- 현재 모든 source가 0이다.
+- 2026-12-05 기준으로 모든 source가 0이다.
 
 ## 미리보기
 
-`preview.jpg`와 `PROMPT.md`를 각각 `demo/` 아래에서 먼저 찾고, 없으면 스킬 디렉토리 바로 아래에서 찾아 그 경로를 기록한다. 두 곳에 모두 있으면 `demo/` 쪽을 기록하고, 둘 다 없으면 필드를 생략한다. 스타일을 시각적으로 고르는 요청에 쓴다. 현재 152개 스킬(모두 MengTo)이 두 파일을 갖는다.
+`preview.jpg`와 `PROMPT.md`를 각각 `demo/` 아래에서 먼저 찾고, 없으면 스킬 디렉토리 바로 아래에서 찾아 그 경로를 기록한다. 두 곳에 모두 있으면 `demo/` 쪽을 기록하고, 둘 다 없으면 필드를 생략한다. 스타일을 시각적으로 고르는 요청에 쓴다. 2026-12-05 기준으로 MengTo 스킬 152개가 두 파일을 갖는다.

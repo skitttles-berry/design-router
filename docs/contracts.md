@@ -61,7 +61,7 @@ version: 1
 skills:
 - id: <source.id>/<name>
   category: <문자열>          # 선택. 저장소 고유 분야
-  group: <문자열>             # 선택. 공통 그룹 (ui, motion, visual, ux, system, general)
+  group: <문자열>             # 선택. 공통 그룹 (meta.yaml category_groups의 키)
   summary: <최대 200자>
   invocation: auto | manual
   priority: <정수>            # source의 priority

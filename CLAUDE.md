@@ -2,7 +2,7 @@
 
 ## 개요
 
-여러 GitHub 디자인 스킬 저장소(현재 11개, 인덱싱 스킬 365개)를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
+여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
 
 ## 프로젝트 구조
 

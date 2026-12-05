@@ -38,4 +38,4 @@ stdout에는 source별 스킬 수와 커밋, 마지막에 총 스킬 수를 출�
 - git CLI
 - `uv` (PEP 723 인라인 의존성 설치와 실행)
 - Python 3.10 이상, PyYAML 6 이상
-- GitHub의 source 저장소 11개
+- meta.yaml에 등록한 GitHub source 저장소
