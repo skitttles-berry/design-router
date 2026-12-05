@@ -3,7 +3,7 @@
 ## 완료
 
 - source 수집과 상세 인덱스 생성: source 11개, 인덱싱 스킬 365개(MengTo 게임, codex, workflow 범주 69개 제외 후).
-- 라우팅 메타데이터 추출: 분야, 자동 호출 여부(manual 12개), openai.yaml 짧은 설명과 기본 프롬프트, argument-hint, 하위 명령(impeccable 24개), API 키 언급, 미리보기 경로.
+- 라우팅 메타데이터 추출: 분야, 자동 호출 여부(manual 12개), openai.yaml 짧은 설명과 기본 프롬프트, argument-hint, 하위 명령(impeccable 24개), API 키 언급, 미리보기 경로(152개).
 - 라우팅용 축약 인덱스 `repo/routes.yaml` 생성 (365개, impeccable 하위 명령 23개).
 - 경고: 이름 중복, 분야 없음, exclude 결과 없음 추가.
 

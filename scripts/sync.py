@@ -157,6 +157,14 @@ def optional(value) -> str | None:
     return str(value) if value not in (None, "") else None
 
 
+def demo_file(skill_dir: Path, name: str) -> str | None:
+    # MengTo 일부 스킬은 demo/ 대신 스킬 디렉토리 바로 아래에 미리보기 파일을 둔다.
+    for p in (skill_dir / "demo" / name, skill_dir / name):
+        if p.is_file():
+            return str(p.relative_to(REPO_DIR))
+    return None
+
+
 def index(src: dict) -> list[dict]:
     root = REPO_DIR / src["id"]
     included = {p for pattern in src["include"] for p in root.glob(pattern)}
@@ -181,7 +189,6 @@ def index(src: dict) -> list[dict]:
         if not cat:
             print(f"warn: {f.relative_to(REPO_DIR)}: 분야 없음", file=sys.stderr)
         iface, policy = openai_meta(f.parent)
-        demo = f.parent / "demo"
         skill = {
             "id": f"{src['id']}/{name}",
             "name": name,
@@ -194,8 +201,8 @@ def index(src: dict) -> list[dict]:
             "argument_hint": optional(fm.get("argument-hint")),
             "subcommands": subcommands(text),
             "mentions_keys": mentions_keys(f.parent),
-            "preview": str((demo / "preview.jpg").relative_to(REPO_DIR)) if (demo / "preview.jpg").is_file() else None,
-            "demo_prompt": str((demo / "PROMPT.md").relative_to(REPO_DIR)) if (demo / "PROMPT.md").is_file() else None,
+            "preview": demo_file(f.parent, "preview.jpg"),
+            "demo_prompt": demo_file(f.parent, "PROMPT.md"),
         }
         skills.append({k: v for k, v in skill.items() if v not in (None, [])})
     return skills

@@ -47,8 +47,8 @@ sources:
     - name: <문자열>
       description: <문자열>
     mentions_keys: [<KEY_NAME>, ...]   # 선택. 언급된 API 키 이름. 필수 키가 아니다.
-    preview: <경로>/demo/preview.jpg    # 선택
-    demo_prompt: <경로>/demo/PROMPT.md  # 선택
+    preview: <경로>/demo/preview.jpg    # 선택. demo/에 없으면 <경로>/preview.jpg
+    demo_prompt: <경로>/demo/PROMPT.md  # 선택. demo/에 없으면 <경로>/PROMPT.md
 ```
 
 ## repo/routes.yaml (라우팅 인덱스, version 1)

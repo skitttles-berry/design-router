@@ -213,6 +213,8 @@ sources:
     description: Build convincing woven cloth in Three.js, with a thread-level weave normal map, sheen and anisotropic highlights, folds that never stretch the texture, hems with thickness, stitches, seams, frayed edges, fold occlusion, dye and wear variation, and light passing through thin fabric. Use for linen, silk, wool, canvas, curtains, banners, cloaks, tablecloths, tapestries or any 3D drape that currently looks like a plastic sheet, a stretched texture, or a flat coloured plane.
     short_description: Woven cloth with real folds, sheen, stitching and light through the threads
     default_prompt: 'Use $3d-cloth-material to make this cloth read as woven linen, silk or wool: thread-level weave, sheen, real folds and no plastic sheet.'
+    preview: MengTo/Skills/agent-skills/3d/3d-cloth-material/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-cloth-material/PROMPT.md
   - id: MengTo/Skills/3d-construction-sequence
     name: 3d-construction-sequence
     path: MengTo/Skills/agent-skills/3d/3d-construction-sequence
@@ -291,6 +293,8 @@ sources:
     description: 'Build hyperrealistic PBR metal in Three.js: steel, brass, gold, copper and iron as true conductors (metalness 1, measured F0 tint, no albedo) with roughness-varied finishes (polished, brushed anisotropic, aged with patina and worn edges) lit by a dark HDR studio of real bright window cards prefiltered with PMREM. Use when metal looks like grey plastic, a dull blur, or a black hole; when blades, tools, rings, ingots, hardware or product metal need reflections with edges and structure; or when a finish needs scratches, streaks, fingerprints and bevels that catch light.'
     short_description: 'Hyperrealistic PBR metal: F0 conductors, finishes, HDR studio reflections'
     default_prompt: Use $3d-metal-material to make the metal in this Three.js scene read as real steel, brass, gold or copper, with a dark HDR studio of bright window cards, roughness-varied finishes and bevels that catch light.
+    preview: MengTo/Skills/agent-skills/3d/3d-metal-material/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-metal-material/PROMPT.md
   - id: MengTo/Skills/3d-modular-buildings
     name: 3d-modular-buildings
     path: MengTo/Skills/agent-skills/3d/3d-modular-buildings
@@ -309,6 +313,8 @@ sources:
     description: Make a 3D object lean around on hover and open a full inspect view on click. Hover is a damped, bounded camera lean; click lifts the piece off its bench into the hand, where you drag to turn it, coast, dolly with wheel or pinch, and put it back with Esc, click-away or a Close button. Use for product, object, joinery and portfolio pieces in Three.js where a hover orbit and click-to-full-view must not fight each other; use webgl-3d-object for a floating hero mesh with no inspect mode, and 3d-virtual-tour for a camera path through a place.
     short_description: Hover-lean camera, click-to-lift full inspect view
     default_prompt: Use $3d-orbit-inspect-demo to make this 3D object lean around on hover and lift into a full inspect view on click, with drag to turn, a clean return, and reduced-motion support.
+    preview: MengTo/Skills/agent-skills/3d/3d-orbit-inspect-demo/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-orbit-inspect-demo/PROMPT.md
   - id: MengTo/Skills/3d-paper-material
     name: 3d-paper-material
     path: MengTo/Skills/agent-skills/3d/3d-paper-material
@@ -317,6 +323,8 @@ sources:
     description: Build a paper sheet in Three.js that reads as paper up close — washi, cotton rag or kraft with baked fibre and tooth relief, laid and chain lines, a torn deckle edge with frayed fibres, four-layer thickness, a rolled corner and crease, ink that wicks along the fibres, toasted aged edges, contact shadows and back-lit translucency. Use for a hung sheet, scroll, page, label, shoji pane or card that must survive a macro close-up, or when paper looks like a flat white plane, has ruler-straight edges, no thickness, or does not glow when lit from behind. Use 3d-wood-material, 3d-cloth-material or 3d-metal-material for those materials, and paper-cinder-transition for burning paper.
     short_description: Fibre, deckle edge, thickness and back-lit washi, cotton rag and kraft
     default_prompt: Use $3d-paper-material to build a sheet of washi that shows fibres, a torn deckle edge, real thickness and light passing through it, not a flat white plane.
+    preview: MengTo/Skills/agent-skills/3d/3d-paper-material/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-paper-material/PROMPT.md
   - id: MengTo/Skills/3d-retina-resolution
     name: 3d-retina-resolution
     path: MengTo/Skills/agent-skills/3d/3d-retina-resolution
@@ -387,6 +395,8 @@ sources:
     description: Light carved wood in a dark room in three.js, with procedural grain and pores, one warm key through a window, soft shadows that touch, light shafts, background rays and dust, then score the render out of 10 on an anchored rubric with a runnable headless scorecard and iterate until each item reaches the target. Use for oiled timber, kumiko, joinery and workshop scenes; wood that reads flat, plastic or washed out; volumetrics that lift the blacks; "score this out of 10"; or "get the lighting to 8".
     short_description: Kibori wood, window key, shafts and dust, scored out of 10
     default_prompt: Use $3d-wood-lighting-scorecard to light carved wood in a dark room with one warm window key, soft contact shadows, light shafts and dust, then run the headless scorecard and iterate until every item scores 8 out of 10.
+    preview: MengTo/Skills/agent-skills/3d/3d-wood-lighting-scorecard/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-wood-lighting-scorecard/PROMPT.md
   - id: MengTo/Skills/3d-wood-material
     name: 3d-wood-material
     path: MengTo/Skills/agent-skills/3d/3d-wood-material
@@ -395,6 +405,8 @@ sources:
     description: Build convincing timber for Three.js as one procedural MeshPhysicalMaterial with growth rings, cathedral figure, pores, medullary rays, checks, tool marks, end grain, and oil, wax, or lacquer finishes, so the grain follows the form and survives macro close-ups without image textures. Use for wood boards, benches, carved panels, tool handles, joinery, floors, and any request to make 3D wood look real, detailed, or less like a tiled photo or plastic.
     short_description: Procedural grain, pores, oil sheen, and macro-proof timber
     default_prompt: Use $3d-wood-material to give Three.js timber procedural growth rings, pores, tool marks, and an oil or lacquer finish that still reads as wood at macro distance.
+    preview: MengTo/Skills/agent-skills/3d/3d-wood-material/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/3d/3d-wood-material/PROMPT.md
   - id: MengTo/Skills/animate-procedural-birds
     name: animate-procedural-birds
     path: MengTo/Skills/agent-skills/3d/animate-procedural-birds
@@ -1266,6 +1278,8 @@ sources:
     description: Build a burning-paper ring loader whose GLSL flame is drawn by a Worker on an OffscreenCanvas started from the head, so a main thread blocked by the page build cannot freeze it, with a progress count, an even-paced run into the hand-off, and a clean fade to the page. Covers the ember thread and ember gradient, porous char, worker start-up, parallel shader compile with a waited 1-px warm-up draw, hand-off without a stall, reduced motion and hidden-tab behaviour. Use for a loading screen, preloader, page loader, splash, "kindling", burn loader, ember ring, burning paper hole, fire loader, or a loader that must keep moving while heavy JavaScript, three.js or shader builds hold the main thread.
     short_description: A burning-paper ring loader drawn by a worker from the head
     default_prompt: Use $fire-paper-loader to add a burning-paper ring loader that starts from the head in a worker and hands off to the page without a stall.
+    preview: MengTo/Skills/agent-skills/web-design/fire-paper-loader/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/web-design/fire-paper-loader/PROMPT.md
   - id: MengTo/Skills/framed-grid-layout
     name: framed-grid-layout
     path: MengTo/Skills/agent-skills/web-design/framed-grid-layout
@@ -1380,6 +1394,8 @@ sources:
     description: Build scene-by-scene chapters that advance left to right on one fixed stage while the user scrolls vertically, with native scroll as the only input. One pure function turns scrollY into scene, dwell and move, so forward, reverse, scrollbar drags, fast skips and reload at depth all land on the right frame. Covers dwell versus transition budgets, a burn-wipe or pan between scenes, chapter index and progress UI, glide-to-scene links that skip intermediate scenes, keyboard and reduced-motion behaviour. Use for horizontal scrollytelling, multi-scene product tours, "scroll down to travel sideways", chapter carousels driven by the wheel, or any piece where a wheel-jacked slider keeps breaking on touch, keys, refresh or back.
     short_description: Scenes laid left to right, driven by vertical scroll, with dwell, burn or pan moves, and safe skip and reload
     default_prompt: Use $horizontal-scroll-scenes to turn this page into five scenes on one fixed stage that advance left to right as the user scrolls down, with a dwell and a move per scene, an index that follows, and correct reverse, fast-skip and reload.
+    preview: MengTo/Skills/agent-skills/web-design/horizontal-scroll-scenes/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/web-design/horizontal-scroll-scenes/PROMPT.md
   - id: MengTo/Skills/html-demo
     name: html-demo
     path: MengTo/Skills/agent-skills/web-design/html-demo
@@ -1550,6 +1566,8 @@ sources:
     description: Change between pages, chapters or scenes with a paper-burn transition, a ragged ember line that sweeps across the frame, chars the old page ahead of it and reveals the next scene live behind it, written as one WebGL composite pass over a frozen frame and a scissored live scene. Covers the front's silhouette, the luminous ember gradient with a beading gold thread, torn porous charcoal that is alpha-masked, baked noise, finite-difference slopes, the 0.75-scale live scene, sweep direction, timing, reduced motion and visibility pausing. Use for a burn transition, paper burn, cinder wipe, chapter change by fire, charring page reveal, burn-away section change, ember dissolve, or when a fade, slide or generic dissolve between scenes reads as cheap.
     short_description: 'Burn a page away: ember line, torn char, live scene behind'
     default_prompt: Use $paper-cinder-transition to change between chapters with a paper-burn line that chars the old scene and reveals the next one live behind it.
+    preview: MengTo/Skills/agent-skills/web-design/paper-cinder-transition/preview.jpg
+    demo_prompt: MengTo/Skills/agent-skills/web-design/paper-cinder-transition/PROMPT.md
   - id: MengTo/Skills/pointer-trail-emitter
     name: pointer-trail-emitter
     path: MengTo/Skills/agent-skills/web-design/pointer-trail-emitter

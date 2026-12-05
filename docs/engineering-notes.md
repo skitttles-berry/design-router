@@ -26,7 +26,9 @@
 
 ## MengTo 미리보기 위치
 
-MengTo 스킬 9개(3d 6개, web-design 3개. 예: `3d/3d-cloth-material`)는 `preview.jpg`와 `PROMPT.md`를 `demo/` 아래가 아니라 스킬 디렉토리 바로 아래에 둔다. 현재 규칙은 `demo/` 아래만 읽으므로 이 스킬들에는 `preview`, `demo_prompt` 필드가 없다.
+- **증상**: MengTo 스킬 대부분은 `demo/preview.jpg`, `demo/PROMPT.md`를 두지만, 9개(3d 6개, web-design 3개. 예: `3d/3d-cloth-material`)는 두 파일을 스킬 디렉토리 바로 아래에 둔다.
+- **메커니즘**: `demo_file()`이 `demo/<파일>`을 먼저 찾고, 없으면 `<스킬 디렉토리>/<파일>`을 찾는다. 둘 다 있으면 `demo/` 쪽을 기록한다.
+- **확인**: `--offline` 실행 후 `preview` 필드를 가진 스킬이 152개(demo/ 143개, 스킬 루트 9개)인지 본다.
 
 ## 실행 시 생기는 부산물
 

@@ -5,7 +5,7 @@
 `sync.py` 하나가 이 디렉토리의 전부다. 하는 일은 다음과 같다.
 - meta.yaml 읽기
 - clone 최신화 (git CLI)
-- SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, `demo/` 경로 추출
+- SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - `repo/index.yaml`, `repo/routes.yaml` 기록
 - stderr 경고
 
@@ -27,7 +27,7 @@
 ## 구현 패턴
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다.
-- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `summarize`, `truncate`). `index()`가 조합하고 `route()`가 파생한다.
+- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `demo_file`, `summarize`, `truncate`). `index()`가 조합하고 `route()`가 파생한다.
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`)는 모듈 상단에 둔다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
 - YAML 쓰기는 `dump()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`).
