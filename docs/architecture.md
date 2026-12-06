@@ -10,7 +10,7 @@
 | `repo/index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |
 | `repo/routes.yaml` | 라우터가 먼저 읽는 축약 인덱스 (생성 파일) | sync.py가 기록 |
 | `.agents/skills/managing-skills/` | source 추가, 제거, 최신화, 현황. 저장소를 분석해 meta.yaml 항목을 만들고, 확인을 한 번 받은 뒤 sync를 실행하고 커밋한다. 읽기 전용 보조 스크립트 2개를 포함한다. `.claude/skills/managing-skills`는 이 폴더를 가리키는 링크다. | meta.yaml, sync.py, clone, git CLI, GitHub |
-| orchestration 스킬 (미구현) | routes.yaml로 후보를 좁히고 index.yaml에서 상세를 읽어 스킬을 고른다. | routes.yaml, index.yaml |
+| `.agents/skills/using-design-skills/` | 라우터. 사용자가 직접 부르면 디자인 요청에 맞는 등록 스킬을 고르고 clone 안의 SKILL.md를 따라 실행한다. 제작 요청은 시안 여러 개를 만들어 선택받은 뒤 최종 디자인을 만든다. 읽기 전용 검색 스크립트 `scripts/find_skills.py`가 routes.yaml로 후보를 좁히고 index.yaml에서 상세를 읽는다. `.claude/skills/using-design-skills`와 사용자 전역 스킬 폴더의 연결이 이 폴더를 가리킨다. | routes.yaml, index.yaml, meta.yaml, clone, docs/contracts.md, docs/business-rules.md |
 
 선언 파일(meta.yaml)과 생성 파일(index.yaml, routes.yaml)은 `package.json`과 lock 파일처럼 분리되어 있다. 사람과 managing-skills 스킬은 선언 파일만 고치고, 생성 파일은 sync 실행으로만 바뀐다.
 
@@ -33,6 +33,7 @@ stdout에는 source별 스킬 수와 커밋, 마지막에 총 스킬 수를 출�
 - sync가 네트워크에 접근하는 경로는 git clone과 fetch뿐이다. `--offline`에서는 네트워크에 접근하지 않는다.
 - sync는 clone 안의 파일을 읽기만 한다. 스킬의 스크립트나 코드를 실행하지 않는다.
 - sync가 쓰는 파일은 `repo/index.yaml`, `repo/routes.yaml`, 그리고 clone 디렉토리(git 명령)뿐이다.
+- using-design-skills는 design-router 폴더를 읽기만 한다. 결과물은 스킬을 부른 대상 프로젝트에 만들고, 등록 스킬의 스크립트는 design-router 폴더 밖의 임시 복사본에서 실행한다.
 
 ## 외부 의존성
 

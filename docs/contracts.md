@@ -1,6 +1,6 @@
 # 외부 계약
 
-이 프로젝트의 외부 소비자는 두 종류다. 사람과 managing-skills 스킬은 `repo/meta.yaml`을 편집하고 sync CLI를 실행한다. orchestration 스킬(라우터)은 `repo/routes.yaml`과 `repo/index.yaml`을 읽는다.
+이 프로젝트의 외부 소비자는 두 종류다. 사람과 managing-skills 스킬은 `repo/meta.yaml`을 편집하고 sync CLI를 실행한다. 라우터 스킬 using-design-skills는 `repo/routes.yaml`, `repo/index.yaml`, `repo/meta.yaml`을 보조 스크립트 `find_skills.py`로 읽는다.
 
 ## 공통 규칙
 
@@ -98,3 +98,27 @@ skills:
 | `스킬 id 중복 <id> (<경로1>, <경로2>)` | 같은 id가 두 번 나왔다. |
 | `스킬 이름 중복 <name> (<source1>, <source2>)` | 서로 다른 source에 같은 name이 있다. |
 | `meta.yaml 에 없는 clone <경로>` | `repo/` 아래 clone이 meta.yaml에 없다. |
+
+## CLI: find_skills.py
+
+using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `.agents/skills/using-design-skills/scripts/find_skills.py`이며 PEP 723 인라인 `pyyaml>=6`만 쓴다. design-router 폴더는 스크립트의 실제 경로(링크를 따라간 경로)에서 구하고, 모든 출력에 `root`로 알린다.
+
+| 호출 | 동작 |
+|---|---|
+| `find_skills.py groups` | 그룹 이름, 그룹에 속한 분야, 그룹별 스킬 수 |
+| `find_skills.py search [--group G]... [--keyword K]... [--limit N]` | routes.yaml에서 후보 검색 |
+| `find_skills.py show <id 또는 이름>...` | index.yaml의 상세와 SKILL.md, 미리보기의 절대 경로 |
+
+- 공통 옵션: `--root <경로>`(design-router 폴더 직접 지정), `--json`.
+- `search`: `--group`을 주면 그 그룹과 `general` 그룹만 남긴다. `--keyword`는 대소문자를 무시한 부분 문자열로 id, category, summary, 하위 명령의 name과 summary에서 찾고, 걸린 키워드 가짓수가 점수다. 키워드가 있으면 점수 내림차순, priority 내림차순, routes.yaml 순서로 정렬한다. 키워드가 없으면 routes.yaml 순서다. `--limit` 기본값은 30이다.
+- `show`: 인자는 전체 id(대소문자 무시)이거나, 그 이름의 스킬이 하나뿐인 이름이다. 하위 명령마다 routes.yaml에 있는지를 `routable`로 알린다.
+- 같은 입력이면 출력이 같다. 파일을 쓰지 않는다.
+
+| 종료 코드 | 뜻 |
+|---|---|
+| 0 | 정상(검색 결과 0건 포함) |
+| 1 | `show`에서 찾지 못했거나 이름이 여러 스킬에 걸렸다. 찾은 항목은 출력한다. |
+| 2 | 사용법 오류(잘못된 옵션, 없는 그룹 이름) |
+| 3 | `repo/routes.yaml`, `repo/index.yaml`, `repo/meta.yaml` 가운데 하나라도 없거나 읽을 수 없다. stderr에 sync 실행 안내를 낸다. |
+
+JSON 출력의 키는 `.agents/skills/using-design-skills/SKILL.md`의 "보조 스크립트" 절과 스크립트 본문이 정한다. 키 이름이나 종료 코드를 바꾸면 스킬 본문도 함께 고친다.

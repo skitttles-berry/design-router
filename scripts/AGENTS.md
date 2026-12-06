@@ -12,7 +12,7 @@
 이 디렉토리의 범위가 아닌 것:
 - `repo/meta.yaml` 수정: 사람이나 managing-skills 스킬이 편집한다.
 - clone 안의 파일 수정이나 스킬 코드 실행
-- 라우팅 판단 (orchestration 스킬의 몫)
+- 라우팅 판단 (using-design-skills 스킬의 몫)
 - 요약 생성용 외부 API 호출
 
 ## 불변 조건

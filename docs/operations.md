@@ -35,6 +35,35 @@ source 추가, 제거, 최신화는 `managing-skills` 스킬로 한다. 절차 �
 
 손으로 등록할 때는 `repo/AGENTS.md`의 meta.yaml 편집 패턴과 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
 
+## 디자인 작업
+
+디자인 작업은 라우터 스킬 `using-design-skills`로 한다. 디자인할 프로젝트 폴더에서 직접 부를 때만 동작한다. 절차 상세는 `.agents/skills/using-design-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
+
+```
+/using-design-skills <요청>
+```
+
+| 요청에 적을 수 있는 지시 | 예 |
+|---|---|
+| 시안 개수 | "시안 5개" |
+| 시안 생략 | "시안 없이 바로" |
+| 스킬 지정 | "impeccable로" |
+| 시안 범위 | "시안도 전체 화면으로" |
+| API 키 호출 허용 | "이번에는 이미지 생성 써도 돼" |
+
+- 제작 요청은 시안(기본 3개, 대표 부분만)을 대상 프로젝트의 `design-drafts/<작업 이름>/`에 만들고 선택을 받은 뒤 최종 디자인을 만든다. 검토, 점검, 조사, 작은 수정은 바로 실행한다. 검토와 점검은 결과만 보고한다.
+- 커밋하지 않는다. 선택되지 않은 시안은 지우지 않는다.
+- design-router 폴더 안에서 경로 없이 부르면 결과물을 만들 폴더를 묻는다.
+
+어느 프로젝트에서나 부르려면 design-router 폴더에서 다음을 한 번 실행한다. 같은 이름이 이미 있으면 먼저 확인한다.
+
+```bash
+ln -sn "$PWD/.agents/skills/using-design-skills" ~/.agents/skills/using-design-skills   # Codex
+ln -sn "$PWD/.agents/skills/using-design-skills" ~/.claude/skills/using-design-skills   # Claude Code
+```
+
+후보 검색만 해 보려면 `uv run .agents/skills/using-design-skills/scripts/find_skills.py search --keyword <영어 키워드>`를 실행한다.
+
 ## 환경 변수
 
 sync는 환경 변수를 읽지 않는다. 인덱스의 `mentions_keys`는 스킬이 언급하는 키 이름일 뿐이며, 이 도구 실행에 필요한 키는 없다.

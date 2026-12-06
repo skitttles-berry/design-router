@@ -2,7 +2,7 @@
 
 ## 개요
 
-여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. source의 추가, 제거, 최신화는 프로젝트 스킬 `managing-skills`(`.agents/skills/managing-skills/`)가 맡는다. 최종 목표는 orchestration 스킬 하나가 디자인 요청을 분석해 알맞은 스킬로 라우팅하는 것이며, 이 스킬은 아직 구현하지 않았다.
+여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하는 개인용 로컬 도구다. 사용자는 1명이고 서버나 네트워크 서비스가 없다. Python 스크립트 `scripts/sync.py` 하나가 선언 파일 `repo/meta.yaml`을 읽어 상세 인덱스 `repo/index.yaml`과 라우팅용 축약 인덱스 `repo/routes.yaml`을 생성한다. source의 추가, 제거, 최신화는 프로젝트 스킬 `managing-skills`(`.agents/skills/managing-skills/`)가 맡는다. 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 일은 라우터 스킬 `using-design-skills`(`.agents/skills/using-design-skills/`)가 맡으며, 사용자 전역 스킬 폴더에 연결해 어느 프로젝트에서나 부른다.
 
 ## 프로젝트 구조
 
@@ -27,6 +27,8 @@ design-router/
 │       └── findings.md           ← 아직 해결하지 않은 문제
 ├── .agents/skills/managing-skills/ ← source 추가, 제거, 최신화, 현황 스킬 (Codex)
 ├── .claude/skills/managing-skills  ← 위 폴더를 가리키는 링크 (Claude Code)
+├── .agents/skills/using-design-skills/ ← 디자인 요청을 등록 스킬로 라우팅해 실행하는 스킬
+├── .claude/skills/using-design-skills  ← 위 폴더를 가리키는 링크 (Claude Code)
 ├── scripts/
 │   └── AGENTS.md                 ← sync.py의 범위, 불변 조건, 테스트 기준
 └── repo/
@@ -49,6 +51,7 @@ design-router/
 - `sync.py`의 추출 규칙을 바꿀 때: `docs/business-rules.md`의 해당 규칙, `docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다.
 - source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-skills` 스킬을 쓴다. 손으로 고칠 때는 `docs/engineering-notes.md`의 배포용 사본 함정과 `docs/operations.md`를 본다.
 - `managing-skills` 스킬을 고칠 때: `.agents/skills/managing-skills/SKILL.md`, 같은 폴더의 `references/`
+- `using-design-skills` 스킬을 고칠 때: `.agents/skills/using-design-skills/SKILL.md`, 같은 폴더의 `references/`, `docs/security.md`의 라우터 신뢰 규칙. 보조 스크립트의 호출 형식과 종료 코드는 `docs/contracts.md`가 계약이다.
 - 검증할 때: 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
 
 ## 문제 처리

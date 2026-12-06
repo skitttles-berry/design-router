@@ -183,7 +183,7 @@ shasum repo/index.yaml repo/routes.yaml                     # 앞의 해시와 �
 
 다음은 이 스킬이 하지 않는다. 요청을 받으면 범위 밖이라고 알린다.
 
-- 라우터(orchestration 스킬) 구현
+- 디자인 요청의 라우팅과 실행(using-design-skills 스킬의 몫)
 - `scripts/sync.py`의 동작 변경, 특정 source만 받는 옵션 추가
 - GitHub가 아닌 호스트의 저장소
 - 이미 등록된 source의 설정을 다시 분석해 고치는 일
