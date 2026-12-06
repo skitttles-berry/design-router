@@ -1,0 +1,16 @@
+{
+  "name": "design-router",
+  "owner": {
+    "name": "skitttles-berry"
+  },
+  "metadata": {
+    "description": "design-router 플러그인 하나를 제공하는 마켓플레이스"
+  },
+  "plugins": [
+    {
+      "name": "design-router",
+      "source": "./plugins/design-router",
+      "description": "GitHub 디자인 스킬 저장소를 등록해 인덱싱하고, 디자인 요청을 등록된 스킬로 라우팅해 실행한다."
+    }
+  ]
+}

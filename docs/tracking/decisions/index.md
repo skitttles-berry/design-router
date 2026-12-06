@@ -10,3 +10,4 @@
 | 0006 | [문서에 등록 목록 전체의 수치를 적지 않는다](0006-no-volatile-counts-in-docs.md) |
 | 0007 | [managing-skills 스킬이 meta.yaml을 편집한다](0007-managing-skills-edits-meta.md) |
 | 0008 | [using-design-skills 라우터가 등록 스킬을 신뢰하고 실행한다](0008-design-skill-router.md) |
+| 0009 | [두 스킬을 플러그인 하나로 배포하고 데이터는 별도 폴더에 둔다](0009-plugin-distribution.md) |

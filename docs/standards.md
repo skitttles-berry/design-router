@@ -2,9 +2,10 @@
 
 ## 생성 파일
 
-- `repo/index.yaml`과 `repo/routes.yaml`은 `scripts/sync.py`만 기록한다. 손으로 고친 내용은 다음 sync에서 사라진다.
-- `scripts/sync.py`는 `repo/meta.yaml`을 읽기만 한다. meta.yaml을 쓰는 코드를 넣지 않는다.
-- 추출 규칙을 바꾸면 같은 커밋에 `uv run scripts/sync.py --offline`으로 다시 만든 두 생성 파일을 포함한다. 코드와 생성 파일이 어긋난 상태로 커밋하지 않는다.
+- `repo/index.yaml`과 `repo/routes.yaml`은 `plugins/design-router/scripts/sync.py`만 기록한다. 손으로 고친 내용은 다음 sync에서 사라진다.
+- sync.py는 데이터 폴더의 `meta.yaml`을 읽기만 한다. meta.yaml을 쓰는 코드를 넣지 않는다.
+- 추출 규칙을 바꾸면 같은 커밋에 `uv run plugins/design-router/scripts/sync.py --offline --home repo`로 다시 만든 두 생성 파일을 포함한다. 코드와 생성 파일이 어긋난 상태로 커밋하지 않는다.
+- 인덱스 형식을 바꾸면 `index.yaml` 또는 `routes.yaml`의 version 값을 올리고, `data_home.py`가 읽을 수 있는 version도 함께 고친다.
 
 ## 결정성
 
@@ -21,38 +22,56 @@
 ## 의존성과 실행 환경
 
 - Python 3.10 이상, PEP 723 인라인 의존성 `pyyaml>=6`만 쓴다. 새 의존성을 추가하지 않는다.
-- 실행은 `uv run scripts/sync.py`로 한다. 별도 가상환경이나 requirements 파일을 두지 않는다.
+- 실행은 `uv run plugins/design-router/scripts/sync.py`로 한다. 별도 가상환경이나 requirements 파일을 두지 않는다.
+- 필요한 외부 도구는 git과 uv뿐이다.
+
+## 플러그인 폴더
+
+- 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 각 도구의 캐시로 복사된다. 스킬은 스크립트와 규칙 문서를 SKILL.md 위치 기준의 상대 경로(`../../scripts/`, `../../docs/`)로 찾는다.
+- 플러그인 폴더에 상태를 쓰지 않는다. 등록 목록, 인덱스, clone은 데이터 폴더에 둔다.
+- 스킬이 실행 중에 읽는 규칙은 플러그인 `docs/`에만 둔다. 저장소의 `docs/`는 같은 내용을 적지 않고 그 위치를 가리킨다. 스킬 본문은 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 실행 중에 읽지 않는다.
+- 두 정의 파일(`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`)의 이름, 설명, 저장소 주소는 같게 둔다(Codex 정의 파일은 저장소 주소를 `interface.websiteURL`에 적는다). `version`은 적지 않는다.
 
 ## 경고와 종료 코드
 
-- 데이터 문제(include 결과 없음, description 누락 등)는 `warn:`으로 시작하는 stderr 한 줄로 알리고 종료 코드는 0을 유지한다.
-- git 명령 실패는 예외로 종료한다. 실패를 삼키고 이전 clone으로 계속 진행하지 않는다.
-- 디버깅용 `print`를 남기지 않는다. stdout 출력은 source별 집계와 총계뿐이다.
+- 경고 목록과 종료 코드의 계약은 `plugins/design-router/docs/contracts.md`에 있다. managing-skills가 실행 중에 이 계약을 읽고 따른다.
+- 디버깅용 `print`를 남기지 않는다. sync.py의 stdout 출력은 source별 집계와 총계뿐이다.
 
 ## 검증 기준
 
 자동 테스트는 없다. 변경 후 다음을 모두 확인한다.
-1. `uv run scripts/sync.py --offline`의 종료 코드가 0이다.
+1. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
 2. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
 3. routes.yaml의 스킬 수가 index.yaml과 같다.
 4. 변경과 무관한 source의 스킬 수가 바뀌지 않았다.
 
 검증에 fetch(옵션 없는 실행)를 쓰지 않는다. upstream이 바뀌어 수치 비교가 무의미해진다.
 
+플러그인 구조와 문서를 바꾼 뒤에는 다음도 확인한다.
+1. `claude plugin validate plugins/design-router`와 저장소 최상위 마켓플레이스 검사가 통과한다.
+2. `diff CLAUDE.md AGENTS.md`의 출력이 없다.
+3. 바꾼 문서에 em dash, en dash, 가운데점이 없다.
+4. 결정 기록과 생성 파일, clone 밖에서 옛 경로(`.agents/skills`, `.claude/skills/managing-skills`, `.claude/skills/using-design-skills`, 앞에 `design-router/`가 붙지 않은 `scripts/sync.py`)를 찾지 않는다. 등록 저장소 안의 경로(예: 어느 저장소의 `.claude/skills/` 폴더)를 가리키는 줄은 옛 경로가 아니다.
+5. 플러그인 폴더와 저장소에 `__pycache__`가 없다.
+
+`data_home.py`를 바꾼 뒤의 확인 사항은 `plugins/design-router/scripts/AGENTS.md`의 테스트 기준에 있다. 시험에는 기본 데이터 폴더를 쓰지 않고 `DESIGN_ROUTER_HOME`, `DESIGN_ROUTER_DIST`를 임시 경로로 지정한다.
+
 ## clone 미러
 
 - `repo/<owner>/<repo>/`는 git에서 추적하지 않는다(`.gitignore`의 `/repo/*/`).
 - clone 안의 파일을 고치지 않는다. sync가 `reset --hard FETCH_HEAD`로 덮어쓴다.
 - meta.yaml에서 source를 빼도 clone은 자동 삭제되지 않는다. 필요하면 직접 지운다.
+- `repo/`에 일부 clone(스킬 폴더만 펼친 clone)과 `.distributed/`를 만들지 않는다. 일부 clone은 sync가 스킬 수를 줄여 기록하게 하고, `.distributed/`는 `repo/`를 사용자 모드로 바꾼다.
 
 ## 커밋
 
+- 이 절은 저장소 개발 커밋의 규칙이다. managing-skills가 데이터 폴더에 만드는 등록 커밋의 규칙은 `plugins/design-router/docs/contracts.md`의 "데이터 폴더 커밋"에 있다.
 - 형식은 Conventional Commits `<type>(<scope>): <subject>`이다. type은 `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `sec` 등을 쓴다.
 - 제목은 한국어 50자 이내의 명사형 종결로 쓴다.
 - 커밋 하나에는 논리적 변경 하나만 담는다.
 - author는 `git config`의 user.name과 user.email이다. `--author`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다.
 - `.env`, 키 값, `__pycache__`, `.serena`를 커밋하지 않는다.
-- 코드를 바꿀 때 영향을 받는 `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/` 문서를 같은 커밋에서 현행화한다. `CLAUDE.md`와 `AGENTS.md`는 내용이 같아야 한다.
+- 코드를 바꿀 때 영향을 받는 `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/`, 플러그인 `docs/` 문서를 같은 커밋에서 현행화한다. `CLAUDE.md`와 `AGENTS.md`는 내용이 같아야 한다.
 
 ## 문서 문체
 

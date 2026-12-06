@@ -1,4 +1,4 @@
-# 생성 파일: `uv run scripts/sync.py` 가 index.yaml 과 함께 기록한다. 직접 고치지 않는다.
+# 생성 파일: design-router 플러그인의 sync.py 가 index.yaml 과 함께 기록한다. 직접 고치지 않는다.
 # 라우터가 먼저 읽는 축약 인덱스다. 후보를 좁힌 뒤 상세 정보는 index.yaml 에서 id 로 찾는다.
 # - group 은 저장소마다 다른 분야(category)를 묶은 공통 그룹이며, 후보를 좁힐 때 쓴다.
 # - summary 는 short_description 또는 description 첫 문장이며 200자를 넘으면 자른다.

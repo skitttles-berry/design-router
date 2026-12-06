@@ -1,6 +1,6 @@
-# 생성 파일: `uv run scripts/sync.py` 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
+# 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
 # - sources[].commit 은 인덱싱한 clone 의 HEAD 다.
-# - skills[].path 는 repo/ 기준 스킬 디렉토리, skills[].id 는 <source.id>/<name> 이다.
+# - skills[].path 는 데이터 폴더 기준 스킬 디렉토리, skills[].id 는 <source.id>/<name> 이다.
 # - skills[].category 는 meta.yaml 의 분야, invocation 은 auto(자동 호출 가능) 또는 manual(이름 지정 시만) 이다.
 # - skills[].group 은 meta.yaml category_groups 가 여러 분야를 묶은 공통 그룹이다.
 # - 값이 없는 선택 필드는 키를 생략한다. mentions_keys 는 스킬 파일에 언급된 API 키로, 필수 조건이 아닌 참고 정보다.

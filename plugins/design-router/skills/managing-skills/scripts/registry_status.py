@@ -1,0 +1,275 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml>=6"]
+# ///
+"""데이터 폴더의 meta.yaml, index.yaml, clone 폴더를 읽어 등록 현황을 출력한다. 파일을 기록하지 않는다.
+
+데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정한다.
+.distributed/ 가 있으면 사용자 모드로 보고 배포 사본과 사용자 목록을 함께 보여 준다.
+
+사용법:
+    uv run registry_status.py [--home <path>] [--json]
+    uv run registry_status.py --parse-url <url> [--json]
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+OWNER = r"[A-Za-z0-9-]+"
+NAME = r"[A-Za-z0-9_.-]+"
+URL_FORMS = [
+    re.compile(rf"^https?://(?:www\.)?github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?"
+               rf"(?:/(?:tree|blob)/(?P<b>[^/]+)(?:/.*)?)?/?$"),
+    re.compile(rf"^git@github\.com:(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
+    re.compile(rf"^ssh://git@github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
+    re.compile(rf"^(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
+]
+
+
+def parse_url(text: str) -> dict | None:
+    """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트를 구한다. 해석할 수 없으면 None."""
+    for form in URL_FORMS:
+        m = form.match(text.strip())
+        if m and m["r"] not in ("", ".", ".."):
+            sid = f"{m['o']}/{m['r']}"
+            return {"id": sid, "url": f"https://github.com/{sid}.git", "branch": m.groupdict().get("b") or ""}
+    return None
+
+
+def git_head(path: Path) -> str | None:
+    r = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def data_home(arg: str | None) -> Path:
+    raw = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
+    home = Path(raw).expanduser().resolve()
+    if not (home / "meta.yaml").is_file():
+        sys.exit(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.")
+    return home
+
+
+def load_yaml(home: Path, rel: str, problems: list[str]):
+    try:
+        return yaml.safe_load((home / rel).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        problems.append(f"{rel} 없음")
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        problems.append(f"{rel} 읽기 실패: {type(e).__name__}")
+    return None
+
+
+def source_list(data, label: str, problems: list[str]) -> list:
+    if data is None:
+        return []
+    if not isinstance(data, dict):
+        problems.append(f"{label}: 최상위가 매핑이 아님")
+        return []
+    sources = data.get("sources")
+    if sources is None:
+        problems.append(f"{label}: sources 없음")
+        return []
+    if not isinstance(sources, list):
+        problems.append(f"{label}: sources 가 목록이 아님")
+        return []
+    return sources
+
+
+def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict]]:
+    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다."""
+    meta_label, index_label = f"{prefix}meta.yaml", f"{prefix}index.yaml"
+    meta = load_yaml(home, meta_label, problems)
+    index = load_yaml(home, index_label, problems)
+
+    # GitHub id는 대소문자를 구분하지 않으므로 소문자 키로 비교하고 표기는 파일에 적힌 대로 보존한다.
+    declared: dict[str, dict] = {}
+    for i, src in enumerate(source_list(meta, meta_label, problems)):
+        if not isinstance(src, dict):
+            problems.append(f"{meta_label} sources[{i}]: 매핑이 아님")
+            continue
+        sid, url = src.get("id"), src.get("url")
+        if not sid and url:
+            parsed = parse_url(str(url))
+            if not parsed:
+                problems.append(f"{meta_label} sources[{i}]: 주소에서 id를 구할 수 없음 ({url})")
+                continue
+            sid = parsed["id"]
+        if not sid:
+            problems.append(f"{meta_label} sources[{i}]: id와 url이 모두 없음")
+            continue
+        sid = str(sid)
+        if sid.lower() in declared:
+            problems.append(f"{meta_label}: id 중복 {sid}")
+            continue
+        declared[sid.lower()] = {"id": sid, "url": "" if url is None else str(url)}
+
+    indexed: list[dict] = []
+    for i, src in enumerate(source_list(index, index_label, problems)):
+        if not isinstance(src, dict) or not src.get("id"):
+            problems.append(f"{index_label} sources[{i}]: id 없음")
+            continue
+        skills = src.get("skills") if isinstance(src.get("skills"), list) else []
+        indexed.append({"id": str(src["id"]), "commit": str(src.get("commit") or ""), "skills": skills})
+    return declared, indexed
+
+
+def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dict:
+    """clone 유무와 HEAD를 인덱스의 commit과 비교한다. report가 거짓이면 HEAD 읽기 실패를 문제로 올리지 않는다."""
+    clone = home / src["id"]
+    if not clone.is_dir():
+        return {"clone": "없음", "head": ""}
+    head = git_head(clone)
+    if head is None and report:
+        problems.append(f"{src['id']}: clone HEAD를 읽을 수 없음")
+    return {"clone": "일치" if head == src["commit"] else "어긋남", "head": head or ""}
+
+
+def status(home: Path) -> dict:
+    mode = "user" if (home / ".distributed").is_dir() else "author"
+    problems: list[str] = []
+    declared, indexed = read_list(home, "", problems)
+    local_registry = "local" if mode == "user" else "distributed"
+
+    dist_declared: dict[str, dict] = {}
+    dist_indexed: list[dict] = []
+    if mode == "user":
+        dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
+    dist_keys = set(dist_declared) | {s["id"].lower() for s in dist_indexed}
+
+    groups: dict[str, int] = {}
+    ungrouped = 0
+    seen = set()
+
+    def count(src: dict) -> None:
+        nonlocal ungrouped
+        for skill in src["skills"]:
+            if not isinstance(skill, dict):
+                continue
+            seen.add(skill.get("id"))
+            if skill.get("group"):
+                groups[str(skill["group"])] = groups.get(str(skill["group"]), 0) + 1
+            else:
+                ungrouped += 1
+
+    # 배포 사본 source의 clone은 필요할 때만 일부 내려받으므로 clone 상태는 참고로만 보이고 문제로 올리지 않는다.
+    distributed_sources = []
+    for src in dist_indexed:
+        count(src)
+        distributed_sources.append({"id": src["id"], "commit": src["commit"], "skills": len(src["skills"]),
+                                    "registry": "distributed", **clone_state(home, src, problems, False)})
+
+    sources, pending_remove = [], []
+    for src in indexed:
+        # 같은 id가 두 목록에 모두 있으면 배포 사본이 이기므로 사용자 목록 쪽은 세지 않는다.
+        if src["id"].lower() not in dist_keys:
+            count(src)
+        entry = {"id": src["id"], "commit": src["commit"], "skills": len(src["skills"]), "registry": local_registry}
+        if src["id"].lower() not in declared:
+            pending_remove.append(entry)
+            continue
+        entry.update(clone_state(home, src, problems, True))
+        sources.append(entry)
+
+    indexed_keys = {s["id"].lower() for s in indexed}
+    names = {k: d["id"] for k, d in declared.items()} | {s["id"].lower(): s["id"] for s in indexed}
+    for key in sorted((set(declared) | indexed_keys) & dist_keys):
+        problems.append(f"{names[key]}: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음")
+    pending_add = [
+        {**d, "clone": "있음" if (home / d["id"]).is_dir() else "없음"}
+        for key, d in sorted(declared.items()) if key not in indexed_keys
+    ]
+    known = set(declared) | indexed_keys | dist_keys
+    # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 건너뛴다.
+    orphans = sorted(
+        f"{owner.name}/{d.name}"
+        for owner in home.iterdir() if owner.is_dir() and not owner.name.startswith(".")
+        for d in owner.iterdir()
+        if d.is_dir() and not d.name.startswith(".") and f"{owner.name}/{d.name}".lower() not in known
+    )
+    return {
+        "home": str(home),
+        "mode": mode,
+        "sources": sources,
+        "distributed_sources": distributed_sources,
+        "groups": dict(sorted(groups.items())),
+        "ungrouped": ungrouped,
+        "source_count": len(indexed),
+        "meta_source_count": len(declared),
+        "distributed_source_count": len(dist_indexed),
+        # sync.py의 total과 같게 스킬 id 기준으로 중복을 제거해 센다. 사용자 모드는 두 목록을 합산한다.
+        "total_skills": len(seen),
+        "pending_add": pending_add,
+        "pending_remove": sorted(pending_remove, key=lambda e: e["id"].lower()),
+        "orphan_clones": orphans,
+        "problems": problems,
+    }
+
+
+def print_human(s: dict) -> None:
+    print(f"home: {s['home']} (mode {s['mode']})")
+    if s["mode"] == "user":
+        print("[배포 사본 source] clone 없음은 정상")
+        for e in s["distributed_sources"] or [None]:
+            print(f"{e['id']}: {e['skills']} skills @ {e['commit'][:7]} (clone {e['clone']})" if e else "없음")
+        print(f"distributed sources: {s['distributed_source_count']}")
+        print()
+        print("[사용자 목록 source]")
+    else:
+        print("[source별 현황]")
+    for e in s["sources"]:
+        print(f"{e['id']}: {e['skills']} skills @ {e['commit'][:7]} (clone {e['clone']})")
+    print(f"sources: {s['source_count']} (meta.yaml {s['meta_source_count']})")
+    print(f"total: {s['total_skills']} skills")
+    print()
+    print("[그룹별 스킬 수]")
+    for group, n in s["groups"].items():
+        print(f"{group}: {n}")
+    print(f"(그룹 없음): {s['ungrouped']}")
+    print()
+    print("[미처리 추가] meta.yaml에만 있음")
+    for e in s["pending_add"] or [None]:
+        print(f"{e['id']} url={e['url'] or '-'} clone={e['clone']}" if e else "없음")
+    print("[미처리 제거] index.yaml에만 있음")
+    for e in s["pending_remove"] or [None]:
+        print(f"{e['id']} ({e['skills']} skills)" if e else "없음")
+    where = "배포 사본과 사용자 목록" if s["mode"] == "user" else "meta.yaml, index.yaml"
+    print(f"[등록되지 않은 clone] {where} 어디에도 없음")
+    print("\n".join(s["orphan_clones"]) or "없음")
+    print("[문제]")
+    print("\n".join(s["problems"]) or "없음")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="design-router 등록 현황을 출력한다(읽기 전용).")
+    ap.add_argument("--home", help="데이터 폴더. 생략하면 DESIGN_ROUTER_HOME, 그다음 ~/.design-router")
+    ap.add_argument("--json", action="store_true", help="JSON으로 출력")
+    ap.add_argument("--parse-url", metavar="URL", help="GitHub 주소를 해석해 id, url, branch를 출력")
+    args = ap.parse_args()
+
+    if args.parse_url is not None:
+        parsed = parse_url(args.parse_url)
+        if not parsed:
+            sys.exit(f"error: GitHub 저장소 주소로 해석할 수 없습니다: {args.parse_url}")
+        if args.json:
+            print(json.dumps(parsed, ensure_ascii=False, sort_keys=True, indent=2))
+        else:
+            for key in ("id", "url", "branch"):
+                print(f"{key}: {parsed[key]}")
+        return
+
+    s = status(data_home(args.home))
+    if args.json:
+        print(json.dumps(s, ensure_ascii=False, sort_keys=True, indent=2))
+    else:
+        print_human(s)
+
+
+if __name__ == "__main__":
+    main()
