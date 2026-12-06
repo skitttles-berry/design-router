@@ -139,14 +139,6 @@ skills:
   summary: 把用户提供的素材（网页 URL / PDF / DOCX / Markdown / 纯文本 / 截图 / 粘贴材料）编辑、设计成一篇美丽的、可离线打开和分享的**单文件 HTML 网页文章**。基于 reacticle 组件协议：不手写裸 HTML/CSS，而用语义组件 + 受主题约束的 Raw 自由层；按 source→规划→双确认→生成→终审→修复的小型 harness 流程推进，默认 10…
   invocation: auto
   priority: 0
-- id: ConardLi/garden-skills/gpt-image-2
-  category: general
-  group: general
-  summary: 面向 GPT Image 2 的图像生成 / 编辑技能。可在 3 种环境下使用：(A) Garden 本地模式，通过 OpenAI 兼容接口直接出图并落盘；(B) Host-Native 模式，把本 Skill 当作提示词工程指引，把渲染好的 prompt 交给宿主 Agent 自带的图像工具出图；(C) Advisor 模式，宿主无任何图像工具时退化为高质量 prompt 顾问。涵盖 18 大…
-  invocation: auto
-  priority: 0
-  mentions_keys:
-  - OPENAI_API_KEY
 - id: ConardLi/garden-skills/kb-retriever
   category: general
   group: general
@@ -177,12 +169,6 @@ skills:
   mentions_keys:
   - ELEVENLABS_API_KEY
   - OPENAI_API_KEY
-- id: elayadesign/ai-design-skills/figma-designer
-  category: web-design
-  group: ui
-  summary: 'Design inside Figma the way this designer does: real variables, text styles, auto layout and components, on a fixed visual system (Tailwind type and radius scale, spacing tokens, two-layer color toke…'
-  invocation: auto
-  priority: 0
 - id: elayadesign/ai-design-skills/landing-page-design
   category: web-design
   group: ui
@@ -387,12 +373,6 @@ skills:
   summary: Use for forward motion through pollen, seeds or rain below moving 3D cloud layers.
   invocation: auto
   priority: 0
-- id: MengTo/Skills/rig-modular-characters
-  category: 3d
-  group: visual
-  summary: Turn an existing character design into a modular, animated 3D character with separate face and hair, fitted armor, a Blender control rig, baked hair and cloth, a Three.js viewer and a native 4K motio…
-  invocation: auto
-  priority: 0
 - id: MengTo/Skills/scroll-fisheye-dolly-zoom
   category: 3d
   group: visual
@@ -495,47 +475,10 @@ skills:
   summary: 'Use when you need high-quality stock-style images from Aura Assets (aura.build/assets) similar to Unsplash for design mockups and marketing: backgrounds, abstract wallpapers, architecture, portraits,…'
   invocation: auto
   priority: 0
-- id: MengTo/Skills/create-ai-avatar
-  category: media
-  group: visual
-  summary: A digital twin of you, in your own voice, judged by its mouth
-  invocation: auto
-  priority: 0
-  mentions_keys:
-  - ELEVENLABS_API_KEY
-  - HEYGEN_API_KEY
-- id: MengTo/Skills/digital-twin
-  category: media
-  group: visual
-  summary: 'Your likeness, your room, your voice: photoreal stills, talking clips and voice lines of yourself'
-  invocation: auto
-  priority: 0
-  mentions_keys:
-  - ELEVENLABS_API_KEY
-- id: MengTo/Skills/html-explainer-video
-  category: media
-  group: visual
-  summary: One-minute explainers in any look, drawn from one clock
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/html-reel
-  category: media
-  group: visual
-  summary: Turn a post, a video or a page into a reel in its own look, cut to every word
-  invocation: auto
-  priority: 0
-  mentions_keys:
-  - ELEVENLABS_API_KEY
 - id: MengTo/Skills/unsplash-asset-images
   category: media
   group: visual
   summary: Use when you need to pick high-quality Unsplash images for product/design assets (avatars, headshots, portraits, large website backgrounds, and abstract wallpapers) and output real Unsplash URLs plus…
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/url-to-motion-design
-  category: media
-  group: visual
-  summary: Turn a film or post at a link into new Fil motion scenes in its look, judged to 8/10
   invocation: auto
   priority: 0
 - id: MengTo/Skills/animate-human-and-robot-hands
@@ -628,64 +571,10 @@ skills:
   summary: Add fingertip-local press deformation and a refractive release wave to a glass button.
   invocation: auto
   priority: 0
-- id: MengTo/Skills/genjutsu-scene
-  category: video-editing
-  group: visual
-  summary: Make a scene of Meng To himself inside any world, saying his line with his own face, voice and mouth, from his HeyGen Avatar 6 twin to Genjutsu.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/landing-page-to-tutorial
-  category: video-editing
-  group: visual
-  summary: Run the whole chain for a long YouTube tutorial (15 to 25 minutes) that starts by designing and building landing pages with a coding model and ends with the released video, its free pack, a short and…
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/long-video-to-short
-  category: video-editing
-  group: visual
-  summary: Turn a finished long video (a tutorial, a making-of, a first impression) into a 60-second 9:16 short for Instagram Reels, YouTube Shorts and TikTok, at 1080 × 1920, 60 fps and under 30 MB, with you o…
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/making-of-film
-  category: video-editing
-  group: visual
-  summary: Make Meng To's 4–5 minute "how I made X" YouTube film from a finished project or a brief, as the Greymourn Castle tutorial was made (Nov 2026) and as he ruled after it (19–23 Nov).
-  invocation: auto
-  priority: 0
 - id: MengTo/Skills/project-to-tutorial-film
   category: video-editing
   group: visual
   summary: Turn a finished project (a landing page, game, app, 3D piece, plugin or any demo) and its history of prompts, commits, images, video, 3D files and code into a detailed 20 to 30 minute 4K60 YouTube tu…
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/room-short-9x16
-  category: video-editing
-  group: visual
-  summary: Make a 60-second 9:16 short from a finished long video, set in the creator's own 3D room.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/short-release
-  category: video-editing
-  group: visual
-  summary: Release a finished 9:16 short on Instagram, YouTube Shorts and TikTok and close the release out.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/short-twin-camera
-  category: video-editing
-  group: visual
-  summary: Recut a finished vertical short with the creator’s trained HeyGen Avatar 6 twin below the demo.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/sponsored-tutorial-film
-  category: video-editing
-  group: visual
-  summary: Make a long-form sponsored YouTube tutorial (20 to 30 minutes, 4K60) the way Meng To made one for a sponsor.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/tiktok-post
-  category: video-editing
-  group: visual
-  summary: Post or schedule a video on TikTok through TikTok Studio on the web, in the built-in browser pane, so it goes out public with its caption, the AI-generated label and the right settings.
   invocation: auto
   priority: 0
 - id: MengTo/Skills/add-mouse-driven-orbit
@@ -964,12 +853,6 @@ skills:
   summary: Create a dark container-led technical design system with fuchsia-purple accents, layered rounded shells, crisp frame lines, and playful futuristic focal objects.
   invocation: auto
   priority: 0
-- id: MengTo/Skills/generate-ledger-logo-register
-  category: web-design
-  group: ui
-  summary: Generate and extract fictional partner identities
-  invocation: auto
-  priority: 0
 - id: MengTo/Skills/glass-dark-mode-clock
   category: web-design
   group: ui
@@ -1040,12 +923,6 @@ skills:
   category: web-design
   group: ui
   summary: Create an image-led grid design system with full-bleed photography, structural guide lines, anchored content blocks, and restrained technical overlays.
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/image-to-code
-  category: web-design
-  group: ui
-  summary: Elite website image-to-code skill for Codex.
   invocation: auto
   priority: 0
 - id: MengTo/Skills/landing-page
@@ -1316,12 +1193,6 @@ skills:
   category: web-design
   group: ui
   summary: Add rain, storms, lightning and blizzards to a Three.js scene
-  invocation: auto
-  priority: 0
-- id: MengTo/Skills/unicorn-studio
-  category: web-design
-  group: ui
-  summary: Use when embedding and customizing Unicorn Studio interactive animations on the web (embed, responsive sizing, performance, layering with UI, fallbacks).
   invocation: auto
   priority: 0
 - id: MengTo/Skills/vantajs
@@ -2172,18 +2043,6 @@ skills:
   summary: Brand voice, visual identity, messaging frameworks, asset management, brand consistency.
   invocation: auto
   priority: 0
-- id: nextlevelbuilder/ui-ux-pro-max-skill/design
-  category: ui-design
-  group: ui
-  summary: 'Comprehensive design skill: brand identity, design tokens, UI styling, logo generation (55 styles, Gemini, Atlas Cloud, MuAPI, or UberLLM AI), corporate identity program (50 deliverables, CIP mockups…'
-  invocation: auto
-  priority: 0
-  mentions_keys:
-  - ATLASCLOUD_API_KEY
-  - GEMINI_API_KEY
-  - GOOGLE_API_KEY
-  - MUAPI_API_KEY
-  - UBERLLM_API_KEY
 - id: nextlevelbuilder/ui-ux-pro-max-skill/design-system
   category: ui-design
   group: ui

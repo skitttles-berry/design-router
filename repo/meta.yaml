@@ -36,12 +36,16 @@ sources:
   url: https://github.com/ConardLi/garden-skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  exclude:
+  - skills/gpt-image-2/SKILL.md # 한 도구만
   category: general
 
 - id: elayadesign/ai-design-skills
   url: https://github.com/elayadesign/ai-design-skills.git
   branch: main
   include: [skills/*/SKILL.md]
+  exclude:
+  - skills/figma-designer/SKILL.md # 계정
   category: web-design
 
 # 웹 디자인 외에 game-development, 3d, codex 등 여러 분야의 스킬을 포함한다.
@@ -54,6 +58,24 @@ sources:
   - agent-skills/game-combat/*/SKILL.md
   - agent-skills/codex/*/SKILL.md
   - agent-skills/workflow/*/SKILL.md
+  - agent-skills/media/create-ai-avatar/SKILL.md # API 키
+  - agent-skills/media/html-reel/SKILL.md # API 키
+  - agent-skills/media/digital-twin/SKILL.md # 유료
+  - agent-skills/3d/rig-modular-characters/SKILL.md # 유료
+  - agent-skills/video-editing/genjutsu-scene/SKILL.md # 유료
+  - agent-skills/video-editing/long-video-to-short/SKILL.md # 유료
+  - agent-skills/video-editing/making-of-film/SKILL.md # 유료
+  - agent-skills/video-editing/room-short-9x16/SKILL.md # 유료
+  - agent-skills/video-editing/short-twin-camera/SKILL.md # 유료
+  - agent-skills/video-editing/sponsored-tutorial-film/SKILL.md # 유료
+  - agent-skills/media/html-explainer-video/SKILL.md # 계정
+  - agent-skills/media/url-to-motion-design/SKILL.md # 계정
+  - agent-skills/web-design/unicorn-studio/SKILL.md # 계정
+  - agent-skills/video-editing/short-release/SKILL.md # 계정
+  - agent-skills/video-editing/tiktok-post/SKILL.md # 계정
+  - agent-skills/video-editing/landing-page-to-tutorial/SKILL.md # 계정
+  - agent-skills/web-design/image-to-code/SKILL.md # 한 도구만
+  - agent-skills/web-design/generate-ledger-logo-register/SKILL.md # 한 도구만
   category_from_path: 1
 
 - id: jakubkrehel/skills
@@ -93,6 +115,8 @@ sources:
   url: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git
   branch: main
   include: [.claude/skills/*/SKILL.md]
+  exclude:
+  - .claude/skills/design/SKILL.md # API 키
   category: ui-design
 
 - id: Leonxlnx/taste-skill

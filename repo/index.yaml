@@ -168,15 +168,6 @@ sources:
     group: general
     invocation: auto
     description: 把用户提供的素材（网页 URL / PDF / DOCX / Markdown / 纯文本 / 截图 / 粘贴材料）编辑、设计成一篇美丽的、可离线打开和分享的**单文件 HTML 网页文章**。基于 reacticle 组件协议：不手写裸 HTML/CSS，而用语义组件 + 受主题约束的 Raw 自由层；按 source→规划→双确认→生成→终审→修复的小型 harness 流程推进，默认 100% 信息保留的长文。触发场景：把 URL/PDF/DOCX/文章做成网页文章 / 长文 / briefing / 解释文 / 视觉文章 / 教程 / 审阅复盘 / 方案分析，'render this as a beautiful web article / 把这篇做成网页文章 / 生成一篇可分享的 HTML 长文 / reacticle 文章'。只生成文章，不生成后台、表单、dashboard、产品原型或通用 Web App。
-  - id: ConardLi/garden-skills/gpt-image-2
-    name: gpt-image-2
-    path: ConardLi/garden-skills/skills/gpt-image-2
-    category: general
-    group: general
-    invocation: auto
-    description: 面向 GPT Image 2 的图像生成 / 编辑技能。可在 3 种环境下使用：(A) Garden 本地模式，通过 OpenAI 兼容接口直接出图并落盘；(B) Host-Native 模式，把本 Skill 当作提示词工程指引，把渲染好的 prompt 交给宿主 Agent 自带的图像工具出图；(C) Advisor 模式，宿主无任何图像工具时退化为高质量 prompt 顾问。涵盖 18 大类、80+ 个结构化模板，覆盖海报 / UI / 产品 / 信息图 / 学术图 / 技术架构图 / 漫画 / 头像 / 流程板 / 电影分镜 / IP 周边 / 编辑工作流等场景。
-    mentions_keys:
-    - OPENAI_API_KEY
   - id: ConardLi/garden-skills/kb-retriever
     name: kb-retriever
     path: ConardLi/garden-skills/skills/kb-retriever
@@ -217,13 +208,6 @@ sources:
   commit: 456d9e0d3e2d84c748bb143c6ca3d90c45e16213
   priority: 0
   skills:
-  - id: elayadesign/ai-design-skills/figma-designer
-    name: figma-designer
-    path: elayadesign/ai-design-skills/skills/figma-designer
-    category: web-design
-    group: ui
-    invocation: auto
-    description: 'Design inside Figma the way this designer does: real variables, text styles, auto layout and components, on a fixed visual system (Tailwind type and radius scale, spacing tokens, two-layer color tokens, button and state rules). Use this skill whenever you create, edit or review anything in a Figma file through the Figma MCP: screens, landing pages, components, mockups, design systems, tokens, or any UI. Use it even when the user doesn''t name the skill and only says things like ''design a page in Figma'', ''make a button component'', ''mock this up'' or shares a figma.com link. Load it before writing any use_figma code.'
   - id: elayadesign/ai-design-skills/landing-page-design
     name: landing-page-design
     path: elayadesign/ai-design-skills/skills/landing-page-design
@@ -564,13 +548,6 @@ sources:
     group: visual
     invocation: auto
     description: Use for forward motion through pollen, seeds or rain below moving 3D cloud layers. Tie the atmosphere to the terrain and the light.
-  - id: MengTo/Skills/rig-modular-characters
-    name: rig-modular-characters
-    path: MengTo/Skills/agent-skills/3d/rig-modular-characters
-    category: 3d
-    group: visual
-    invocation: auto
-    description: Turn an existing character design into a modular, animated 3D character with separate face and hair, fitted armor, a Blender control rig, baked hair and cloth, a Three.js viewer and a native 4K motion review. Use for a full build, retargeting a movement library, or repairing issues such as sliding feet, twisted wrists and cloth clipping.
   - id: MengTo/Skills/scroll-fisheye-dolly-zoom
     name: scroll-fisheye-dolly-zoom
     path: MengTo/Skills/agent-skills/3d/scroll-fisheye-dolly-zoom
@@ -752,59 +729,6 @@ sources:
     description: 'Use when you need high-quality stock-style images from Aura Assets (aura.build/assets) similar to Unsplash for design mockups and marketing: backgrounds, abstract wallpapers, architecture, portraits, and headshots. Includes a workflow for searching by tag on aura.build/assets and returns 5 real image URLs per category plus practical guidance for using different resolutions and aspect ratios.'
     preview: MengTo/Skills/agent-skills/media/aura-asset-images/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/media/aura-asset-images/demo/PROMPT.md
-  - id: MengTo/Skills/create-ai-avatar
-    name: create-ai-avatar
-    path: MengTo/Skills/agent-skills/media/create-ai-avatar
-    category: media
-    group: visual
-    invocation: auto
-    description: Make an AI avatar of yourself that looks and sounds like you. A HeyGen digital twin trained on a couple of minutes of your own footage says lines you never recorded, in your own ElevenLabs voice, lip-synced from the audio, on the engine whose mouth moves most like yours. Covers picking and joining takes, training, consent, making the voice, rendering the same line on Avatar 6 (HeyGen's newest, through Fil), V, IV and III, and judging them mouth to mouth against your real footage before anything else is made. Use when someone wants a digital twin, an AI avatar or talking head of themselves or a consenting person, a HeyGen avatar from their YouTube videos or recordings, their avatar to speak in their own cloned voice, a lip-synced talking video from a photo and audio, or says their avatar looks wrong, over-acts or its mouth isn't theirs.
-    short_description: A digital twin of you, in your own voice, judged by its mouth
-    default_prompt: 'Use $create-ai-avatar to make my HeyGen digital twin from my best talking takes, speaking in my ElevenLabs voice: say the price first, render the same line on Avatar V, IV and III, and show me the mouths beside my real footage before picking one.'
-    mentions_keys:
-    - ELEVENLABS_API_KEY
-    - HEYGEN_API_KEY
-    preview: MengTo/Skills/agent-skills/media/create-ai-avatar/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/media/create-ai-avatar/demo/PROMPT.md
-  - id: MengTo/Skills/digital-twin
-    name: digital-twin
-    path: MengTo/Skills/agent-skills/media/digital-twin
-    category: media
-    group: visual
-    invocation: auto
-    description: Build a digital twin of yourself, meaning photoreal stills of you in your own real room, talking video clips of you, and lines in your own cloned voice, that people who know you accept as you. It's a proven workflow (160+ numbered stills over two dozen rounds, 20+ talking drafts and a voice taken from 8.7 to 9.2/10 on one creator's twin, Nov 2026). It covers consent, picking references from your own recordings, writing an identity prompt, the 4-part prompt stack on Seedream 5 Pro, your-real-room-only with the camera as the only variable, 3 images at a time, cinematic looks taken from reference videos as words, measuring face proportions, the audit and paste-back fix, an instant voice clone with an audio tag, a speaker-similarity scorer, Seedance 2.5 draft talking clips, and the traps (voice verification lockouts, iMacs, grey hair, wide mouths, other people's faces bleeding in). Use it whenever someone wants AI images, video or voice of THEMSELVES, even if they only say "my
-      digital twin", "AI headshots of me", "a video of me talking", "clone my voice", "make me a presenter clip", "an AI avatar of me", "me at my desk", "a talking-head intro without filming" or "creator or founder content with my face". Only for your own face and voice, or someone who gave documented consent.
-    short_description: 'Your likeness, your room, your voice: photoreal stills, talking clips and voice lines of yourself'
-    default_prompt: 'Use $digital-twin to build my digital twin from my own recordings: pick a lean reference set and held-out judge frames, write my identity block, make 3 Seedream 5 Pro stills in my real room with only the camera changing, measure and audit them, clone my voice and score it to 9/10, then make one Seedance 2.5 draft per picked still. Price every step first.'
-    mentions_keys:
-    - ELEVENLABS_API_KEY
-    preview: MengTo/Skills/agent-skills/media/digital-twin/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/media/digital-twin/demo/PROMPT.md
-  - id: MengTo/Skills/html-explainer-video
-    name: html-explainer-video
-    path: MengTo/Skills/agent-skills/media/html-explainer-video
-    category: media
-    group: visual
-    invocation: auto
-    description: 'Turn a product, a feature or an idea into a finished one-minute explainer video in any look: a script (hook, benefit, quick tutorial, try it), a voice whose words are the clock, HTML scenes drawn from that one clock and rendered frame by frame at 2×, and an edit in Fil''s video editor over MCP with captions, music, sound effects and chapters. The look is an input, read from the person''s site or a named style, so the same film can wear any type, colour, corners and motion. The shape is an input (4:3, 16:9, 1:1, 9:16). No camera by default: a voice-led film whose scenes fill the frame; ask for a camera and it adds record slots, layouts by keyframes and a teleprompter. Use when someone wants an explainer, a feature video, a product walkthrough, an onboarding video, a how-it-works video or a launch video, wants one in their own brand, or wants it without filming anything.'
-    short_description: One-minute explainers in any look, drawn from one clock
-    default_prompt: Use $html-explainer-video to explain this feature in one minute, in the look of our site. No camera.
-    preview: MengTo/Skills/agent-skills/media/html-explainer-video/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/media/html-explainer-video/demo/PROMPT.md
-  - id: MengTo/Skills/html-reel
-    name: html-reel
-    path: MengTo/Skills/agent-skills/media/html-reel
-    category: media
-    group: visual
-    invocation: auto
-    description: Turn a tweet, a video, a YouTube video or a landing page into a 9:16 reel (Instagram Reels, TikTok, Shorts) that says what the source says and looks like it, with every cut on a word. Read the source (its words, its media, its measured fonts and colours), pick a structure (a promo, a showcase, "found this", an explainer, before and after), write the script in the creator's voice from the source's own facts, make the voice with timestamps (their cloned ElevenLabs voice), then build the picture from HTML scenes drawn from one clock (window.__frame(t)) in the source's look, opening on its cover (the hook's best moment as the first frame), its demo video framed and cut to words, and assemble it in Fil's video editor over MCP. The creator is in it from the first draft as a placeholder in the camera layouts (a backlit studio silhouette) (full frame, a bubble, half the frame), swapped for their on-camera clips (their approved HeyGen Avatar 6 twin speaking the final voice; phone
-      takes for a creator who records, with everything retimed to their own words by word anchors, t = W(τ)); a reel can also be faceless. Use when someone wants a reel, a short or a vertical video from a post, a thread, a launch, a landing page, a demo video or a YouTube video, "a reel like this one", or a talking-head promo cut to their own delivery.
-    short_description: Turn a post, a video or a page into a reel in its own look, cut to every word
-    default_prompt: 'Use $html-reel to turn [this tweet / landing page / YouTube video] into a 30-second 9:16 reel in my voice: read the source with read-source.mjs, take its words and its look from it, pick the structure that suits it, cut its video to every word with HTML titles drawn from one clock, and assemble it in Fil''s video editor.'
-    mentions_keys:
-    - ELEVENLABS_API_KEY
-    preview: MengTo/Skills/agent-skills/media/html-reel/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/media/html-reel/demo/PROMPT.md
   - id: MengTo/Skills/unsplash-asset-images
     name: unsplash-asset-images
     path: MengTo/Skills/agent-skills/media/unsplash-asset-images
@@ -814,15 +738,6 @@ sources:
     description: Use when you need to pick high-quality Unsplash images for product/design assets (avatars, headshots, portraits, large website backgrounds, and abstract wallpapers) and output real Unsplash URLs plus practical instructions for producing the right resolutions and aspect ratios (1:1, 4:5, 3:4, 16:9, 9:16).
     preview: MengTo/Skills/agent-skills/media/unsplash-asset-images/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/media/unsplash-asset-images/demo/PROMPT.md
-  - id: MengTo/Skills/url-to-motion-design
-    name: url-to-motion-design
-    path: MengTo/Skills/agent-skills/media/url-to-motion-design
-    category: media
-    group: visual
-    invocation: auto
-    description: Turn a launch film, product video or post at a URL (an X or Twitter post, YouTube, Vimeo, a direct video link) into Fil HTML motion scenes. Captures the film's best 5 to 10 distinct motion-graphics shots as screenshots and clips, rebuilds each as an original Fil motion scene in its look with Fil's own words, polishes them with blind judges to 8/10, puts them in a section of the HTML motion scenes canvas, and shows them as a screening page and MP4s. Use when someone shares a video or a post and asks to capture its scenes, to get screenshots of its best shots, to add its scenes or style to the motion scenes library, or to make motion scenes like it, or says url to motion design, even if they only ask for the screenshots first.
-    short_description: Turn a film or post at a link into new Fil motion scenes in its look, judged to 8/10
-    default_prompt: 'Use $url-to-motion-design on [this post / video link]: capture its best 5 to 10 distinct motion-graphics shots as screenshots first, then rebuild each as an original Fil motion scene in its look with Fil''s own words, polish them with two blind judges to 8/10, put them in a new section of the HTML motion scenes canvas, and show them to me as a screening page and MP4s.'
   - id: MengTo/Skills/animate-human-and-robot-hands
     name: animate-human-and-robot-hands
     path: MengTo/Skills/agent-skills/procedural-film/animate-human-and-robot-hands
@@ -946,38 +861,6 @@ sources:
     description: Add fingertip-local press deformation and a refractive release wave to a glass button. Use for taps, held presses, rim shimmer, and synchronized icon or text response.
     preview: MengTo/Skills/agent-skills/ui/shade-glass-button-press/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/ui/shade-glass-button-press/demo/PROMPT.md
-  - id: MengTo/Skills/genjutsu-scene
-    name: genjutsu-scene
-    path: MengTo/Skills/agent-skills/video-editing/genjutsu-scene
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Make a scene of Meng To himself inside any world, saying his line with his own face, voice and mouth, from his HeyGen Avatar 6 twin to Genjutsu. The world comes from the video's own footage (a game capture), a three.js 3D scene or a Blender scene, in its costume and light. Avatar 6 always, Genjutsu only if necessary. Greymourn scene one recipe (Nov 2026, rules updated 23 Nov) with a new Avatar 6 clip of the exact line approved first, an eye-anchored drive from it, a plate from the world, a Seedream start still described from the twin's frame and picked before any Genjutsu, Higgsfield Genjutsu motion transfer, Sync Lipsync 3 only if the mouth measures weak (remap + repeated-frame fix), a 4K60 insert, lip-sync and gaze measures, two blind Opus judges, a 480p draft then the 1080p final, every spend priced and run on his typed yes. Use whenever he asks for "me inside the game", "put me in this Blender/3D scene", "me in knight armour", a Genjutsu shot of himself, the next scene
-      of a film, or a fix to one (lip sync, eyes, head size, light, the ending), even without saying Genjutsu. Not for his desk camera (making-of-film), studio stills or clips (meng-digital-twin), or a character in his place.
-  - id: MengTo/Skills/landing-page-to-tutorial
-    name: landing-page-to-tutorial
-    path: MengTo/Skills/agent-skills/video-editing/landing-page-to-tutorial
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Run the whole chain for a long YouTube tutorial (15 to 25 minutes) that starts by designing and building landing pages with a coding model and ends with the released video, its free pack, a short and the posts. It begins by asking the setup questions (length, what it teaches, which pages, first pass or polished builds, the look, how the creator appears, voice, music, sponsor rules), then plans, designs the pages, builds them with a logged prompt trail, records real demos, writes the script from checked facts, makes the film as a demo and not a presentation, checks the export, and hands each stage to the skill that owns it (making-of-film, youtube-video-release, long-video-to-short or room-short-9x16, sponsorship-campaign-board). Use when someone asks for a tutorial video from a landing page or a site build, "a tutorial like the last one", a long-form "how I built this page with AI" video, a sponsored build tutorial, or wants to know what to do next anywhere in that chain.
-      For a 4 to 5 minute film of an already finished project use making-of-film alone; for a one-minute explainer use html-explainer-video.
-  - id: MengTo/Skills/long-video-to-short
-    name: long-video-to-short
-    path: MengTo/Skills/agent-skills/video-editing/long-video-to-short
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Turn a finished long video (a tutorial, a making-of, a first impression) into a 60-second 9:16 short for Instagram Reels, YouTube Shorts and TikTok, at 1080 × 1920, 60 fps and under 30 MB, with you on camera as your HeyGen Avatar 6 twin. Script the useful part in your own voice, voice it with your cloned voice, time every caption word to its sound by phrases, crop the long video's own 4K footage for the backgrounds, draw headlines and word-by-word captions frame by frame in Python, have your Avatar 6 twin say the on-camera lines from the very same sound, cut the twin out and seat it in each scene, and only where a scene really needs it re-skin the twin with Higgsfield Genjutsu (a costume, a world's light). Render two cuts (Instagram ends on a comment keyword, Shorts and TikTok on "full video in the description"), check the rendered files (transcript, caption timing, loudness, silence, colour tags, size), score the animation with independent judges, then schedule the posts
-      paused for the creator's yes. Use when someone asks for a short, a reel, a Short or a TikTok from a long video, "a 60 second version", "a social cut", "put me on camera with my avatar", or wants an existing short's captions, cut-out, lip sync, grade or posts fixed. For a reel made from a tweet or a landing page use html-reel; for one scene of yourself inside a game world use genjutsu-scene.
-  - id: MengTo/Skills/making-of-film
-    name: making-of-film
-    path: MengTo/Skills/agent-skills/video-editing/making-of-film
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Make Meng To's 4–5 minute "how I made X" YouTube film from a finished project or a brief, as the Greymourn Castle tutorial was made (Nov 2026) and as he ruled after it (19–23 Nov). A demo, not a presentation, with the exact real UI and real pages full frame for at least 25 % of the runtime; the film's look from the project's own palette and 4K captures, no invented UI; a plain grade-five script in his voice, every claim checked; his voice from the first second over the result (no silent cold open), hook, promise with chapter times, stack, numbered steps, where it falls short (tips, not failures, in sponsored parts), cost, what I'd keep, end card; every cut on the voice's words, cuts by default; him on camera 10–20 % (his approved HeyGen Avatar 6 twin, or his own takes of whole sentences, 5–30 s); his cloned voice with no tag; 4K60 render and export; blind judges; Fil edit; release hand-off. Use whenever Meng wants a tutorial, making-of, build log or "how I made this" video
-      of his project, "a video like the Greymourn tutorial", or any stage of one (script, scenes, camera, twin, render, judging), even if he only says "make the tutorial video". Not for a 1-minute explainer (html-explainer-video), a reel (html-reel), clips of him alone (meng-digital-twin) or upload and covers (youtube-video-release).
   - id: MengTo/Skills/project-to-tutorial-film
     name: project-to-tutorial-film
     path: MengTo/Skills/agent-skills/video-editing/project-to-tutorial-film
@@ -985,43 +868,6 @@ sources:
     group: visual
     invocation: auto
     description: Turn a finished project (a landing page, game, app, 3D piece, plugin or any demo) and its history of prompts, commits, images, video, 3D files and code into a detailed 20 to 30 minute 4K60 YouTube tutorial, in the style of Meng To's Saltmere film and the project's own look. Covers the facts file, chapters, script, voice, frame-exact captures, scenes drawn in HTML and timed to the voice, an on-camera twin, Blender shots, sound, music, render, checks and the YouTube release, and ships a working film engine with scene builders and tools. Use it whenever someone wants a long tutorial, a walkthrough, a "how I made this" film, a 30-minute video or a build breakdown of a project, says "make a video like Saltmere", asks for any one stage of it, or only points at a folder and says "make a tutorial about this". For a 4 to 5 minute making-of use making-of-film; for a one-minute explainer, html-explainer-video; for a short from a finished film, long-video-to-short.
-  - id: MengTo/Skills/room-short-9x16
-    name: room-short-9x16
-    path: MengTo/Skills/agent-skills/video-editing/room-short-9x16
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Make a 60-second 9:16 short from a finished long video, set in the creator's own 3D room. About 60% is the product demo playing on their real devices, rendered in Blender on a rented GPU (RunPod, Cycles), and about 40% is them on camera, generated with Seedance 2.5 from approved dark-study stills (drafts first, then 1080p finals of the picked takes), with Inter Tight words set in the scene, a music bed written from a measured reference, a cover that is the first frame, two cuts (Instagram ends on a comment keyword, Shorts and TikTok on "full video in the description"), file checks, an independent judge, and posts scheduled in Fil. It begins by asking how the stills (Seedream 5.0 Pro), the black-and-white storyboard, the Blender scenes, the script, the cover, the voice, the words, the music and the posting should be set up for this video. Use when someone asks for a short, reel, Short or TikTok "in my room", "with my desk and devices", "demo on my Studio Display", "like that
-      room reel", a "dark study" or "product film" look for a vertical video, Blender or RunPod demo scenes for a short, or wants this workflow or its prompts repeated for a new video. For a twin cut out over the long video's own footage use long-video-to-short; for a reel from a tweet or landing page use html-reel.
-  - id: MengTo/Skills/short-release
-    name: short-release
-    path: MengTo/Skills/agent-skills/video-editing/short-release
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Release a finished 9:16 short on Instagram, YouTube Shorts and TikTok and close the release out. One Fil post node with a variant per platform, the Instagram comment-keyword Auto-DM set ahead, the Short's Related video pointed at the full video, TikTok posted through TikTok Studio, then the after-post check (links, privacy, review state, DMs sent, labels), the free pack kept true, a ledger line for every public action, and a short list of what is still open. Use when someone says "post the short", "schedule the short everywhere", "release the reel", "post it now", "did it post?", "check the posts", "is the automation on?", "close out the release", "what's left on this video?", or hands over a finished short of a sponsored or long video, even if they name only one platform or one of these steps. To make the short itself use room-short-9x16, room-short-portrait-face or long-video-to-short; for the long video use youtube-video-release; for the TikTok upload alone use tiktok-post.
-  - id: MengTo/Skills/short-twin-camera
-    name: short-twin-camera
-    path: MengTo/Skills/agent-skills/video-editing/short-twin-camera
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Recut a finished vertical short with the creator’s trained HeyGen Avatar 6 twin below the demo. Use when replacing on-camera scenes, choosing a half, third or full camera layout, or preparing separate Instagram and Shorts/TikTok endings. Covers the script, layout mock, voice slots, render quote, composition and review.
-  - id: MengTo/Skills/sponsored-tutorial-film
-    name: sponsored-tutorial-film
-    path: MengTo/Skills/agent-skills/video-editing/sponsored-tutorial-film
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Make a long-form sponsored YouTube tutorial (20 to 30 minutes, 4K60) the way Meng To made one for a sponsor. The film is HTML drawn from one clock, his cloned voice's word times. It shows the real app, real captures, an exact Claude Code window typing his real prompts beside the result, and the sponsor's product run for real on his account, then drawn in HTML from its real screens, with his HeyGen Avatar 6 twin in a bubble, Blender b-roll and a few real sounds (earshot). It renders on RunPod with a strict capture and a stray-frame scan and is judged blind toward 9/10 a scene. Covers the brief and the claims it allows, facts file, plan, script and sponsor wording, voice and word re-timing, the F3 engine and helper kits, the highlight rule and its audit tool, labels instead of running captions, camera, Blender, sound, every check, RunPod renders, the mix, review drafts, blind judging and fix rounds, styling and composition, and every note Meng gave. Use when Meng asks for
-      "the next sponsored video", "a sponsored tutorial", or any stage of one (script, voice, scenes, highlights, the sponsor's product demo, camera, Claude Code segments, sound, render, judges, a fix round or a review draft). For Saltmere's own record use project-to-tutorial-film. For a 4 to 5 minute making-of use making-of-film. For shorts use long-video-to-short or html-reel.
-  - id: MengTo/Skills/tiktok-post
-    name: tiktok-post
-    path: MengTo/Skills/agent-skills/video-editing/tiktok-post
-    category: video-editing
-    group: visual
-    invocation: auto
-    description: Post or schedule a video on TikTok through TikTok Studio on the web, in the built-in browser pane, so it goes out public with its caption, the AI-generated label and the right settings. Use this for every TikTok post while TikTok has not approved Fil's app, because a TikTok post sent from Fil (or any unapproved API app) never appears on the account even though Fil says "posted". Use when someone says "post it to TikTok", "upload the TikTok", "schedule the TikTok", "did it post to TikTok?", "why isn't it on TikTok", or schedules a short, reel or Short for Instagram, YouTube Shorts and TikTok together, even if they only say "post the short everywhere".
   - id: MengTo/Skills/add-mouse-driven-orbit
     name: add-mouse-driven-orbit
     path: MengTo/Skills/agent-skills/web-design/add-mouse-driven-orbit
@@ -1462,17 +1308,6 @@ sources:
     description: Create a dark container-led technical design system with fuchsia-purple accents, layered rounded shells, crisp frame lines, and playful futuristic focal objects.
     preview: MengTo/Skills/agent-skills/web-design/funky-purple-container-tech/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/web-design/funky-purple-container-tech/demo/PROMPT.md
-  - id: MengTo/Skills/generate-ledger-logo-register
-    name: generate-ledger-logo-register
-    path: MengTo/Skills/agent-skills/web-design/generate-ledger-logo-register
-    category: web-design
-    group: ui
-    invocation: auto
-    description: Generate a family of original fictional wordmarks on a Seedream contact sheet, extract transparent assets, and present them as a partner or studio logo register.
-    short_description: Generate and extract fictional partner identities
-    default_prompt: Use $generate-ledger-logo-register to generate and extract fictional partner identities.
-    preview: MengTo/Skills/agent-skills/web-design/generate-ledger-logo-register/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/web-design/generate-ledger-logo-register/demo/PROMPT.md
   - id: MengTo/Skills/glass-dark-mode-clock
     name: glass-dark-mode-clock
     path: MengTo/Skills/agent-skills/web-design/glass-dark-mode-clock
@@ -1585,13 +1420,6 @@ sources:
     description: Create an image-led grid design system with full-bleed photography, structural guide lines, anchored content blocks, and restrained technical overlays.
     preview: MengTo/Skills/agent-skills/web-design/image-first-grid-layout/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/web-design/image-first-grid-layout/demo/PROMPT.md
-  - id: MengTo/Skills/image-to-code
-    name: image-to-code
-    path: MengTo/Skills/agent-skills/web-design/image-to-code
-    category: web-design
-    group: ui
-    invocation: auto
-    description: Elite website image-to-code skill for Codex. For visually important web tasks, it must first generate the design image(s) itself, deeply analyze them, then implement the website to match them as closely as possible. In Codex, it must prefer large, readable, section-specific images instead of tiny compressed boards, generate fresh standalone images for sections or detail views instead of cropping old ones, avoid lazy under-generation, avoid cards-inside-cards-inside-cards UI, and keep the hero clean, spacious, readable, and visible on a small laptop.
   - id: MengTo/Skills/landing-page
     name: landing-page
     path: MengTo/Skills/agent-skills/web-design/landing-page
@@ -2039,15 +1867,6 @@ sources:
     default_prompt: Use $threejs-weather to add rain, a storm with lightning, and snow that settles to this Three.js scene.
     preview: MengTo/Skills/agent-skills/web-design/threejs-weather/demo/preview.jpg
     demo_prompt: MengTo/Skills/agent-skills/web-design/threejs-weather/demo/PROMPT.md
-  - id: MengTo/Skills/unicorn-studio
-    name: unicorn-studio
-    path: MengTo/Skills/agent-skills/web-design/unicorn-studio
-    category: web-design
-    group: ui
-    invocation: auto
-    description: Use when embedding and customizing Unicorn Studio interactive animations on the web (embed, responsive sizing, performance, layering with UI, fallbacks).
-    preview: MengTo/Skills/agent-skills/web-design/unicorn-studio/demo/preview.jpg
-    demo_prompt: MengTo/Skills/agent-skills/web-design/unicorn-studio/demo/PROMPT.md
   - id: MengTo/Skills/vantajs
     name: vantajs
     path: MengTo/Skills/agent-skills/web-design/vantajs
@@ -3083,20 +2902,6 @@ sources:
     invocation: auto
     description: Brand voice, visual identity, messaging frameworks, asset management, brand consistency. Activate for branded content, tone of voice, marketing assets, brand compliance, style guides.
     argument_hint: '[update|review|create] [args]'
-  - id: nextlevelbuilder/ui-ux-pro-max-skill/design
-    name: design
-    path: nextlevelbuilder/ui-ux-pro-max-skill/.claude/skills/design
-    category: ui-design
-    group: ui
-    invocation: auto
-    description: 'Comprehensive design skill: brand identity, design tokens, UI styling, logo generation (55 styles, Gemini, Atlas Cloud, MuAPI, or UberLLM AI), corporate identity program (50 deliverables, CIP mockups), HTML presentations (Chart.js), banner design (22 styles, social/ads/web/print), icon design (15 styles, SVG, Gemini 3.1 Pro), social photos (HTML→screenshot, multi-platform). Actions: design logo, create CIP, generate mockups, build slides, design banner, generate icon, create social photos, social media images, brand identity, design system. Platforms: Facebook, Twitter, LinkedIn, YouTube, Instagram, Pinterest, TikTok, Threads, Google Ads.'
-    argument_hint: '[design-type] [context]'
-    mentions_keys:
-    - ATLASCLOUD_API_KEY
-    - GEMINI_API_KEY
-    - GOOGLE_API_KEY
-    - MUAPI_API_KEY
-    - UBERLLM_API_KEY
   - id: nextlevelbuilder/ui-ux-pro-max-skill/design-system
     name: design-system
     path: nextlevelbuilder/ui-ux-pro-max-skill/.claude/skills/design-system
