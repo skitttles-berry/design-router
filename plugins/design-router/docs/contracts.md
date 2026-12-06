@@ -89,6 +89,7 @@ sources:
 - 사본이 여러 벌인 저장소는 정규 사본 한 벌만 `include`로 지정한다. 2026-12-05 기준으로 impeccable은 `plugin/skills`, ui-ux-pro-max는 `.claude/skills`, anthropics는 디자인 스킬을 경로로 하나씩 지정한다.
 - 폴더 구조에 분야가 있으면 `category_from_path`를 쓴다 (MengTo 1, Owl-Listener 0). segment 번호는 저장소 루트 기준 스킬 디렉토리 경로에서 센다.
 - 범주를 빼려면 `exclude` glob을 쓴다 (MengTo의 `agent-skills/<범주>/*/SKILL.md`).
+- 무료 사용 기준에 걸린 스킬은 `exclude` 블록 목록에 SKILL.md 경로로 넣고 같은 줄에 `# <이유>`(`API 키`, `유료`, `계정`, `한 도구만` 가운데 하나)를 단다. 기존 `exclude`가 흐름 목록이면 값을 보존한 채 블록 목록으로 바꾼다. 규칙은 `business-rules.md`의 "무료 사용 기준"이다.
 - 새 분야가 생기면(새 source, upstream 폴더 추가) `category_groups`의 알맞은 그룹 목록에 넣는다. 맞는 그룹이 없을 때만 새 그룹을 만든다.
 - 사용자 모드에서는 새 분야를 만들지 않고 `category_groups`를 고치지 않는다. 분야는 `category` 하나로 정하며, 대응표에 이미 있는 분야 이름 가운데 맞는 것을 고르고, 맞는 것이 없으면 `general`을 쓴다. `category_from_path`는 쓰지 않는다(저장소 폴더 이름이 새 분야가 되기 때문이다).
 - `priority`는 기본 0이다. 비슷한 후보 사이의 우선순위를 정할 때만 적는다.
