@@ -8,6 +8,7 @@
 
 ```
 design-router/
+├── README.md                     ← 사람이 읽는 소개, 준비, 사용법
 ├── CLAUDE.md                     ← Claude Code 진입 문서 (AGENTS.md와 동일)
 ├── AGENTS.md                     ← Codex 진입 문서 (CLAUDE.md와 동일)
 ├── docs/

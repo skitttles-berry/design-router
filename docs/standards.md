@@ -52,7 +52,7 @@
 - 커밋 하나에는 논리적 변경 하나만 담는다.
 - author는 `git config`의 user.name과 user.email이다. `--author`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다.
 - `.env`, 키 값, `__pycache__`, `.serena`를 커밋하지 않는다.
-- 코드를 바꿀 때 영향을 받는 `CLAUDE.md`, `AGENTS.md`, `docs/` 문서를 같은 커밋에서 현행화한다. `CLAUDE.md`와 `AGENTS.md`는 내용이 같아야 한다.
+- 코드를 바꿀 때 영향을 받는 `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/` 문서를 같은 커밋에서 현행화한다. `CLAUDE.md`와 `AGENTS.md`는 내용이 같아야 한다.
 
 ## 문서 문체
 
