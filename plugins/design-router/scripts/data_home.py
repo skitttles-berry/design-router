@@ -31,12 +31,13 @@ from pathlib import Path
 
 import yaml
 
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from common import INDEX_VERSION, LIST_FILES, ROUTES_VERSION, git, git_ok, is_user_mode, resolve_home  # noqa: E402
+
 DEFAULT_DIST = "https://github.com/skitttles-berry/design-router.git"
 DIST_REF = "main"
 STALE_AFTER = timedelta(hours=24)
-INDEX_VERSION = 2
-ROUTES_VERSION = 1
-LIST_FILES = ("meta.yaml", "index.yaml", "routes.yaml")
 TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
 SYNC = Path(__file__).resolve().parent / "sync.py"
 GIT_NAME, GIT_EMAIL = "design-router", "design-router@localhost"
@@ -55,6 +56,13 @@ SANDBOX_HINT = (
     "Codex에서 실행하는 경우 데이터 폴더를 쓰기 가능한 경로로 지정하고 "
     "네트워크 접근을 허용하도록 샌드박스 설정을 확인하십시오."
 )
+SKIP_NOTES = {
+    "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
+    "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
+    "network": f"네트워크나 권한 오류로 받지 못했습니다. {SANDBOX_HINT}",
+    "author_mode_missing": "clone이 없습니다. sync.py를 실행해 clone을 받으십시오.",
+    "local_missing": "사용자 목록 source의 clone이 없습니다. managing-skills 최신화를 실행하십시오.",
+}
 
 
 class Fail(Exception):
@@ -63,20 +71,16 @@ class Fail(Exception):
         self.code = code
 
 
-def git(*args: str, cwd: Path | None = None) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
-    ).stdout.strip()
-
-
-def git_ok(*args: str, cwd: Path | None = None) -> bool:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True).returncode == 0
-
-
 def git_error(e: subprocess.CalledProcessError) -> str:
     lines = (e.stderr or "").strip().splitlines()
     fatal = [line for line in lines if line.startswith(("fatal:", "error:"))]
     return " ".join(fatal or lines[-1:]) or str(e)
+
+
+def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = True) -> Fail:
+    """종료 코드 4의 Fail을 만든다. git 오류는 fatal, error 줄만 옮기고, hint가 참이면 샌드박스 안내를 붙인다."""
+    detail = git_error(e) if isinstance(e, subprocess.CalledProcessError) else str(e)
+    return Fail(4, f"{what}: {detail}" + (f"\n{SANDBOX_HINT}" if hint else ""))
 
 
 def warn(message: str) -> None:
@@ -97,15 +101,10 @@ def parse_time(value) -> datetime | None:
         return None
 
 
-def resolve_home(arg: str | None) -> Path:
-    home = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
-    return Path(home).expanduser().resolve()
-
-
 def mode(home: Path) -> str | None:
     if not (home / "meta.yaml").is_file():
         return None
-    return "user" if (home / ".distributed").is_dir() else "author"
+    return "user" if is_user_mode(home) else "author"
 
 
 def require_mode(home: Path) -> str:
@@ -152,7 +151,7 @@ def latest_commit(url: str) -> str:
     try:
         out = git("ls-remote", url, f"refs/heads/{DIST_REF}")
     except subprocess.CalledProcessError as e:
-        raise Fail(4, f"배포 목록의 최신 커밋을 확인하지 못했습니다({url}): {git_error(e)}\n{SANDBOX_HINT}")
+        raise fail(f"배포 목록의 최신 커밋을 확인하지 못했습니다({url})", e)
     if not out:
         raise Fail(4, f"배포 목록에 {DIST_REF} 브랜치가 없습니다: {url}")
     return out.split()[0]
@@ -167,18 +166,25 @@ def download_dist(url: str, workdir: Path) -> tuple[str, dict[str, str]]:
             git("fetch", "-q", "--depth", "1", url, f"refs/heads/{DIST_REF}", cwd=tmp)
             commit = git("rev-parse", "FETCH_HEAD", cwd=tmp)
         except subprocess.CalledProcessError as e:
-            raise Fail(4, f"배포 목록을 받지 못했습니다({url}): {git_error(e)}\n{SANDBOX_HINT}")
-        texts = {}
-        for name in LIST_FILES:
-            try:
-                # git()은 끝 공백을 지우므로 원본 바이트를 그대로 받는다.
-                texts[name] = subprocess.run(
-                    ["git", "show", f"{commit}:repo/{name}"], cwd=tmp, check=True, capture_output=True, text=True
-                ).stdout
-            except subprocess.CalledProcessError:
-                raise Fail(5, f"배포 목록에 repo/{name} 이 없습니다(커밋 {commit[:7]}). 플러그인을 업데이트하십시오.")
+            raise fail(f"배포 목록을 받지 못했습니다({url})", e)
+        texts = {name: show_list_file(tmp, commit, name) for name in LIST_FILES}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    check_versions(commit, texts)
+    return commit, texts
+
+
+def show_list_file(repo: Path, commit: str, name: str) -> str:
+    try:
+        # git()은 끝 공백을 지우므로 원본 바이트를 그대로 받는다.
+        return subprocess.run(
+            ["git", "show", f"{commit}:repo/{name}"], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout
+    except subprocess.CalledProcessError:
+        raise Fail(5, f"배포 목록에 repo/{name} 이 없습니다(커밋 {commit[:7]}). 플러그인을 업데이트하십시오.")
+
+
+def check_versions(commit: str, texts: dict[str, str]) -> None:
     parsed = {}
     for name, text in texts.items():
         try:
@@ -196,7 +202,6 @@ def download_dist(url: str, workdir: Path) -> tuple[str, dict[str, str]]:
             f"이 플러그인은 index.yaml version {INDEX_VERSION}, routes.yaml version {ROUTES_VERSION}을 읽습니다. "
             "플러그인을 업데이트하십시오."
         ))
-    return commit, texts
 
 
 def write_dist(dest: Path, url: str, commit: str, texts: dict[str, str]) -> None:
@@ -249,9 +254,7 @@ def cmd_status(home: Path, args) -> tuple[dict, int]:
 # ---------------------------------------------------------------- setup
 
 
-def cmd_setup(home: Path, args) -> tuple[dict, int]:
-    if os.path.lexists(home):
-        raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
+def setup_tmp(home: Path) -> Path:
     try:
         home.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -263,50 +266,62 @@ def cmd_setup(home: Path, args) -> tuple[dict, int]:
         os.umask(umask)
         tmp.chmod(0o777 & ~umask)  # mkdtemp의 0700을 일반 폴더 권한으로 되돌린다.
     except OSError as e:
-        raise Fail(4, f"데이터 폴더를 만들 수 없습니다: {e}\n{SANDBOX_HINT}")
-    copying = False
+        raise fail("데이터 폴더를 만들 수 없습니다", e)
+    return tmp
+
+
+def init_home(tmp: Path) -> tuple[str, bool]:
+    """tmp에 사용자 모드 데이터 폴더를 만들고 커밋한다. (배포 목록 커밋, git 사용자 정보를 설정했는가)를 돌려준다."""
+    git("init", "-q", str(tmp))
+    url = dist_url(None)
+    commit, texts = download_dist(url, tmp)
+    write_dist(tmp / ".distributed", url, commit, texts)
+    groups = (yaml.safe_load(texts["meta.yaml"]) or {}).get("category_groups") or {}
+    dump_meta(tmp / "meta.yaml", LOCAL_META_HEADER, {"version": 1, "category_groups": groups, "sources": []})
+    result = run_sync(tmp)
+    if result.returncode:
+        raise Fail(4, f"사용자 목록 인덱스를 만들지 못했습니다: {result.stderr.strip()}")
+    (tmp / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    identity_set = False
+    for key, value in (("user.name", GIT_NAME), ("user.email", GIT_EMAIL)):
+        if not git_ok("config", key, cwd=tmp):
+            git("config", key, value, cwd=tmp)
+            identity_set = True
+    git("add", "-A", cwd=tmp)
+    git("commit", "-q", "-m", "chore: initialize design-router data folder", cwd=tmp)
+    return commit, identity_set
+
+
+def move_into_place(tmp: Path, home: Path) -> None:
     try:
-        git("init", "-q", str(tmp))
-        url = dist_url(None)
-        commit, texts = download_dist(url, tmp)
-        write_dist(tmp / ".distributed", url, commit, texts)
-        groups = (yaml.safe_load(texts["meta.yaml"]) or {}).get("category_groups") or {}
-        dump_meta(tmp / "meta.yaml", LOCAL_META_HEADER, {"version": 1, "category_groups": groups, "sources": []})
-        result = run_sync(tmp)
-        if result.returncode:
-            raise Fail(4, f"사용자 목록 인덱스를 만들지 못했습니다: {result.stderr.strip()}")
-        (tmp / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
-        identity_set = False
-        for key, value in (("user.name", GIT_NAME), ("user.email", GIT_EMAIL)):
-            if not git_ok("config", key, cwd=tmp):
-                git("config", key, value, cwd=tmp)
-                identity_set = True
-        git("add", "-A", cwd=tmp)
-        git("commit", "-q", "-m", "chore: initialize design-router data folder", cwd=tmp)
+        os.rename(tmp, home)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        # 시스템 임시 폴더가 다른 파일 시스템이면 이름을 바꿀 수 없어 복사한다.
+        try:
+            shutil.copytree(tmp, home, symlinks=True)
+        except BaseException:
+            shutil.rmtree(home, ignore_errors=True)
+            raise
+
+
+def cmd_setup(home: Path, args) -> tuple[dict, int]:
+    if os.path.lexists(home):
+        raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
+    tmp = setup_tmp(home)
+    try:
+        commit, identity_set = init_home(tmp)
         if os.path.lexists(home):
             raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
-        try:
-            os.rename(tmp, home)
-        except OSError as e:
-            if e.errno != errno.EXDEV:
-                raise
-            # 시스템 임시 폴더가 다른 파일 시스템이면 이름을 바꿀 수 없어 복사한다.
-            copying = True
-            shutil.copytree(tmp, home, symlinks=True)
-            shutil.rmtree(tmp, ignore_errors=True)
+        move_into_place(tmp, home)
     except subprocess.CalledProcessError as e:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise Fail(4, f"데이터 폴더 준비 중 git 오류가 발생했습니다: {git_error(e)}\n{SANDBOX_HINT}")
+        raise fail("데이터 폴더 준비 중 git 오류가 발생했습니다", e)
     except OSError as e:
+        raise fail("데이터 폴더 준비 중 쓰기에 실패했습니다", e)
+    finally:
+        # 이름을 바꿔 옮겼으면 tmp가 이미 없으므로 성공과 실패 모두 지운다.
         shutil.rmtree(tmp, ignore_errors=True)
-        if copying:
-            shutil.rmtree(home, ignore_errors=True)
-        raise Fail(4, f"데이터 폴더 준비 중 쓰기에 실패했습니다: {e}\n{SANDBOX_HINT}")
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        if copying:
-            shutil.rmtree(home, ignore_errors=True)
-        raise
     if identity_set:
         warn(f"git 사용자 정보가 없어 데이터 폴더 저장소에만 {GIT_NAME} <{GIT_EMAIL}> 를 설정했습니다.")
     return {"home": str(home), "dist_commit": commit, "git_identity_set": identity_set}, 0
@@ -348,6 +363,40 @@ def _top_blocks(lines: list[str]) -> dict[str, tuple[int, int]]:
     return blocks
 
 
+def _drop_sources(lines: list[str], a: int, b: int, drop: set[str]) -> bool:
+    """sources 블록 lines[a:b]에서 id(소문자)가 drop에 있는 항목을 바로 위 주석 줄과 함께 제자리에서 뺀다.
+
+    뺀 항목이 있으면 참을 돌려준다.
+    """
+    dashes = [i for i in range(a + 1, b) if lines[i].lstrip().startswith("- ")]
+    indent = len(lines[dashes[0]]) - len(lines[dashes[0]].lstrip()) if dashes else 0
+    items = [i for i in dashes if len(lines[i]) - len(lines[i].lstrip()) == indent]
+    cut: set[int] = set()
+    for n, i in enumerate(items):
+        end = items[n + 1] if n + 1 < len(items) else b
+        while end > i + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
+            end -= 1
+        item = yaml.safe_load("".join(lines[i:end])) or [{}]
+        if str((item[0] or {}).get("id")).lower() not in drop:
+            continue
+        start = i
+        while start > a + 1 and lines[start - 1].lstrip().startswith("#"):
+            start -= 1
+        if start > a + 1 and not lines[start - 1].strip():
+            start -= 1
+        cut.update(range(start, end))
+    if not cut:
+        return False
+    kept = [ln for k, ln in enumerate(lines[a + 1:b], a + 1) if k not in cut]
+    while kept and not kept[0].strip():
+        kept.pop(0)
+    if not any(ln.lstrip().startswith("- ") for ln in kept):
+        kept = []
+        lines[a] = "sources: []\n"
+    lines[a + 1:b] = kept
+    return True
+
+
 def edit_meta_text(text: str, dist_text: str, drop: set[str]) -> str:
     """사용자 목록 meta.yaml 원문을 줄 단위로 고친다. 주석과 서식은 그대로 둔다.
 
@@ -357,32 +406,7 @@ def edit_meta_text(text: str, dist_text: str, drop: set[str]) -> str:
     dist_lines = dist_text.splitlines(keepends=True)
     blocks, dist_blocks = _top_blocks(lines), _top_blocks(dist_lines)
     if "sources" in blocks and blocks["sources"][1] > blocks["sources"][0] + 1:
-        a, b = blocks["sources"]
-        dashes = [i for i in range(a + 1, b) if lines[i].lstrip().startswith("- ")]
-        indent = len(lines[dashes[0]]) - len(lines[dashes[0]].lstrip()) if dashes else 0
-        items = [i for i in dashes if len(lines[i]) - len(lines[i].lstrip()) == indent]
-        cut: set[int] = set()
-        for n, i in enumerate(items):
-            end = items[n + 1] if n + 1 < len(items) else b
-            while end > i + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
-                end -= 1
-            item = yaml.safe_load("".join(lines[i:end])) or [{}]
-            if str((item[0] or {}).get("id")).lower() not in drop:
-                continue
-            start = i
-            while start > a + 1 and lines[start - 1].lstrip().startswith("#"):
-                start -= 1
-            if start > a + 1 and not lines[start - 1].strip():
-                start -= 1
-            cut.update(range(start, end))
-        if cut:
-            kept = [ln for k, ln in enumerate(lines[a + 1:b], a + 1) if k not in cut]
-            while kept and not kept[0].strip():
-                kept.pop(0)
-            if not any(ln.lstrip().startswith("- ") for ln in kept):
-                kept = []
-                lines[a] = "sources: []\n"
-            lines[a + 1:b] = kept
+        if _drop_sources(lines, *blocks["sources"], drop):
             blocks = _top_blocks(lines)
     if "category_groups" in dist_blocks:
         da, db = dist_blocks["category_groups"]
@@ -464,7 +488,7 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
         commit, texts = download_dist(url, home)
         replace_dist(home, url, commit, texts)
     except OSError as e:
-        raise Fail(4, f"배포 사본을 바꾸지 못했습니다: {e}\n{SANDBOX_HINT}")
+        raise fail("배포 사본을 바꾸지 못했습니다", e)
     result.update(changed=True, dist_commit=commit)
     paths = [".distributed"]
     try:
@@ -481,7 +505,7 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
     try:
         result["commit"] = commit_paths(home, message, paths)
     except subprocess.CalledProcessError as e:
-        raise Fail(4, f"데이터 폴더 커밋에 실패했습니다: {git_error(e)}")
+        raise fail("데이터 폴더 커밋에 실패했습니다", e, hint=False)
     return result, 0
 
 
@@ -526,37 +550,45 @@ def reachable(url: str) -> bool:
     return git_ok("ls-remote", url, "HEAD")
 
 
+def fetch_commit(repo: Path, commit: str) -> None:
+    if not git_ok("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo):
+        git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=repo)
+
+
+def new_partial_clone(home: Path, dest: Path, url: str, commit: str, patterns: list[str]) -> None:
+    """데이터 폴더 안 임시 폴더에 일부 clone을 만든 뒤 dest로 이름을 바꾼다."""
+    tmp = Path(tempfile.mkdtemp(prefix=".tmp-clone-", dir=home))
+    try:
+        git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", url, str(tmp / "c"))
+        repo = tmp / "c"
+        fetch_commit(repo, commit)
+        git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
+        git("checkout", "-q", "--detach", commit, cwd=repo)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.rename(repo, dest)
+        except OSError:
+            # 다른 실행이 먼저 만들었으면 그 clone을 이어서 쓴다.
+            if not (dest / ".git").exists():
+                raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str]) -> str | None:
     """배포 source의 clone을 기록된 커밋과 필요한 경로로 맞춘다. 실패하면 건너뛸 이유를 돌려준다."""
     dest = home / sid
     patterns = sorted({f"/{p}" for p in paths})
     try:
         if not (dest / ".git").exists():
-            tmp = Path(tempfile.mkdtemp(prefix=".tmp-clone-", dir=home))
-            try:
-                git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", url, str(tmp / "c"))
-                repo = tmp / "c"
-                if not git_ok("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo):
-                    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=repo)
-                git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
-                git("checkout", "-q", "--detach", commit, cwd=repo)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    os.rename(repo, dest)
-                except OSError:
-                    # 다른 실행이 먼저 만들었으면 그 clone을 아래에서 이어서 쓴다.
-                    if not (dest / ".git").exists():
-                        raise
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+            new_partial_clone(home, dest, url, commit, patterns)
         if git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and \
                 git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true":
             missing = sorted(set(patterns) - set(git("sparse-checkout", "list", cwd=dest).splitlines()))
             if missing:
                 git("sparse-checkout", "add", *missing, cwd=dest)
         if git("rev-parse", "HEAD", cwd=dest) != commit:
-            if not git_ok("cat-file", "-e", f"{commit}^{{commit}}", cwd=dest):
-                git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=dest)
+            fetch_commit(dest, commit)
             git("checkout", "-q", "--detach", commit, cwd=dest)
     except subprocess.CalledProcessError as e:
         warn(f"{sid}: {git_error(e)}")
@@ -609,15 +641,8 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
         else:
             reason = "commit_unavailable"
         skipped.append({"id": sid, "reason": reason})
-    notes = {
-        "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
-        "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
-        "network": f"네트워크나 권한 오류로 받지 못했습니다. {SANDBOX_HINT}",
-        "author_mode_missing": "clone이 없습니다. sync.py를 실행해 clone을 받으십시오.",
-        "local_missing": "사용자 목록 source의 clone이 없습니다. managing-skills 최신화를 실행하십시오.",
-    }
     for item in skipped:
-        warn(f"{item['id']}: {notes[item['reason']]}")
+        warn(f"{item['id']}: {SKIP_NOTES[item['reason']]}")
     return {"ready": ready, "skipped": skipped}, 1 if skipped else 0
 
 
@@ -667,10 +692,10 @@ def main() -> int:
         warn(str(e))
         return e.code
     except subprocess.CalledProcessError as e:
-        warn(f"git 오류가 발생했습니다: {git_error(e)}\n{SANDBOX_HINT}")
+        warn(str(fail("git 오류가 발생했습니다", e)))
         return 4
     except OSError as e:
-        warn(f"데이터 폴더를 읽거나 쓰지 못했습니다: {e}\n{SANDBOX_HINT}")
+        warn(str(fail("데이터 폴더를 읽거나 쓰지 못했습니다", e)))
         return 4
     emit(data, args.json)
     return code

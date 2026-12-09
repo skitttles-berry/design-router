@@ -32,7 +32,8 @@
 
 ## 실행 시 생기는 부산물
 
-- 다른 Python 코드에서 플러그인의 sync.py나 data_home.py를 import하면 같은 폴더에 `__pycache__/`가 생긴다. 커밋하지 않도록 확인하고 지운다. 그래서 `data_home.py`는 sync.py를 import하지 않고 하위 프로세스로 실행한다.
+- 다섯 스크립트는 공용 모듈 `scripts/common.py`를 import한다. import 전에 `sys.dont_write_bytecode = True`를 켜므로 플러그인 폴더에 `__pycache__/`가 생기지 않는다. 새 스크립트도 같은 순서를 지킨다.
+- 다른 Python 코드에서 플러그인 스크립트나 `common.py`를 import하면 같은 폴더에 `__pycache__/`가 생긴다. 커밋하지 않도록 확인하고 지운다. `data_home.py`는 sync.py를 import하지 않고 하위 프로세스로 실행한다.
 - `--offline` 없이 실행하면 모든 source를 fetch하므로 시간이 걸리고 upstream 변경이 index.yaml에 섞인다. 추출 규칙만 확인할 때는 `--offline`을 쓴다.
 
 ## 데이터 폴더 링크

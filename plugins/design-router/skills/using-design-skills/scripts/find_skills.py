@@ -24,18 +24,19 @@ from pathlib import Path
 
 import yaml
 
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+# 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
+SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+from common import LIST_FILES, is_user_mode, resolve_home  # noqa: E402
+
 DEFAULT_LIMIT = 30
-
-
-def resolve_home(arg: str | None) -> Path:
-    raw = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
-    return Path(raw).expanduser().resolve()
 
 
 def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
     """한 목록의 세 YAML 파일을 읽는다. 하나라도 없거나 읽을 수 없으면 종료 코드 3으로 끝낸다."""
     loaded = []
-    for name in ("meta.yaml", "index.yaml", "routes.yaml"):
+    for name in LIST_FILES:
         path = folder / name
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -47,7 +48,7 @@ def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
                 print("사용자 모드입니다. managing-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
                       file=sys.stderr)
             else:
-                sync = Path(os.path.realpath(__file__)).parents[3] / "scripts" / "sync.py"
+                sync = SCRIPTS / "sync.py"
                 print(f"작성자 모드입니다. `uv run {sync} --offline --home {home}` 를 실행해 인덱스를 다시 만드세요.",
                       file=sys.stderr)
             sys.exit(3)
@@ -64,7 +65,7 @@ def load(home: Path) -> tuple[str, dict, list, list]:
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
         print("managing-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
-    if not (home / ".distributed").is_dir():
+    if not is_user_mode(home):
         meta, index, routes = load_list(home, home, "author")
         return ("author", meta,
                 [("distributed", s) for s in index.get("sources") or []],

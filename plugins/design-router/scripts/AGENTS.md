@@ -2,7 +2,15 @@
 
 ## 범위
 
-이 디렉토리에는 플러그인 공용 스크립트 두 개가 있다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
+이 디렉토리에는 플러그인 공용 스크립트 두 개와 공용 모듈 `common.py`가 있다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
+
+`common.py`가 하는 일 (단독 실행하지 않으며 PEP 723 헤더가 없다. 이 폴더의 두 스크립트와 스킬 폴더의 세 스크립트가 import한다):
+- 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
+- 모드 판정 `is_user_mode()` (`.distributed/` 유무)
+- SKILL.md frontmatter 읽기 `parse_frontmatter()` (깨진 frontmatter의 fallback 포함)
+- include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
+- git 실행 `git()`, `git_ok()`
+- 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
 
 `sync.py`가 하는 일:
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
@@ -27,15 +35,15 @@
 
 ## 불변 조건
 
-- sync.py는 `META`를 쓰기 모드로 열지 않는다.
-- 같은 입력이면 `INDEX`, `ROUTES` 출력 바이트가 같다. `glob`, `os.walk` 결과는 정렬한 뒤 쓴다. 생성 파일 머리말에 실행 경로를 적지 않는다.
-- 스킬 항목의 키 순서는 `index()`의 딕셔너리 리터럴 순서가 곧 출력 순서다. routes 항목은 `route()`의 리터럴 순서다. 순서를 바꾸면 계약이 바뀐다.
+- sync.py는 데이터 폴더의 `meta.yaml`을 쓰기 모드로 열지 않는다.
+- 같은 입력이면 `index.yaml`, `routes.yaml` 출력 바이트가 같다. `glob`, `os.walk` 결과는 정렬한 뒤 쓴다. 생성 파일 머리말에 실행 경로를 적지 않는다.
+- 스킬 항목의 키 순서는 `skill_entry()`의 딕셔너리 리터럴 순서가 곧 출력 순서다. routes 항목은 `route()`의 리터럴 순서다. 순서를 바꾸면 계약이 바뀐다.
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
 - 불리언 의미의 frontmatter 값은 `str(v).lower()`로 비교한다. 깨진 frontmatter의 fallback 파서가 모든 값을 문자열로 돌려주기 때문이다.
 - 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. git 실패는 `check=True`로 예외를 낸다.
 - clone 순회에서 점으로 시작하는 폴더(`.git`, `.distributed`)는 건너뛴다. 사용자 모드에서 배포 사본에 있는 source id의 clone은 미등록 clone으로 경고하지 않는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 설치와 업데이트 때 새로 복사되기 때문이다. 모든 상태는 데이터 폴더에 둔다.
-- 스크립트끼리 import하지 않는다(`__pycache__`가 생긴다). `data_home.py`는 같은 폴더의 sync.py를 `--offline --home`과 함께 하위 프로세스로 실행한다.
+- 스크립트는 공용 모듈 `common.py`만 import할 수 있고, 스크립트끼리는 import하지 않는다. import 전에 `sys.dont_write_bytecode = True`를 켜고 `common.py`가 있는 폴더의 실제 경로(`os.path.realpath(__file__)`에서 계산)를 `sys.path` 앞에 넣어 플러그인 폴더에 `__pycache__`를 남기지 않는다. 스킬 폴더의 스크립트는 자신의 실제 위치에서 세 단계 위의 `scripts/`를 쓰므로 스킬 폴더가 링크여도 동작한다. `data_home.py`는 같은 폴더의 sync.py를 `--offline --home`과 함께 하위 프로세스로 실행한다.
 - `data_home.py`의 쓰기는 임시 폴더에서 마친 뒤 이름을 바꿔 반영한다. `setup`은 데이터 폴더와 같은 상위 폴더(쓸 수 없으면 시스템 임시 폴더)에, 배포 사본 교체, 사용자 목록 정리, 일부 clone은 데이터 폴더 안 `.tmp`로 시작하는 폴더에 만든다. 실패하면 임시 폴더를 지우고 기존 상태를 그대로 둔다.
 - 배포 목록 세 파일은 한 커밋에서 받는다. 형식 version이 맞지 않으면 아무것도 바꾸지 않고 종료 코드 5로 끝낸다.
 - `ensure`는 인덱스에 기록된 커밋만 받는다. 작성자 모드에서는 내려받지 않는다.
@@ -45,10 +53,11 @@
 ## 구현 패턴
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`로만 읽는다.
-- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `demo_file`, `summarize`, `truncate`). `index()`가 조합하고 `route()`가 파생한다.
-- 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `main()`이 분야마다 한 번만 낸다.
-- 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `INDEX_VERSION`, `ROUTES_VERSION`)는 모듈 상단에 둔다.
-- `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 종료 코드를 담은 `Fail` 예외로 `main()`까지 올린다.
+- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다.
+- 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
+- sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
+- 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`)는 모듈 상단에 둔다.
+- `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 종료 코드를 담은 `Fail` 예외로 `main()`까지 올린다. 네트워크, 권한, git 오류(종료 코드 4)의 `Fail`은 `fail()` 하나로 만든다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
 - sync.py의 YAML 쓰기는 `dump()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
 
