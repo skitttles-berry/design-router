@@ -66,5 +66,12 @@ def git(*args: str, cwd: Path | None = None) -> str:
     ).stdout.strip()
 
 
+def git_error(e: subprocess.CalledProcessError) -> str:
+    """git 오류 출력에서 fatal:, error: 줄을 한 줄로 모은다. 없으면 마지막 줄을 쓴다."""
+    lines = (e.stderr or "").strip().splitlines()
+    fatal = [line for line in lines if line.startswith(("fatal:", "error:"))]
+    return " ".join(fatal or lines[-1:]) or str(e)
+
+
 def git_ok(*args: str, cwd: Path | None = None) -> bool:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True).returncode == 0

@@ -27,7 +27,7 @@ import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import INDEX_VERSION, ROUTES_VERSION, git, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+from common import INDEX_VERSION, ROUTES_VERSION, git, git_error, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
 
 HEADER = """\
 # 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
@@ -66,9 +66,10 @@ def run_git(home: Path, src: dict, op: str, *args: str) -> str:
     try:
         return git(op, *args, cwd=None if op == "clone" else dest)
     except subprocess.CalledProcessError as e:
-        lines = (e.stderr or "").strip().splitlines()
-        detail = " ".join([ln for ln in lines if ln.startswith(("fatal:", "error:"))] or lines[-1:]) or str(e)
-        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {detail}") from None
+        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {git_error(e)}") from None
+    except OSError as e:
+        # git이 설치되지 않았거나 실행할 수 없을 때도 traceback 대신 한 줄로 알린다.
+        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {e}") from None
 
 
 def fetch(home: Path, src: dict) -> None:

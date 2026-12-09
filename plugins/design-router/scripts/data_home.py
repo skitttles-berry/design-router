@@ -33,13 +33,13 @@ import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import INDEX_VERSION, LIST_FILES, ROUTES_VERSION, git, git_ok, is_user_mode, resolve_home  # noqa: E402
+from common import INDEX_VERSION, LIST_FILES, ROUTES_VERSION, git, git_error, git_ok, is_user_mode, resolve_home  # noqa: E402
 
 DEFAULT_DIST = "https://github.com/skitttles-berry/design-router.git"
 DIST_REF = "main"
 STALE_AFTER = timedelta(hours=24)
 TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
-SYNC = Path(__file__).resolve().parent / "sync.py"
+SYNC = Path(os.path.realpath(__file__)).parent / "sync.py"
 GIT_NAME, GIT_EMAIL = "design-router", "design-router@localhost"
 GITIGNORE = """\
 # design-router 데이터 폴더: clone 폴더, 확인 시각, 임시 폴더는 추적하지 않는다.
@@ -71,12 +71,6 @@ class Fail(Exception):
     def __init__(self, code: int, message: str):
         super().__init__(message)
         self.code = code
-
-
-def git_error(e: subprocess.CalledProcessError) -> str:
-    lines = (e.stderr or "").strip().splitlines()
-    fatal = [line for line in lines if line.startswith(("fatal:", "error:"))]
-    return " ".join(fatal or lines[-1:]) or str(e)
 
 
 def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = True) -> Fail:

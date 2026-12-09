@@ -1,6 +1,8 @@
 """sync.py: 실패 원인의 한 줄 안내(종료 코드 1)와 모르는 옵션 거부(종료 코드 2)."""
 
-from tests.helpers import SYNC, ScriptTestCase, git, init_repo, make_home, skill_md, sync, write_yaml
+import shutil
+
+from tests.helpers import SYNC, ScriptTestCase, git, init_repo, make_home, run_script, skill_md, sync, write_yaml
 
 KIT = {"skills/a/SKILL.md": skill_md("a", "A skill.")}
 OLD = "old\n"
@@ -106,3 +108,22 @@ class UnknownOptionTest(ScriptTestCase):
                 self.assertEqual(r.out, "")
                 self.assertFalse((home / "acme").exists())
                 self.assertEqual(sorted(p.name for p in home.iterdir()), ["meta.yaml"])
+
+
+
+class SyncGitMissingTest(ScriptTestCase):
+    def test_git_missing(self):
+        """git을 찾을 수 없어도 traceback 대신 error: 한 줄과 종료 코드 1로 끝난다."""
+        home = self.tmp / "home"
+        home.mkdir()
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source(url=str(self.tmp / "nowhere"))]})
+        bindir = self.tmp / "bin"
+        bindir.mkdir()
+        (bindir / "uv").symlink_to(shutil.which("uv"))
+        r = run_script(SYNC, "--home", home, env=dict(self.env, PATH=str(bindir)))
+        self.assertEqual(r.code, 1, r.err)
+        self.assertNotIn("Traceback", r.err)
+        errors = [ln for ln in r.err.splitlines() if ln.startswith("error:")]
+        self.assertEqual(len(errors), 1, r.err)
+        self.assertIn("acme/kit: git clone 실패", errors[0])
+        self.assertFalse((home / "index.yaml").exists())
