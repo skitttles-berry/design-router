@@ -31,7 +31,7 @@ uv의 오류 문구는 버전마다 달라질 수 있으므로, 아래 표의 �
 
 ## Codex 권한 설정
 
-Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 다음 권한 프로필을 넣는다. 이 절의 방법은 모두 Codex CLI 0.175.0에서, 임시 데이터 폴더의 처음 준비(`setup`), 배포 사본 갱신(`refresh-dist`), 스킬 하나 내려받기(`ensure`)가 성공하는지로 확인했다.
+Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 다음 권한 프로필을 넣는다. 기본 방법과 허용 도메인 제한은 Codex CLI 0.175.0에서 임시 데이터 폴더의 처음 준비(`setup`), 배포 사본 갱신(`refresh-dist`), 스킬 하나 내려받기(`ensure`)가 성공하는지로 확인했다. 그 세션에서만 적용하는 방법은 확인 범위가 더 좁다(아래 해당 절).
 
 ### 기본 방법: 기본 프로필로 지정
 
@@ -49,7 +49,7 @@ extends = ":workspace"
 enabled = true
 ```
 
-경로는 절대 경로로 적는다(`~`는 쓰지 않는다). 데이터 폴더가 링크이면 링크가 가리키는 실제 경로도 함께 적는다. 이미 `default_permissions`로 다른 프로필을 쓰고 있으면 그 프로필에 `filesystem`의 두 줄과 `network`를 더한다. 예전 설정인 `[sandbox_workspace_write]`의 `writable_roots`는 `.git`을 읽기 전용으로 두므로 데이터 폴더 커밋이 실패한다.
+경로는 절대 경로로 적는다(`~`는 쓰지 않는다). 데이터 폴더가 링크이면 링크가 가리키는 실제 경로도 함께 적는다. 이미 `default_permissions`로 다른 프로필을 쓰고 있으면 그 프로필에 `filesystem`의 두 줄과 `network`를 더한다. 예전 설정인 `[sandbox_workspace_write]`의 `writable_roots`는 `.git`을 읽기 전용으로 두므로 데이터 폴더 커밋이 실패한다(Codex CLI 0.174.0에서 확인).
 
 ### 대안: 그 세션에서만 적용
 
@@ -58,6 +58,8 @@ enabled = true
 ```bash
 codex -c default_permissions=design-router
 ```
+
+Codex CLI 0.175.0에서 이 방법으로 프로필이 선택되는 것(`codex debug prompt-input`이 네트워크 허용과 두 폴더의 쓰기 허용을 보여 줌)까지 확인했다. 이 방법으로 시작한 대화형 세션에서 처음 준비, 배포 사본 갱신, 스킬 내려받기를 실행해 보지는 않았다.
 
 설정 파일에 `[permissions]` 프로필이 있으면 `default_permissions`도 있어야 한다. 없으면 Codex가 ``config defines `[permissions]` profiles but does not set `default_permissions` `` 오류로 시작하지 않는다. 다른 기본 프로필이 없으면 기본 샌드박스와 같은 `default_permissions = ":workspace"`를 적는다.
 

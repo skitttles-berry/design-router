@@ -42,11 +42,12 @@
 ## 검증 기준
 
 변경 후 다음을 모두 확인한다.
-0. 자동 테스트가 통과한다: 저장소 최상위에서 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`. 테스트는 `tests/`에 있고 표준 라이브러리 `unittest`만 쓰며, 네트워크와 기본 데이터 폴더, 작성자 데이터 폴더를 쓰지 않는다. 스크립트를 바꾸면 그 동작의 테스트를 같은 커밋에 더한다.
-1. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
-2. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
-3. routes.yaml의 스킬 수가 index.yaml과 같다.
-4. 변경과 무관한 source의 스킬 수가 바뀌지 않았다.
+
+1. 자동 테스트가 통과한다: 저장소 최상위에서 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`. 테스트는 `tests/`에 있고 표준 라이브러리 `unittest`만 쓰며, 네트워크와 기본 데이터 폴더, 작성자 데이터 폴더를 쓰지 않는다. 스크립트를 바꾸면 그 동작의 테스트를 같은 커밋에 더한다.
+2. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
+3. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
+4. routes.yaml의 스킬 수가 index.yaml과 같다.
+5. 변경과 무관한 source의 스킬 수가 바뀌지 않았다.
 
 검증에 fetch(옵션 없는 실행)를 쓰지 않는다. upstream이 바뀌어 수치 비교가 무의미해진다.
 
