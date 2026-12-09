@@ -203,7 +203,7 @@ skills:
 | `ensure <스킬 id>... [--extra <스킬 id>=<경로>]...` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. | `ready[]`(`id`, `skill_dir`, `skill_md`), `skipped[]`(`id`, `reason`) |
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 시스템 임시 폴더가 다른 파일 시스템이면 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다.
-- `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
+- `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
 - `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다.
 - 스크립트가 만드는 데이터 폴더 커밋의 제목은 영어로 고정되어 있다(`chore: initialize design-router data folder`, `chore: update distributed list to <커밋 7자>`). 스크립트는 사용자의 언어를 알 수 없기 때문이다.
 
@@ -213,7 +213,7 @@ skills:
 |---|---|
 | `not_found` | 두 목록 어디에도 없는 스킬 id |
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 |
-| `network` | 네트워크나 권한 오류로 받지 못함. stderr에 Codex 샌드박스 설정 안내를 낸다 |
+| `network` | 네트워크나 권한 오류로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
 | `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-skills 최신화 안내) |
 
@@ -223,8 +223,8 @@ skills:
 | 1 | `ensure`에서 일부 스킬을 건너뜀 (`skipped`에 이유) |
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
 | 3 | `setup`: 대상 경로가 이미 있음. 그 밖: 데이터 폴더가 없거나 `meta.yaml`이 없음 |
-| 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과 Codex 샌드박스 설정 안내 |
-| 5 | 배포 목록의 형식 version을 읽을 수 없음. 바뀐 것 없음 |
+| 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
+| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-skills의 최신화를 실행하라는 안내 |
 
 ## CLI: find_skills.py
 

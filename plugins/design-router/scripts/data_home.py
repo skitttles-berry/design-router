@@ -52,14 +52,16 @@ LOCAL_META_HEADER = """\
 # 사용자 목록: managing-skills 스킬이 편집한다. 배포 목록 사본은 .distributed/ 에 있다.
 # category_groups 는 배포 사본을 따르며, 배포 사본을 갱신할 때 다르면 덮어쓴다.
 """
-SANDBOX_HINT = (
-    "Codex에서 실행하는 경우 데이터 폴더를 쓰기 가능한 경로로 지정하고 "
-    "네트워크 접근을 허용하도록 샌드박스 설정을 확인하십시오."
+ENV_DOC = Path(os.path.realpath(__file__)).parent.parent / "docs" / "environment.md"
+ENV_HINT = f"실행 환경 문제이면 {ENV_DOC} 를 참고하십시오."
+REFRESH_HINT = (
+    "자동 갱신은 최대 24시간 뒤에 일어나므로, 플러그인을 업데이트한 뒤 새 목록을 바로 받으려면 "
+    "managing-skills의 최신화를 실행하십시오."
 )
 SKIP_NOTES = {
     "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
     "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
-    "network": f"네트워크나 권한 오류로 받지 못했습니다. {SANDBOX_HINT}",
+    "network": f"네트워크나 권한 오류로 받지 못했습니다. {ENV_HINT}",
     "author_mode_missing": "clone이 없습니다. sync.py를 실행해 clone을 받으십시오.",
     "local_missing": "사용자 목록 source의 clone이 없습니다. managing-skills 최신화를 실행하십시오.",
 }
@@ -78,9 +80,9 @@ def git_error(e: subprocess.CalledProcessError) -> str:
 
 
 def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = True) -> Fail:
-    """종료 코드 4의 Fail을 만든다. git 오류는 fatal, error 줄만 옮기고, hint가 참이면 샌드박스 안내를 붙인다."""
+    """종료 코드 4의 Fail을 만든다. git 오류는 fatal, error 줄만 옮기고, hint가 참이면 실행 환경 문서 안내를 붙인다."""
     detail = git_error(e) if isinstance(e, subprocess.CalledProcessError) else str(e)
-    return Fail(4, f"{what}: {detail}" + (f"\n{SANDBOX_HINT}" if hint else ""))
+    return Fail(4, f"{what}: {detail}" + (f"\n{ENV_HINT}" if hint else ""))
 
 
 def warn(message: str) -> None:
@@ -129,6 +131,10 @@ def read_checked_at(home: Path) -> str | None:
         return (home / ".distributed" / "checked_at").read_text(encoding="utf-8").strip() or None
     except OSError:
         return None
+
+
+def write_checked_at(home: Path) -> None:
+    (home / ".distributed" / "checked_at").write_text(now() + "\n", encoding="utf-8")
 
 
 def is_stale(home: Path, source: dict | None) -> bool:
@@ -483,10 +489,19 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
     try:
         if source and source.get("commit") == latest and dist_readable(home):
             # 받을 것이 없으면 추적하지 않는 checked_at만 고쳐 커밋할 변경을 만들지 않는다.
-            (home / ".distributed" / "checked_at").write_text(now() + "\n", encoding="utf-8")
+            write_checked_at(home)
             return result, 0
         commit, texts = download_dist(url, home)
         replace_dist(home, url, commit, texts)
+    except Fail as e:
+        if e.code != 5:
+            raise
+        # 읽을 수 없는 목록도 확인한 것으로 남겨 --if-stale이 24시간 동안 같은 실패를 되풀이하지 않게 한다.
+        try:
+            write_checked_at(home)
+        except OSError:
+            pass  # 기록하지 못해도 형식 문제를 알리는 종료 코드 5를 지킨다.
+        raise Fail(5, f"{e} {REFRESH_HINT}")
     except OSError as e:
         raise fail("배포 사본을 바꾸지 못했습니다", e)
     result.update(changed=True, dist_commit=commit)
