@@ -19,6 +19,7 @@ routes.yaml은 라우터가 먼저 읽는 축약 인덱스이며 역시 이 스�
 import argparse
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -48,10 +49,26 @@ ROUTES_HEADER = """\
 SUMMARY_MAX = 200
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
 KEY_EXTS = {".md", ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".yaml", ".yml", ".json", ".toml"}
+REQUIRED = ("id", "url", "include")
+
+
+class SyncError(Exception):
+    """main()이 stderr의 error: 한 줄과 종료 코드 1로 바꾸는 실패. 생성 파일을 쓰기 전에만 낸다."""
 
 
 def warn(message: str) -> None:
     print(f"warn: {message}", file=sys.stderr)
+
+
+def run_git(home: Path, src: dict, op: str, *args: str) -> str:
+    """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 SyncError로 올린다."""
+    dest = home / src["id"]
+    try:
+        return git(op, *args, cwd=None if op == "clone" else dest)
+    except subprocess.CalledProcessError as e:
+        lines = (e.stderr or "").strip().splitlines()
+        detail = " ".join([ln for ln in lines if ln.startswith(("fatal:", "error:"))] or lines[-1:]) or str(e)
+        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {detail}") from None
 
 
 def fetch(home: Path, src: dict) -> None:
@@ -59,11 +76,11 @@ def fetch(home: Path, src: dict) -> None:
     branch = src.get("branch", "main")
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        git("clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
+        run_git(home, src, "clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
         return
     # clone은 upstream 미러이므로 로컬 변경을 보존하지 않는다(force push에도 대응).
-    git("fetch", "--depth", "1", "origin", branch, cwd=dest)
-    git("reset", "--hard", "FETCH_HEAD", cwd=dest)
+    run_git(home, src, "fetch", "--depth", "1", "origin", branch)
+    run_git(home, src, "reset", "--hard", "FETCH_HEAD")
 
 
 def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
@@ -192,7 +209,7 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
 
 
 def index(home: Path, src: dict, groups: dict[str, str]) -> list[dict]:
-    files, problems = select_skill_files(home / src["id"], src["include"], src.get("exclude", []))
+    files, problems = select_skill_files(home / src["id"], src["include"], src.get("exclude") or [])
     for problem in problems:
         warn(f"{src['id']}: {problem}")
     return [skill_entry(home, src, f, groups) for f in files]
@@ -241,7 +258,9 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
     for src in meta.get("sources") or []:
         if not offline:
             fetch(home, src)
-        commit = git("rev-parse", "HEAD", cwd=home / src["id"])
+        elif not (home / src["id"]).is_dir():
+            raise SyncError(f"{src['id']}: clone 없음 ({home / src['id']}), --offline 없이 실행하면 내려받음")
+        commit = run_git(home, src, "rev-parse", "HEAD")
         priority = int(src.get("priority", 0))
         skills = index(home, src, groups)
         for s in skills:
@@ -271,14 +290,41 @@ def warn_unknown_clones(home: Path, meta: dict) -> None:
             warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
 
+def load_meta(home: Path) -> dict:
+    """데이터 폴더 meta.yaml을 읽고, 인덱싱 전에 sources 항목의 필수 필드를 확인한다."""
+    path = home / "meta.yaml"
+    try:
+        meta = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {e.strerror or e}") from None
+    except (ValueError, yaml.YAMLError) as e:
+        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+    if not isinstance(meta, dict):
+        raise SyncError(f"meta.yaml 의 최상위가 매핑이 아님 ({path})")
+    sources = meta.get("sources") or []
+    if not isinstance(sources, list):
+        raise SyncError(f"meta.yaml 의 sources 가 목록이 아님 ({path})")
+    for i, src in enumerate(sources, 1):
+        if not isinstance(src, dict):
+            raise SyncError(f"meta.yaml 의 sources {i}번째 항목이 매핑이 아님 ({path})")
+        for field in REQUIRED:
+            if src.get(field) is None:
+                raise SyncError(f"meta.yaml 의 sources {i}번째 항목에 필수 필드 {field} 없음 ({path})")
+    return meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--home")
-    args, _ = parser.parse_known_args()
+    args = parser.parse_args()
     home = resolve_home(args.home)
-    meta = yaml.safe_load((home / "meta.yaml").read_text(encoding="utf-8"))
-    sources, routes, total = index_sources(home, meta, args.offline)
+    try:
+        meta = load_meta(home)
+        sources, routes, total = index_sources(home, meta, args.offline)
+    except SyncError as e:
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
     warn_unknown_clones(home, meta)
     dump(home / "index.yaml", HEADER, {"version": INDEX_VERSION, "sources": sources})
     dump(home / "routes.yaml", ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})

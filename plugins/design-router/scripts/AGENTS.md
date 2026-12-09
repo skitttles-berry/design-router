@@ -40,7 +40,7 @@
 - 스킬 항목의 키 순서는 `skill_entry()`의 딕셔너리 리터럴 순서가 곧 출력 순서다. routes 항목은 `route()`의 리터럴 순서다. 순서를 바꾸면 계약이 바뀐다.
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
 - 불리언 의미의 frontmatter 값은 `str(v).lower()`로 비교한다. 깨진 frontmatter의 fallback 파서가 모든 값을 문자열로 돌려주기 때문이다.
-- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. git 실패는 `check=True`로 예외를 낸다.
+- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. `meta.yaml`을 읽을 수 없거나, 필수 필드가 없거나, clone이 없거나, git 명령이 실패하면 `SyncError`로 `main()`까지 올려 `error:` 한 줄과 종료 코드 1로 끝내고 생성 파일을 쓰지 않는다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
 - clone 순회에서 점으로 시작하는 폴더(`.git`, `.distributed`)는 건너뛴다. 사용자 모드에서 배포 사본에 있는 source id의 clone은 미등록 clone으로 경고하지 않는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 설치와 업데이트 때 새로 복사되기 때문이다. 모든 상태는 데이터 폴더에 둔다.
 - 스크립트는 공용 모듈 `common.py`만 import할 수 있고, 스크립트끼리는 import하지 않는다. import 전에 `sys.dont_write_bytecode = True`를 켜고 `common.py`가 있는 폴더의 실제 경로(`os.path.realpath(__file__)`에서 계산)를 `sys.path` 앞에 넣어 플러그인 폴더에 `__pycache__`를 남기지 않는다. 스킬 폴더의 스크립트는 자신의 실제 위치에서 세 단계 위의 `scripts/`를 쓰므로 스킬 폴더가 링크여도 동작한다. `data_home.py`는 같은 폴더의 sync.py를 `--offline --home`과 함께 하위 프로세스로 실행한다.

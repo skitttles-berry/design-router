@@ -158,7 +158,25 @@ skills:
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 읽는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
-- 종료 코드: 데이터 문제는 0을 유지한다. `meta.yaml`이 없거나, git 명령이 실패하면(clone이 없는데 `--offline`, 네트워크 오류 등) 예외와 함께 0이 아닌 코드로 끝난다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+
+| 코드 | 뜻 |
+|---|---|
+| 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+
+- stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
+
+| 오류 | 조건 |
+|---|---|
+| `meta.yaml 을 읽을 수 없음 (<경로>): <원인>` | 파일이 없거나 읽을 수 없거나 YAML 오류가 있다. |
+| `meta.yaml 의 최상위가 매핑이 아님 (<경로>)` | 빈 파일이거나 최상위가 목록 등이다. |
+| `meta.yaml 의 sources 가 목록이 아님 (<경로>)`, `meta.yaml 의 sources <n>번째 항목이 매핑이 아님 (<경로>)` | `sources`나 그 항목의 형태가 다르다. `<n>`은 1부터 센다. |
+| `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | `id`, `url`, `include` 중 하나가 없거나 값이 null이다. `<n>`은 1부터 센다. 인덱싱을 시작하기 전에 확인한다. |
+| `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
+| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+
 - stderr 경고 (모두 `warn:`으로 시작):
 
 | 경고 | 조건 |
