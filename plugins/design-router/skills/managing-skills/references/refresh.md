@@ -115,7 +115,7 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json; ech
 **사용자가 고를 수 있는 것**
 
 - **수락**: 그대로 커밋한다. 6단계에서 바꿀 `exclude` 줄이 있으면 먼저 `<home>/meta.yaml`에 반영한다. 더할 줄은 `references/add.md` 6번의 형식(블록 목록, 같은 줄 `# <이유>`)을 따른다. 이어 `uv run <skill>/../../scripts/sync.py --home <home> --offline`으로 다시 만들고 5단계의 결정성 확인을 거친 뒤 커밋한다. 제거 제안이 있으면 그 source의 처리는 아래 "source 제거"를 따른다.
-- **일부 제외**: 받지 않을 스킬을 해당 source의 `exclude`에 넣는다. 새 분야가 문제면 `category_groups`의 알맞은 그룹에 넣거나 그 스킬을 제외한다. 사용자 모드에서는 `category_groups`를 고치지 않고, 그 source의 분야를 `references/add.md`의 "사용자 모드의 분야"대로 다시 정하거나 그 스킬을 제외한다. `<home>/meta.yaml`을 텍스트로 고친 뒤 `uv run <skill>/../../scripts/sync.py --home <home> --offline`으로 다시 만들고, 2번의 3, 4단계로 결과를 다시 판정한 뒤 커밋한다. 편집 방식은 `<skill>/../../docs/contracts.md`의 meta.yaml 편집 패턴을 따른다.
+- **일부 제외**: 받지 않을 스킬을 해당 source의 `exclude`에 넣는다. 새 분야가 문제면 `category_groups`의 알맞은 그룹에 넣거나 그 스킬을 제외한다. 사용자 모드에서는 `category_groups`를 고치지 않고, 그 source의 분야를 `references/add.md`의 "5. 분석"에 있는 "사용자 모드의 분야"대로 다시 정하거나 그 스킬을 제외한다. `<home>/meta.yaml`을 텍스트로 고친 뒤 `uv run <skill>/../../scripts/sync.py --home <home> --offline`으로 다시 만들고, 2번의 3, 4단계로 결과를 다시 판정한 뒤 커밋한다. 편집 방식은 `<skill>/../../docs/contracts.md`의 meta.yaml 편집 패턴을 따른다.
 - **해당 source만 이전 상태로**: 그 clone을 마지막 커밋의 `<home>/index.yaml`에 기록된 커밋으로 되돌리고 `--offline`으로 다시 만든다.
   ```bash
   git -C <home> show HEAD:./index.yaml | rg --color=never -A1 '^- id: <owner>/<repo>$'   # 다음 줄의 commit 값
