@@ -31,11 +31,11 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json; ech
 
 1. **경고 기준선**: 최신화 직전에 `--offline`으로 한 번 실행해 경고 줄을 프로젝트 밖 임시 파일에 모은다. 경로를 기억해 둔다.
    ```bash
-   base=$(mktemp "${TMPDIR:-/tmp}/managing-skills-warn.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> --offline 2>&1 >/dev/null | rg --color=never '^warn:' | sort > "$base"; echo "$base"
+   base=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-warn.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> --offline 2>&1 >/dev/null | rg --color=never '^warn:' | sort > "$base"; echo "$base"
    ```
 2. **최신화 실행**: 옵션 없이 실행하고 stderr를 임시 파일에 받는다.
    ```bash
-   err=$(mktemp "${TMPDIR:-/tmp}/managing-skills-err.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> 2>"$err"; echo "exit=$? err=$err"
+   err=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-err.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> 2>"$err"; echo "exit=$? err=$err"
    shasum <home>/index.yaml <home>/routes.yaml   # 5단계에서 비교할 해시
    ```
 3. **새 경고**: 기준선에 없던 `warn:` 줄을 구한다.

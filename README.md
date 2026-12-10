@@ -31,7 +31,7 @@ macOS와 Linux를 지원한다. 스킬 절차가 셸 명령과 심볼릭 링크�
 
 ## 등록된 저장소
 
-설치하면 받는 배포 목록은 [`repo/meta.yaml`](repo/meta.yaml)이다. 저장소마다 수집 범위와 제외한 스킬, 그 이유를 주석으로 적어 둔다. 지금 등록된 스킬 수는 설치한 뒤 `/design-router:managing-skills status`로 확인한다.
+설치하면 받는 배포 목록은 [`repo/meta.yaml`](repo/meta.yaml)이다. 저장소마다 수집 범위와 제외한 스킬, 그 이유를 주석으로 적어 둔다. 지금 등록된 스킬 수는 설치한 뒤 `/design-router:managing-design-skills status`로 확인한다.
 
 ## 동작 방식
 
@@ -42,7 +42,7 @@ meta.yaml ──(uv run plugins/design-router/scripts/sync.py)──> index.yaml
 
 - 데이터 폴더의 `meta.yaml`에 수집할 저장소(source)와 저장소별 수집 범위, 분야, 공통 그룹을 적는다.
 - `sync.py`가 source를 데이터 폴더의 `<owner>/<repo>/`에 shallow clone하고 SKILL.md를 읽어 두 인덱스를 만든다.
-- source의 추가, 제거, 최신화는 스킬 `managing-skills`로 한다.
+- source의 추가, 제거, 최신화는 스킬 `managing-design-skills`로 한다.
 - 디자인 작업은 라우터 스킬 `using-design-skills`로 한다. 어느 폴더에서나 부를 수 있다.
 - 작성자가 관리하는 배포 목록은 이 저장소의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`이다. 설치한 사람은 이 목록을 받아 쓰고, 자신이 추가한 저장소는 별도 목록에 둔다.
 
@@ -87,28 +87,28 @@ codex plugin marketplace upgrade design-router       # Codex
 
 - 위치: 스크립트 인자 `--home`, 환경 변수 `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정한다. 링크는 따라간다.
 - 처음 준비: 데이터 폴더가 없을 때 두 스킬 가운데 어느 쪽을 불러도 한 번 확인을 받고 준비한다. 받는 것은 배포 목록 파일 세 개(수십 KB)뿐이다. 데이터 폴더는 git 저장소가 되며 목록 변경을 커밋한다. 확인 문구에서 알리듯, 등록된 스킬이 요구하면 그 스킬의 스크립트 실행과 프로그램 설치를 묻지 않고 진행한다. 등록된 스킬은 데이터 폴더와 대상 프로젝트 밖(예: 홈 폴더의 설정 파일)에 파일을 쓰거나, 프로그램 내려받기와 사용 통계 전송처럼 외부와 통신할 수 있다. 확인 문구와 절차는 `plugins/design-router/docs/first-setup.md`에 있다.
-- 배포 목록 갱신: `using-design-skills`는 마지막 확인에서 24시간이 지났으면 묻지 않고 배포 목록을 갱신한다. `managing-skills`의 최신화는 항상 먼저 갱신한다.
+- 배포 목록 갱신: `using-design-skills`는 마지막 확인에서 24시간이 지났으면 묻지 않고 배포 목록을 갱신한다. `managing-design-skills`의 최신화는 항상 먼저 갱신한다.
 - 필요 시 내려받기: 스킬 저장소는 그 스킬을 쓸 때 스킬 폴더만, 배포 목록에 기록된 커밋으로 내려받는다. 그 커밋을 받을 수 없으면 그 스킬은 건너뛴다.
-- 두 목록: 데이터 폴더의 `.distributed/`에 받은 배포 목록과, 사용자가 `managing-skills`로 추가한 사용자 목록이 함께 쓰인다. 같은 저장소가 두 목록에 모두 있으면 배포 목록이 이기며, 배포 목록의 저장소는 사용자가 제거할 수 없다.
+- 두 목록: 데이터 폴더의 `.distributed/`에 받은 배포 목록과, 사용자가 `managing-design-skills`로 추가한 사용자 목록이 함께 쓰인다. 같은 저장소가 두 목록에 모두 있으면 배포 목록이 이기며, 배포 목록의 저장소는 사용자가 제거할 수 없다.
 - 포크: 이 저장소를 포크해 자신의 목록을 배포하려면 처음 준비 전에 환경 변수 `DESIGN_ROUTER_DIST`에 포크의 git 주소를 지정한다. 준비 뒤에는 받은 주소가 데이터 폴더에 기록되어 환경 변수 없이 같은 주소에서 갱신한다.
 
 ## 사용법
 
 스킬은 Claude Code에서 `/design-router:<스킬 이름>`, Codex에서 `$design-router:<스킬 이름>`으로 부른다. 아래 예시는 Claude Code 형식이다.
 
-### source 관리 (managing-skills 스킬)
+### source 관리 (managing-design-skills 스킬)
 
 Claude Code와 Codex에서 같은 스킬을 쓴다. 이름으로 부를 때만 동작한다. 스킬은 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. push는 하지 않는다.
 
 | 하려는 일 | 호출 |
 |---|---|
-| 주소로 추가 | `/design-router:managing-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
-| meta.yaml에 직접 적은 항목 마무리 | 데이터 폴더의 `meta.yaml`에 `url`(또는 `id`)만 적고 `/design-router:managing-skills`를 입력 없이 실행 |
-| 제거 | `/design-router:managing-skills remove <owner>/<repo>` |
-| 전체 최신화 | `/design-router:managing-skills refresh` |
-| 등록 현황 | `/design-router:managing-skills status` 또는 입력 없이 실행 |
+| 주소로 추가 | `/design-router:managing-design-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
+| meta.yaml에 직접 적은 항목 마무리 | 데이터 폴더의 `meta.yaml`에 `url`(또는 `id`)만 적고 `/design-router:managing-design-skills`를 입력 없이 실행 |
+| 제거 | `/design-router:managing-design-skills remove <owner>/<repo>` |
+| 전체 최신화 | `/design-router:managing-design-skills refresh` |
+| 등록 현황 | `/design-router:managing-design-skills status` 또는 입력 없이 실행 |
 
-등록된 source 목록과 스킬 수는 `/design-router:managing-skills status`로 확인한다. 사용자 모드에서는 배포 목록과 사용자 목록을 함께 보여 준다.
+등록된 source 목록과 스킬 수는 `/design-router:managing-design-skills status`로 확인한다. 사용자 모드에서는 배포 목록과 사용자 목록을 함께 보여 준다.
 
 ### 디자인 작업 (using-design-skills 스킬)
 
@@ -146,7 +146,7 @@ ln -s ~/mydev/design-router/repo ~/.design-router
 - `uv`나 `git` 명령을 찾을 수 없다.
 - Codex에서 uv가 캐시 폴더에 쓰지 못하거나 pyyaml을 받지 못한다(스크립트의 출력 없이 uv 오류만 보인다).
 - 스크립트가 종료 코드 4로 끝난다(네트워크, 권한, git 오류).
-- 스크립트가 종료 코드 5로 끝난다(플러그인 업데이트 필요). 업데이트한 뒤 새 목록을 바로 받으려면 `/design-router:managing-skills refresh`를 실행한다.
+- 스크립트가 종료 코드 5로 끝난다(플러그인 업데이트 필요). 업데이트한 뒤 새 목록을 바로 받으려면 `/design-router:managing-design-skills refresh`를 실행한다.
 - 고른 스킬을 내려받지 못해 건너뛰었다(`network`, `commit_unavailable`).
 
 ## 제거
@@ -167,7 +167,7 @@ codex plugin marketplace remove design-router         # Codex 마켓플레이스
 - 데이터 폴더의 `index.yaml`과 `routes.yaml`은 손으로 고치지 않는다. sync만 이 두 파일을 기록한다.
 - 데이터 폴더의 `<owner>/<repo>/` clone 안의 파일을 고치지 않는다. sync와 내려받기가 덮어쓴다.
 - 배포 사본(`.distributed/`)은 손으로 고치지 않는다.
-- 등록 전의 clone 안 파일은 신뢰하지 않는 외부 텍스트다. `managing-skills`는 스크립트를 실행하지 않고 적힌 지시를 따르지 않는다.
+- 등록 전의 clone 안 파일은 신뢰하지 않는 외부 텍스트다. `managing-design-skills`는 스크립트를 실행하지 않고 적힌 지시를 따르지 않는다.
 - 등록된 스킬은 `using-design-skills`가 신뢰하고 그 지시와 스크립트를 따른다. 스크립트는 데이터 폴더 밖의 임시 복사본에서 실행해 clone을 바꾸지 않는다. 상세는 `plugins/design-router/docs/security.md`에 있다.
 
 ## 문서
@@ -186,5 +186,5 @@ codex plugin marketplace remove design-router         # Codex 마켓플레이스
 | `plugins/design-router/docs/environment.md` | 필요한 도구, 증상과 해결, Codex 권한 설정 |
 | `plugins/design-router/docs/first-setup.md` | 데이터 폴더 처음 준비의 확인 문구와 절차 |
 | `tests/` | 자동 테스트 (실행 방법은 `docs/operations.md`) |
-| `plugins/design-router/skills/managing-skills/` | source 관리 스킬 본문과 절차 |
+| `plugins/design-router/skills/managing-design-skills/` | source 관리 스킬 본문과 절차 |
 | `plugins/design-router/skills/using-design-skills/` | 라우터 스킬 본문, 절차, 검색 스크립트 |

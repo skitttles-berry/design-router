@@ -11,7 +11,7 @@
 
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하며 링크를 따라간다.
 
-meta.yaml은 사람이나 managing-skills 스킬이 편집하며 이 스크립트는 읽기만 한다.
+meta.yaml은 사람이나 managing-design-skills 스킬이 편집하며 이 스크립트는 읽기만 한다.
 index.yaml은 이 스크립트만 기록한다(source별 commit, priority, skills).
 routes.yaml은 라우터가 먼저 읽는 축약 인덱스이며 역시 이 스크립트만 기록한다.
 """

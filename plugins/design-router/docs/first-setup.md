@@ -39,4 +39,4 @@ uv run <플러그인>/scripts/data_home.py setup [--home <경로>] --json
 ## 준비한 뒤
 
 - **using-design-skills**: 보고의 "데이터" 줄에 `처음 준비(배포 목록 <커밋 7자>)`를 적는다. 배포 사본은 방금 받았으므로 갱신하지 않고, `../skills/using-design-skills/SKILL.md`의 "1. 시작" 3번부터 이어서 원래 요청을 처리한다.
-- **managing-skills**: `../skills/managing-skills/SKILL.md`의 "시작 조건" 1번부터 다시 확인하고 원래 동작을 이어 간다.
+- **managing-design-skills**: `../skills/managing-design-skills/SKILL.md`의 "시작 조건" 1번부터 다시 확인하고 원래 동작을 이어 간다.

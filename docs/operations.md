@@ -34,18 +34,18 @@ uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 자�
 
 ## source 관리
 
-source 추가, 제거, 최신화는 `managing-skills` 스킬로 한다. 이름으로 부를 때만 동작한다. 절차 상세(분석 기준, 확인 항목, 검증, 되돌리기)는 `plugins/design-router/skills/managing-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
+source 추가, 제거, 최신화는 `managing-design-skills` 스킬로 한다. 이름으로 부를 때만 동작한다. 절차 상세(분석 기준, 확인 항목, 검증, 되돌리기)는 `plugins/design-router/skills/managing-design-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
 
 | 하려는 일 | 호출 |
 |---|---|
-| 주소로 추가 | `/design-router:managing-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
-| meta.yaml에 직접 적은 항목 마무리 | `repo/meta.yaml`에 `url`(또는 `id`)만 적고 `/design-router:managing-skills`를 입력 없이 실행 |
-| 제거 | `/design-router:managing-skills remove <owner>/<repo>` |
-| 전체 최신화 | `/design-router:managing-skills refresh` |
-| 등록 현황 | `/design-router:managing-skills status` 또는 입력 없이 실행 |
+| 주소로 추가 | `/design-router:managing-design-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
+| meta.yaml에 직접 적은 항목 마무리 | `repo/meta.yaml`에 `url`(또는 `id`)만 적고 `/design-router:managing-design-skills`를 입력 없이 실행 |
+| 제거 | `/design-router:managing-design-skills remove <owner>/<repo>` |
+| 전체 최신화 | `/design-router:managing-design-skills refresh` |
+| 등록 현황 | `/design-router:managing-design-skills status` 또는 입력 없이 실행 |
 
 - 스킬은 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. push는 하지 않는다.
-- Codex에서는 같은 스킬을 `$design-router:managing-skills`로 부른다.
+- Codex에서는 같은 스킬을 `$design-router:managing-design-skills`로 부른다.
 - 스킬은 현재 폴더가 아니라 데이터 폴더를 대상으로 한다. 작성자 환경에서는 `~/.design-router` 링크를 따라 `repo/`를 쓴다.
 
 손으로 등록할 때는 `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴과 `repo/AGENTS.md`의 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
@@ -114,4 +114,4 @@ $design-router:using-design-skills <요청>     (Codex)
 
 ## 배포
 
-변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 인덱스 형식을 바꾸면 version 값을 올린다. 옛 플러그인은 새 형식의 배포 목록을 받지 않고 플러그인 업데이트를 안내한다.
+변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-design-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 인덱스 형식을 바꾸면 version 값을 올린다. 옛 플러그인은 새 형식의 배포 목록을 받지 않고 플러그인 업데이트를 안내한다.

@@ -6,7 +6,7 @@
 |---|---|---|
 | `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json` | 마켓플레이스 `design-router`. 플러그인 `design-router` 하나를 상대 경로 `./plugins/design-router`로 가리킨다. Claude Code는 앞 파일을, Codex는 두 파일을 읽는다. | 플러그인 폴더 |
 | `plugins/design-router/` | 플러그인 폴더. `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`(같은 이름, 설명, 저장소 주소, `version` 없음), 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서(`docs/`)를 담는다. 설치하면 각 도구가 자기 캐시로 복사하므로 상태를 쓰지 않고, 폴더 밖의 파일을 참조하지 않는다. | 없음 |
-| 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
+| 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-design-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
 | `plugins/design-router/scripts/sync.py` | 데이터 폴더의 meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. | meta.yaml, clone, git CLI, PyYAML |
 | `plugins/design-router/scripts/common.py` | 다섯 스크립트가 함께 쓰는 공용 모듈. 데이터 폴더 결정, 모드 판정, frontmatter 읽기, include와 exclude로 SKILL.md 고르기, git 실행, 형식 version 상수. 단독 실행하지 않으며 import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
 | `plugins/design-router/scripts/data_home.py` | 데이터 폴더의 위치와 모드를 알리고, 사용자 모드의 처음 준비, 배포 사본 갱신, 필요 시 내려받기를 맡는다. 두 스킬이 함께 쓴다. | 데이터 폴더, sync.py(하위 프로세스), git CLI, 배포 저장소, 등록 저장소 |
@@ -14,13 +14,13 @@
 | 데이터 폴더의 `index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |
 | 데이터 폴더의 `routes.yaml` | 라우터가 먼저 읽는 축약 인덱스 (생성 파일) | sync.py가 기록 |
 | 데이터 폴더의 `.distributed/` | 사용자 모드에만 있는 배포 사본. 배포 저장소 main의 `repo/` 세 파일을 한 커밋에서 받은 것과 출처 기록 `source.yaml`. | data_home.py가 기록 |
-| `plugins/design-router/skills/managing-skills/` | source 추가, 제거, 최신화, 현황. 저장소를 분석해 meta.yaml 항목을 만들고, 확인을 한 번 받은 뒤 sync를 실행하고 데이터 폴더에 커밋한다. 이름으로 부를 때만 동작한다. 읽기 전용 보조 스크립트 2개를 포함한다. | 데이터 폴더, sync.py, data_home.py, git CLI, GitHub |
+| `plugins/design-router/skills/managing-design-skills/` | source 추가, 제거, 최신화, 현황. 저장소를 분석해 meta.yaml 항목을 만들고, 확인을 한 번 받은 뒤 sync를 실행하고 데이터 폴더에 커밋한다. 이름으로 부를 때만 동작한다. 읽기 전용 보조 스크립트 2개를 포함한다. | 데이터 폴더, sync.py, data_home.py, git CLI, GitHub |
 | `plugins/design-router/skills/using-design-skills/` | 라우터. 사용자가 직접 부르면 디자인 요청에 맞는 등록 스킬을 고르고 clone 안의 SKILL.md를 따라 실행한다. 제작 요청은 시안 여러 개를 만들어 선택받은 뒤 최종 디자인을 만든다. 읽기 전용 검색 스크립트 `scripts/find_skills.py`가 routes.yaml로 후보를 좁히고 index.yaml에서 상세를 읽는다. 사용자 모드에서는 배포 사본과 사용자 목록을 함께 읽는다. | 데이터 폴더, data_home.py, find_skills.py, 플러그인 `docs/`의 `contracts.md`, `business-rules.md`, `security.md`, `first-setup.md`, `environment.md`, `assets/compare.html` |
 | 플러그인 `docs/` | 실행 중에 읽는 규칙 문서. 스킬은 절 제목으로 필요한 절만 읽는다. `environment.md`는 필요한 도구, 증상과 해결, Codex 권한 설정을, `first-setup.md`는 처음 준비의 확인 문구와 절차를 담는다. | 없음 |
 | `plugins/design-router/skills/using-design-skills/assets/compare.html` | 시안 비교 페이지 틀. 라우터가 시안 폴더에 복사하고 데이터 블록만 채운다. 외부 자원을 읽지 않는다. | 없음 |
 | `tests/` | 자동 테스트. 표준 라이브러리 `unittest`로 스크립트를 하위 프로세스로 실행해 출력, 종료 코드, 쓴 파일을 확인한다. 플러그인 폴더 밖에 있어 설치되지 않는다. | 플러그인 스크립트, uv, git CLI |
 
-선언 파일(meta.yaml)과 생성 파일(index.yaml, routes.yaml)은 `package.json`과 lock 파일처럼 분리되어 있다. 사람과 managing-skills 스킬은 선언 파일만 고치고, 생성 파일은 sync 실행으로만 바뀐다.
+선언 파일(meta.yaml)과 생성 파일(index.yaml, routes.yaml)은 `package.json`과 lock 파일처럼 분리되어 있다. 사람과 managing-design-skills 스킬은 선언 파일만 고치고, 생성 파일은 sync 실행으로만 바뀐다.
 
 데이터 폴더의 위치, 모드, 구성은 `plugins/design-router/docs/contracts.md`의 "데이터 폴더"에, 두 목록의 우선순위와 필요 시 내려받기 규칙은 `plugins/design-router/docs/business-rules.md`에 있다.
 

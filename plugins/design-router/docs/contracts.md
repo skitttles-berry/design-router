@@ -1,6 +1,6 @@
 # 외부 계약
 
-이 프로젝트의 외부 소비자는 세 종류다. 사람과 managing-skills 스킬은 데이터 폴더의 `meta.yaml`을 편집하고 sync CLI를 실행한다. 라우터 스킬 using-design-skills는 데이터 폴더의 `routes.yaml`, `index.yaml`, `meta.yaml`을 보조 스크립트 `find_skills.py`로 읽는다. 두 스킬은 데이터 폴더의 위치, 준비, 배포 사본 갱신, 필요 시 내려받기를 보조 스크립트 `data_home.py`에 맡긴다.
+이 프로젝트의 외부 소비자는 세 종류다. 사람과 managing-design-skills 스킬은 데이터 폴더의 `meta.yaml`을 편집하고 sync CLI를 실행한다. 라우터 스킬 using-design-skills는 데이터 폴더의 `routes.yaml`, `index.yaml`, `meta.yaml`을 보조 스크립트 `find_skills.py`로 읽는다. 두 스킬은 데이터 폴더의 위치, 준비, 배포 사본 갱신, 필요 시 내려받기를 보조 스크립트 `data_home.py`에 맡긴다.
 
 아래에서 `<플러그인>`은 설치된 플러그인 폴더(이 문서가 든 `docs/`의 상위 폴더)다. 스크립트 경로는 모두 이 폴더 기준이다.
 
@@ -18,7 +18,7 @@
 
 - 절 제목은 대상 문서의 제목 줄에서 앞의 `#`과 공백을 뺀 글자 그대로다. 번호(`1. 시작`)와 괄호(`(using-design-skills)`)도 제목에 든다.
 - 문서 경로는 다음 가운데 하나다.
-  - 가리키는 쪽 문서가 든 폴더 기준 상대 경로(예: 플러그인 `docs/`에서 `../skills/managing-skills/SKILL.md`)
+  - 가리키는 쪽 문서가 든 폴더 기준 상대 경로(예: 플러그인 `docs/`에서 `../skills/managing-design-skills/SKILL.md`)
   - 스킬 폴더 안의 문서에서는 스킬 폴더 기준 경로(`SKILL.md`, `references/<파일>`, `../../docs/<파일>`)
   - 플러그인 `docs/`의 문서는 파일 이름만(`contracts.md`)
   - 자리 표시로 시작하는 경로. `<skill>/`, `<스킬 폴더>/`는 스킬 폴더, `<플러그인>/`은 플러그인 폴더다.
@@ -98,7 +98,7 @@ sources:
 
 ## meta.yaml 편집 패턴
 
-- source 추가, 제거, 최신화는 `managing-skills` 스킬로 한다. 스킬은 아래 패턴을 따라 항목을 만들고 확인을 한 번 받은 뒤 커밋한다.
+- source 추가, 제거, 최신화는 `managing-design-skills` 스킬로 한다. 스킬은 아래 패턴을 따라 항목을 만들고 확인을 한 번 받은 뒤 커밋한다.
 - 필요한 줄만 텍스트로 고친다. 기존 주석, 항목 순서, 서식(흐름 목록 `[a, b]`, 빈 줄, 따옴표)을 보존하고, YAML을 읽어 통째로 다시 쓰지 않는다.
 - 사본이 여러 벌인 저장소는 정규 사본 한 벌만 `include`로 지정한다. 2026-12-05 기준으로 impeccable은 `plugin/skills`, ui-ux-pro-max는 `.claude/skills`, anthropics는 디자인 스킬을 경로로 하나씩 지정한다.
 - 폴더 구조에 분야가 있으면 `category_from_path`를 쓴다 (MengTo 1, Owl-Listener 0). segment 번호는 저장소 루트 기준 스킬 디렉토리 경로에서 센다.
@@ -229,7 +229,7 @@ skills:
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 |
 | `network` | 네트워크나 권한 오류로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
-| `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-skills 최신화 안내) |
+| `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-design-skills 최신화 안내) |
 
 | 종료 코드 | 뜻 |
 |---|---|
@@ -238,7 +238,7 @@ skills:
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
 | 3 | `setup`: 대상 경로가 이미 있음. 그 밖: 데이터 폴더가 없거나 `meta.yaml`이 없음 |
 | 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
-| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-skills의 최신화를 실행하라는 안내 |
+| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-design-skills의 최신화를 실행하라는 안내 |
 
 ## CLI: find_skills.py
 
@@ -263,13 +263,13 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 | 0 | 정상(검색 결과 0건 포함) |
 | 1 | `show`에서 찾지 못했거나 이름이 여러 스킬에 걸렸다. 찾은 항목은 출력한다. |
 | 2 | 사용법 오류(잘못된 옵션, 없는 그룹 이름). 없는 그룹 이름이면 stderr에 쓸 수 있는 그룹 이름을 낸다. |
-| 3 | 데이터 폴더가 없거나, 데이터 폴더의 `meta.yaml`, `index.yaml`, `routes.yaml`(사용자 모드에서는 `.distributed/`의 세 파일 포함) 가운데 하나라도 없거나 읽을 수 없다. stderr 안내는 모드에 맞춘다(작성자 모드: sync 실행, 사용자 모드: managing-skills 최신화). |
+| 3 | 데이터 폴더가 없거나, 데이터 폴더의 `meta.yaml`, `index.yaml`, `routes.yaml`(사용자 모드에서는 `.distributed/`의 세 파일 포함) 가운데 하나라도 없거나 읽을 수 없다. stderr 안내는 모드에 맞춘다(작성자 모드: sync 실행, 사용자 모드: managing-design-skills 최신화). |
 
 라우터는 처음 준비 여부를 종료 코드 3이 아니라 `data_home.py status`로 정한다. JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 
-## CLI: managing-skills 보조 스크립트
+## CLI: managing-design-skills 보조 스크립트
 
-`<플러그인>/skills/managing-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 어떤 파일도 쓰지 않는다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
+`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 어떤 파일도 쓰지 않는다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
 
 ### registry_status.py
 
@@ -294,9 +294,9 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## 데이터 폴더 커밋
 
-managing-skills와 `data_home.py`는 데이터 폴더의 등록 변경을 데이터 폴더 저장소에 커밋한다. managing-skills는 동작이 성공하면 커밋한다. push는 하지 않는다. 사용자가 한다.
+managing-design-skills와 `data_home.py`는 데이터 폴더의 등록 변경을 데이터 폴더 저장소에 커밋한다. managing-design-skills는 동작이 성공하면 커밋한다. push는 하지 않는다. 사용자가 한다.
 
-- 커밋에는 그 동작이 실제로 바꾼 파일만 데이터 폴더 기준 경로로 지정해 담는다. managing-skills가 담는 파일은 `meta.yaml`, `index.yaml`, `routes.yaml` 가운데 바뀐 것이며, 작성자 모드 제거 동작에서 고친 문서는 같은 커밋에 넣는다. 작업 트리의 다른 변경, 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다. 경로를 지정한 `git commit`은 지정한 경로만 커밋한다.
+- 커밋에는 그 동작이 실제로 바꾼 파일만 데이터 폴더 기준 경로로 지정해 담는다. managing-design-skills가 담는 파일은 `meta.yaml`, `index.yaml`, `routes.yaml` 가운데 바뀐 것이며, 작성자 모드 제거 동작에서 고친 문서는 같은 커밋에 넣는다. 작업 트리의 다른 변경, 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다. 경로를 지정한 `git commit`은 지정한 경로만 커밋한다.
 - 등록 변경 커밋에는 `meta.yaml`과, 같은 sync 실행으로 다시 만든 `index.yaml`, `routes.yaml`을 함께 넣는다.
 - author는 git 설정의 `user.name`, `user.email`이다. `--author`, `--no-verify`, `-a`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다. 실행 환경이 트레일러 추가를 안내해도 이 규칙이 우선한다.
 - 본문에는 대상 source의 전체 id를 한 줄에 하나씩 적는다(예: `pbakaus/impeccable`).

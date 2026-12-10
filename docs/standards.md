@@ -36,7 +36,7 @@
 
 ## 경고와 종료 코드
 
-- 경고 목록과 종료 코드의 계약은 `plugins/design-router/docs/contracts.md`에 있다. managing-skills가 실행 중에 이 계약을 읽고 따른다.
+- 경고 목록과 종료 코드의 계약은 `plugins/design-router/docs/contracts.md`에 있다. managing-design-skills가 실행 중에 이 계약을 읽고 따른다.
 - 디버깅용 `print`를 남기지 않는다. sync.py의 stdout 출력은 source별 집계와 총계뿐이다.
 
 ## 검증 기준
@@ -55,7 +55,7 @@
 1. `claude plugin validate plugins/design-router`와 저장소 최상위 마켓플레이스 검사가 통과한다.
 2. `diff CLAUDE.md AGENTS.md`의 출력이 없다.
 3. 바꾼 문서에 em dash, en dash, 가운데점이 없다.
-4. 결정 기록과 생성 파일, clone 밖에서 옛 경로(`.agents/skills`, `.claude/skills/managing-skills`, `.claude/skills/using-design-skills`, 앞에 `design-router/`가 붙지 않은 `scripts/sync.py`)를 찾지 않는다. 등록 저장소 안의 경로(예: 어느 저장소의 `.claude/skills/` 폴더)를 가리키는 줄은 옛 경로가 아니다.
+4. 결정 기록과 생성 파일, clone 밖에서 옛 경로(`.agents/skills`, `.claude/skills/managing-skills`, `.claude/skills/using-design-skills`, 이름을 바꾸기 전의 스킬 폴더 `skills/managing-skills`와 호출 이름 `:managing-skills`, 앞에 `design-router/`가 붙지 않은 `scripts/sync.py`)를 찾지 않는다. 등록 저장소 안의 경로(예: 어느 저장소의 `.claude/skills/` 폴더)를 가리키는 줄은 옛 경로가 아니다.
 5. 플러그인 폴더와 저장소에 `__pycache__`가 없다.
 
 `data_home.py`를 바꾼 뒤의 확인 사항은 `plugins/design-router/scripts/AGENTS.md`의 테스트 기준에 있다. 시험에는 기본 데이터 폴더를 쓰지 않고 `DESIGN_ROUTER_HOME`, `DESIGN_ROUTER_DIST`를 임시 경로로 지정한다.
@@ -69,7 +69,7 @@
 
 ## 커밋
 
-- 이 절은 저장소 개발 커밋의 규칙이다. managing-skills가 데이터 폴더에 만드는 등록 커밋의 규칙은 `plugins/design-router/docs/contracts.md`의 "데이터 폴더 커밋"에 있다.
+- 이 절은 저장소 개발 커밋의 규칙이다. managing-design-skills가 데이터 폴더에 만드는 등록 커밋의 규칙은 `plugins/design-router/docs/contracts.md`의 "데이터 폴더 커밋"에 있다.
 - 형식은 Conventional Commits `<type>(<scope>): <subject>`이다. type은 `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `sec` 등을 쓴다.
 - 제목은 한국어 50자 이내의 명사형 종결로 쓴다.
 - 커밋 하나에는 논리적 변경 하나만 담는다.

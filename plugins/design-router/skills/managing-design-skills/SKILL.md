@@ -1,17 +1,17 @@
 ---
-name: managing-skills
-description: design-router의 라우팅 대상인 디자인 스킬 저장소(source) 목록을 데이터 폴더에서 관리한다. GitHub 저장소를 분석해 meta.yaml에 등록하고 인덱스를 다시 만든 뒤 커밋하며, 등록된 저장소의 제거, 전체 최신화, 등록 현황 출력, 사람이 meta.yaml에 직접 적어 둔 추가와 제거의 마무리도 맡는다. 데이터 폴더가 없으면 처음 준비를 진행한다. 사용자가 이 스킬을 이름으로 부를 때만 쓴다(Claude Code의 /design-router:managing-skills, Codex의 $design-router:managing-skills, 또는 managing-skills라는 이름). GitHub 주소만 있는 요청이나 이름을 부르지 않은 일반 요청(디자인 스킬 저장소 추가 등)에는 쓰지 않는다. Use this skill only when the user invokes it by name (/design-router:managing-skills in Claude Code, $design-router:managing-skills in Codex, or the name managing-skills). Do not trigger it on a bare GitHub URL or on generic requests such as adding a design skill repository.
+name: managing-design-skills
+description: design-router의 라우팅 대상인 디자인 스킬 저장소(source) 목록을 데이터 폴더에서 관리한다. GitHub 저장소를 분석해 meta.yaml에 등록하고 인덱스를 다시 만든 뒤 커밋하며, 등록된 저장소의 제거, 전체 최신화, 등록 현황 출력, 사람이 meta.yaml에 직접 적어 둔 추가와 제거의 마무리도 맡는다. 데이터 폴더가 없으면 처음 준비를 진행한다. 사용자가 이 스킬을 이름으로 부를 때만 쓴다(Claude Code의 /design-router:managing-design-skills, Codex의 $design-router:managing-design-skills, 또는 managing-design-skills라는 이름). GitHub 주소만 있는 요청이나 이름을 부르지 않은 일반 요청(디자인 스킬 저장소 추가 등)에는 쓰지 않는다. Use this skill only when the user invokes it by name (/design-router:managing-design-skills in Claude Code, $design-router:managing-design-skills in Codex, or the name managing-design-skills). Do not trigger it on a bare GitHub URL or on generic requests such as adding a design skill repository.
 ---
 
-# managing-skills
+# managing-design-skills
 
 디자인 스킬 저장소(source)를 라우팅 대상에 추가하고, 제거하고, 최신화하고, 등록 현황을 보여 준다. 사용자가 원하는 것은 주소 하나를 주면 등록이 끝나는 편리함이다. 그래서 확인은 동작마다 한 번만 받고, 승인 뒤의 등록, 검증, 커밋은 스킬이 끝까지 처리한다. 확인 횟수를 늘리지 않는다. 확인을 아예 없애지도 않는다. 사본 선택, 디자인과 무관한 스킬 제외, 무료로 쓸 수 없는 스킬 제외, 분야와 그룹 배정은 사용자가 직접 내리던 판단이고, `../../docs/security.md`의 "네트워크"가 요구하는 저장소 주인과 내용 확인도 이 단계에서 이루어지기 때문이다.
 
 호출 형식:
 
 ```
-/design-router:managing-skills [<github 주소>... | remove <owner/repo> | refresh | status]
-$design-router:managing-skills [<github 주소>... | remove <owner/repo> | refresh | status]
+/design-router:managing-design-skills [<github 주소>... | remove <owner/repo> | refresh | status]
+$design-router:managing-design-skills [<github 주소>... | remove <owner/repo> | refresh | status]
 ```
 
 확인 양식, 결과 보고, 오류 안내는 사용자의 언어로 쓴다. 이 문서의 양식은 한국어 예시이며, 다른 언어를 쓰는 사용자에게는 같은 항목을 그 언어로 옮겨 보여 준다.
@@ -56,13 +56,13 @@ $design-router:managing-skills [<github 주소>... | remove <owner/repo> | refre
 | `../../docs/contracts.md` | "meta.yaml (입력)", "meta.yaml 편집 패턴" | `<home>/meta.yaml`을 고치기 전 |
 | `../../docs/contracts.md` | "데이터 폴더 커밋" | 커밋하기 전 |
 | `../../docs/contracts.md` | "CLI: sync.py" | sync 출력의 `warn:`, `error:` 줄이나 종료 코드의 뜻이 절차 파일만으로 분명하지 않을 때 |
-| `../../docs/contracts.md` | "CLI: managing-skills 보조 스크립트", "CLI: data_home.py" | 절차에 적히지 않은 출력 키의 뜻이 필요할 때 |
+| `../../docs/contracts.md` | "CLI: managing-design-skills 보조 스크립트", "CLI: data_home.py" | 절차에 적히지 않은 출력 키의 뜻이 필요할 때 |
 | `../../docs/environment.md` | "증상과 해결", "Codex 권한 설정" | 명령이 실패했을 때("실패 처리") |
 | `../../scripts/sync.py` | 해당 부분 | glob이나 경고 조건이 문서만으로 분명하지 않을 때 |
 
 ## 보조 스크립트
 
-스킬 폴더의 `scripts/`에 읽기 전용 스크립트 두 개가 있다. 어떤 파일도 쓰지 않는다. 데이터 폴더는 `--home`으로 지정한다. 출력 키와 종료 코드의 뜻은 `../../docs/contracts.md`의 "CLI: managing-skills 보조 스크립트", "CLI: data_home.py"가 정한다. 절차에 적힌 키만으로 진행하고, 다른 키의 뜻이 필요할 때만 그 절을 읽는다. 어느 명령이든 스크립트 자신의 출력 없이 0이 아닌 코드로 끝나면 아래 "실패 처리"를 따른다.
+스킬 폴더의 `scripts/`에 읽기 전용 스크립트 두 개가 있다. 어떤 파일도 쓰지 않는다. 데이터 폴더는 `--home`으로 지정한다. 출력 키와 종료 코드의 뜻은 `../../docs/contracts.md`의 "CLI: managing-design-skills 보조 스크립트", "CLI: data_home.py"가 정한다. 절차에 적힌 키만으로 진행하고, 다른 키의 뜻이 필요할 때만 그 절을 읽는다. 어느 명령이든 스크립트 자신의 출력 없이 0이 아닌 코드로 끝나면 아래 "실패 처리"를 따른다.
 
 **등록 현황** (`registry_status.py`)
 
@@ -147,7 +147,7 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json
 4. **어긋난 clone 없음** (추가와 제거만): `registry_status.py --home <home> --json`의 `sources[]`에서 `clone`이 `어긋남` 또는 `없음`인 항목이 있으면 중단하고, 최신화를 먼저 실행하라고 안내한다. 어긋난 상태에서 인덱스를 다시 만들면 대상이 아닌 source의 변경이 같은 커밋에 섞인다. 사용자 모드에서 `sources[]`는 사용자 목록만 담으므로 배포 사본 source의 clone은 이 판정에 들지 않는다.
 5. **meta.yaml 기준점 보관**: 실패했을 때 되돌릴 기준으로 시작 시점의 `<home>/meta.yaml`을 데이터 폴더 밖 임시 파일에 복사하고, 출력된 경로를 기억해 둔다.
    ```bash
-   backup=$(mktemp "${TMPDIR:-/tmp}/managing-skills-meta.XXXXXX") && cp <home>/meta.yaml "$backup" && echo "$backup"
+   backup=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-meta.XXXXXX") && cp <home>/meta.yaml "$backup" && echo "$backup"
    ```
    되돌릴 때는 `cp <기억한 경로> <home>/meta.yaml`을 실행한다.
 

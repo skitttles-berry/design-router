@@ -28,7 +28,7 @@
 - 데이터 폴더 저장소 커밋 (준비, 배포 사본 갱신)
 
 이 디렉토리의 범위가 아닌 것:
-- 데이터 폴더 `meta.yaml`의 source 편집: 사람이나 managing-skills 스킬이 한다. `data_home.py`가 쓰는 사용자 목록 `meta.yaml`은 준비 때의 빈 목록과 배포 사본 갱신 때의 중복 항목 정리, `category_groups` 맞춤뿐이다.
+- 데이터 폴더 `meta.yaml`의 source 편집: 사람이나 managing-design-skills 스킬이 한다. `data_home.py`가 쓰는 사용자 목록 `meta.yaml`은 준비 때의 빈 목록과 배포 사본 갱신 때의 중복 항목 정리, `category_groups` 맞춤뿐이다.
 - clone 안의 파일 수정이나 스킬 코드 실행
 - 라우팅 판단 (using-design-skills 스킬의 몫)
 - 요약 생성용 외부 API 호출

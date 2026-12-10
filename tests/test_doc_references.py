@@ -82,8 +82,8 @@ class DocReferenceTest(unittest.TestCase):
         text = "# A\n```\n# 코드\n```\n## B (c)\n"
         self.assertEqual(
             {m.group(1) for _, l in outside_fences(text) if (m := HEADING_RE.match(l))}, {"A", "B (c)"})
-        ref_md = SKILLS / "managing-skills" / "references" / "add.md"
-        self.assertEqual(resolve(ref_md, "SKILL.md"), (SKILLS / "managing-skills" / "SKILL.md").resolve())
+        ref_md = SKILLS / "managing-design-skills" / "references" / "add.md"
+        self.assertEqual(resolve(ref_md, "SKILL.md"), (SKILLS / "managing-design-skills" / "SKILL.md").resolve())
         self.assertEqual(resolve(ref_md, "<skill>/../../docs/contracts.md"), (DOCS / "contracts.md").resolve())
         self.assertEqual(resolve(DOCS / "security.md", "contracts.md"), (DOCS / "contracts.md").resolve())
         self.assertIsNone(resolve(DOCS / "security.md", "<모름>/x.md"))

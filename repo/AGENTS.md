@@ -6,7 +6,7 @@
 
 | 경로 | 성격 | 누가 쓰는가 |
 |---|---|---|
-| `meta.yaml` | 선언 파일: 수집 source 목록과 source별 include, exclude, 분야, 우선순위, 공통 그룹 대응표 | 사람, managing-skills 스킬 |
+| `meta.yaml` | 선언 파일: 수집 source 목록과 source별 include, exclude, 분야, 우선순위, 공통 그룹 대응표 | 사람, managing-design-skills 스킬 |
 | `index.yaml` | 생성 파일: 스킬별 상세 메타데이터 (version 2) | `plugins/design-router/scripts/sync.py`만 |
 | `routes.yaml` | 생성 파일: 라우터가 먼저 읽는 축약 인덱스 (version 1) | `plugins/design-router/scripts/sync.py`만 |
 | `<owner>/<repo>/` | upstream shallow clone, git 미추적 | git (sync가 clone, fetch, reset) |
@@ -29,12 +29,12 @@
 
 ## meta.yaml 편집 패턴
 
-`plugins/design-router/docs/contracts.md`의 "meta.yaml 편집 패턴"을 따른다. managing-skills 스킬도 실행 중에 같은 문서를 읽는다.
+`plugins/design-router/docs/contracts.md`의 "meta.yaml 편집 패턴"을 따른다. managing-design-skills 스킬도 실행 중에 같은 문서를 읽는다.
 
 ## 확인 기준
 
 meta.yaml을 고친 뒤 확인할 사항:
-- `uv run plugins/design-router/scripts/sync.py --offline --home repo`를 실행한다. 손으로 새 source를 추가했다면 clone이 없으므로 `--offline` 없이 실행한다. managing-skills 스킬은 clone을 먼저 받아 두므로 `--offline`으로 검증한다.
+- `uv run plugins/design-router/scripts/sync.py --offline --home repo`를 실행한다. 손으로 새 source를 추가했다면 clone이 없으므로 `--offline` 없이 실행한다. managing-design-skills 스킬은 clone을 먼저 받아 두므로 `--offline`으로 검증한다.
 - 고친 source의 스킬 수를 확인한다.
 - include 결과 없음, exclude 결과 없음, 분야 없음, 그룹 없음 경고가 없는지 확인한다.
 - 고치지 않은 source의 스킬 수가 그대로인지 확인한다.

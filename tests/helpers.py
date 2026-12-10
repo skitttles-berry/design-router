@@ -20,8 +20,8 @@ PLUGIN = ROOT / "plugins" / "design-router"
 SYNC = PLUGIN / "scripts" / "sync.py"
 DATA_HOME = PLUGIN / "scripts" / "data_home.py"
 FIND_SKILLS = PLUGIN / "skills" / "using-design-skills" / "scripts" / "find_skills.py"
-REGISTRY_STATUS = PLUGIN / "skills" / "managing-skills" / "scripts" / "registry_status.py"
-INSPECT_CLONE = PLUGIN / "skills" / "managing-skills" / "scripts" / "inspect_clone.py"
+REGISTRY_STATUS = PLUGIN / "skills" / "managing-design-skills" / "scripts" / "registry_status.py"
+INSPECT_CLONE = PLUGIN / "skills" / "managing-design-skills" / "scripts" / "inspect_clone.py"
 
 GIT_NAME, GIT_EMAIL = "Test User", "test@example.invalid"
 

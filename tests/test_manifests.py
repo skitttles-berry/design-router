@@ -8,7 +8,7 @@ from tests.helpers import PLUGIN, ROOT
 CLAUDE = PLUGIN / ".claude-plugin" / "plugin.json"
 CODEX = PLUGIN / ".codex-plugin" / "plugin.json"
 MARKET = ROOT / ".claude-plugin" / "marketplace.json"
-SKILL_NAMES = ("$design-router:using-design-skills", "$design-router:managing-skills")
+SKILL_NAMES = ("$design-router:using-design-skills", "$design-router:managing-design-skills")
 FORBIDDEN = ("\u2014", "\u2013", "\u00b7")
 
 

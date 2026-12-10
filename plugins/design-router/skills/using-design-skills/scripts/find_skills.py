@@ -46,7 +46,7 @@ def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
         except (OSError, ValueError, yaml.YAMLError) as e:
             print(f"error: {path} 을 읽을 수 없습니다 ({type(e).__name__}: {e})", file=sys.stderr)
             if mode == "user":
-                print("사용자 모드입니다. managing-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
+                print("사용자 모드입니다. managing-design-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
                       file=sys.stderr)
             else:
                 sync = SCRIPTS / "sync.py"
@@ -64,7 +64,7 @@ def load(home: Path) -> tuple[str, dict, list, list]:
     """
     if not home.is_dir():
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
-        print("managing-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
+        print("managing-design-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
     if not is_user_mode(home):
         meta, index, routes = load_list(home, home, "author")

@@ -49,21 +49,21 @@ GITIGNORE = """\
 /.tmp*
 """
 LOCAL_META_HEADER = """\
-# 사용자 목록: managing-skills 스킬이 편집한다. 배포 목록 사본은 .distributed/ 에 있다.
+# 사용자 목록: managing-design-skills 스킬이 편집한다. 배포 목록 사본은 .distributed/ 에 있다.
 # category_groups 는 배포 사본을 따르며, 배포 사본을 갱신할 때 다르면 덮어쓴다.
 """
 ENV_DOC = Path(os.path.realpath(__file__)).parent.parent / "docs" / "environment.md"
 ENV_HINT = f"실행 환경 문제이면 {ENV_DOC} 를 참고하십시오."
 REFRESH_HINT = (
     "자동 갱신은 최대 24시간 뒤에 일어나므로, 플러그인을 업데이트한 뒤 새 목록을 바로 받으려면 "
-    "managing-skills의 최신화를 실행하십시오."
+    "managing-design-skills의 최신화를 실행하십시오."
 )
 SKIP_NOTES = {
     "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
     "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
     "network": f"네트워크나 권한 오류로 받지 못했습니다. {ENV_HINT}",
     "author_mode_missing": "clone이 없습니다. sync.py를 실행해 clone을 받으십시오.",
-    "local_missing": "사용자 목록 source의 clone이 없습니다. managing-skills 최신화를 실행하십시오.",
+    "local_missing": "사용자 목록 source의 clone이 없습니다. managing-design-skills 최신화를 실행하십시오.",
 }
 
 
@@ -458,7 +458,7 @@ def clean_local(home: Path, dist_meta: dict) -> tuple[list[str], bool]:
         result = run_sync(tmp)
         if result.returncode:
             tail = "\n".join(result.stderr.strip().splitlines()[-3:])
-            warn(f"사용자 목록 sync가 실패해 정리를 건너뛰었습니다. managing-skills 최신화로 clone을 확인하십시오.\n{tail}")
+            warn(f"사용자 목록 sync가 실패해 정리를 건너뛰었습니다. managing-design-skills 최신화로 clone을 확인하십시오.\n{tail}")
             return [], True
         for name in LIST_FILES:
             os.replace(tmp / name, home / name)

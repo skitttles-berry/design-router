@@ -10,7 +10,7 @@ from tests.test_data_home import LIST_FILES, TIME_RE, DataHomeCase
 ENV_DOC = PLUGIN / "docs" / "environment.md"
 HINT = f"실행 환경 문제이면 {ENV_DOC} 를 참고하십시오."
 OLD_HINT = "Codex에서 실행하는 경우"
-REFRESH_HINT = "managing-skills의 최신화"
+REFRESH_HINT = "managing-design-skills의 최신화"
 
 
 class EnvHintTest(DataHomeCase):

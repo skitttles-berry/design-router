@@ -15,3 +15,4 @@
 | 0011 | [실행 환경 안내를 플러그인 문서에 두고 스킬은 필요한 절만 읽는다](0011-environment-guide-and-section-reading.md) |
 | 0012 | [스크립트는 공용 모듈을 함께 쓰고 자동 테스트로 동작을 지킨다](0012-common-module-and-tests.md) |
 | 0013 | [라우터는 안내형 요청에 답하고 시안 비교와 정리를 돕는다](0013-guidance-requests-and-draft-cleanup.md) |
+| 0014 | [등록 관리 스킬의 이름을 managing-design-skills로 바꾼다](0014-rename-managing-design-skills.md) |

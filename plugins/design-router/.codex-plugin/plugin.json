@@ -11,7 +11,7 @@
     "defaultPrompt": [
       "$design-router:using-design-skills 서비스 소개용 랜딩 페이지를 디자인해 주세요",
       "$design-router:using-design-skills Design a pricing page for a SaaS product",
-      "$design-router:managing-skills status"
+      "$design-router:managing-design-skills status"
     ]
   }
 }
