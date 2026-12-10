@@ -16,7 +16,7 @@
    codex plugin add design-router@design-router
    ```
 
-빌드, 린트, 테스트 설정은 없다.
+빌드와 린트 설정은 없다. 자동 테스트는 `tests/`에 있다(아래 "명령").
 
 ## 명령
 
@@ -24,6 +24,7 @@
 uv run plugins/design-router/scripts/sync.py --home repo            # 모든 source를 clone 또는 fetch한 뒤 index.yaml, routes.yaml 재생성
 uv run plugins/design-router/scripts/sync.py --offline --home repo  # fetch 없이 index.yaml, routes.yaml만 재생성 (meta.yaml 수정 확인용)
 uv run plugins/design-router/scripts/data_home.py status --json     # 데이터 폴더 위치와 모드 확인
+uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 자동 테스트 전체 (저장소 최상위에서)
 ```
 
 - 옵션 없는 실행은 clone이 없는 source를 clone하고, 있는 source는 fetch 후 `reset --hard FETCH_HEAD`로 upstream 상태에 맞춘다.
@@ -65,9 +66,13 @@ $design-router:using-design-skills <요청>     (Codex)
 | 스킬 지정 | "impeccable로" |
 | 시안 범위 | "시안도 전체 화면으로" |
 | API 키 호출 허용 | "이번에는 이미지 생성 써도 돼" |
+| 시안 정리 | "끝나면 시안 지워줘" |
 
 - 제작 요청은 시안(기본 3개, 대표 부분만)을 대상 프로젝트의 `design-drafts/<작업 이름>/`에 만들고 선택을 받은 뒤 최종 디자인을 만든다. 검토, 점검, 조사, 작은 수정은 바로 실행한다. 검토와 점검은 결과만 보고한다.
-- 커밋하지 않는다. 선택되지 않은 시안은 지우지 않는다.
+- 시안이 둘 이상이면 시안을 나란히 보는 비교 페이지 `design-drafts/<작업 이름>/index.html`을 함께 만든다. 틀은 `plugins/design-router/skills/using-design-skills/assets/compare.html`이다.
+- 커밋하지 않는다. 선택되지 않은 시안은 지우지 않는다. 요청에 시안 정리 지시가 있으면 최종 디자인을 만든 뒤 이번 실행의 시안 폴더를 지운다. 결과 보고의 "시안 정리" 줄에 남은 시안 폴더나 지운 폴더를 적는다.
+- 요청 없이 부르거나 "어떤 스킬이 있어?", "추천만 해줘"처럼 묻는 요청(안내형)은 등록 스킬을 실행하지 않고 안내, 그룹 목록, 맞는 후보를 보여 준다.
+- 보조 스크립트가 실패하면 스킬이 `plugins/design-router/docs/environment.md`의 "증상과 해결"을 읽어 원인과 해결을 알린다.
 - 데이터 폴더 안이나 데이터 폴더가 든 git 작업 트리(작성자 환경에서는 이 저장소) 안에서 경로 없이 부르면 결과물을 만들 폴더를 묻는다.
 - 작성자 모드에서는 데이터 폴더를 읽기만 하고 내려받지 않는다.
 

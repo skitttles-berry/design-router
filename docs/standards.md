@@ -29,6 +29,8 @@
 
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 각 도구의 캐시로 복사된다. 스킬은 스크립트와 규칙 문서를 SKILL.md 위치 기준의 상대 경로(`../../scripts/`, `../../docs/`)로 찾는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 등록 목록, 인덱스, clone은 데이터 폴더에 둔다.
+- 여러 스크립트가 함께 쓰는 코드는 공용 모듈 `plugins/design-router/scripts/common.py`에 둔다. 스크립트는 `common.py`만 import하고 스크립트끼리는 import하지 않는다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
+- 스킬은 규칙 문서 전체가 아니라 필요한 절만 절 제목으로 가리켜 읽는다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다. 플러그인 `docs/`의 절 제목을 바꾸거나 절을 옮기면, 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 자동 테스트 `tests/test_doc_references.py`가 가리킨 절이 실제로 있는지 확인한다.
 - 스킬이 실행 중에 읽는 규칙은 플러그인 `docs/`에만 둔다. 저장소의 `docs/`는 같은 내용을 적지 않고 그 위치를 가리킨다. 스킬 본문은 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 실행 중에 읽지 않는다.
 - 두 정의 파일(`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`)의 이름, 설명, 저장소 주소는 같게 둔다(Codex 정의 파일은 저장소 주소를 `interface.websiteURL`에 적는다). `version`은 적지 않는다.
 
@@ -39,11 +41,13 @@
 
 ## 검증 기준
 
-자동 테스트는 없다. 변경 후 다음을 모두 확인한다.
-1. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
-2. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
-3. routes.yaml의 스킬 수가 index.yaml과 같다.
-4. 변경과 무관한 source의 스킬 수가 바뀌지 않았다.
+변경 후 다음을 모두 확인한다.
+
+1. 자동 테스트가 통과한다: 저장소 최상위에서 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`. 테스트는 `tests/`에 있고 표준 라이브러리 `unittest`만 쓰며, 네트워크와 기본 데이터 폴더, 작성자 데이터 폴더를 쓰지 않는다. 스크립트를 바꾸면 그 동작의 테스트를 같은 커밋에 더한다.
+2. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
+3. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
+4. routes.yaml의 스킬 수가 index.yaml과 같다.
+5. 변경과 무관한 source의 스킬 수가 바뀌지 않았다.
 
 검증에 fetch(옵션 없는 실행)를 쓰지 않는다. upstream이 바뀌어 수치 비교가 무의미해진다.
 
@@ -76,3 +80,5 @@
 ## 문서 문체
 
 문서와 코드 주석은 한국어 문어체로 쓴다. em dash, en dash, 가운데점을 쓰지 않는다.
+
+영어를 쓰는 곳은 다음뿐이다. 두 정의 파일과 마켓플레이스의 소개 문구(한국어 문장 뒤에 영어 문장), Codex 정의 파일의 표시 정보(`displayName`, `shortDescription`, `defaultPrompt`), README 앞부분의 영어 안내, 스킬 frontmatter `description`의 기존 영어 문구. 스크립트의 안내 문구는 한국어로 두고, 스킬이 사용자의 언어로 옮겨 전한다.

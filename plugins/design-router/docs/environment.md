@@ -1,0 +1,95 @@
+# 실행 환경
+
+보조 스크립트(`scripts/data_home.py`, 각 스킬의 `scripts/` 아래 스크립트)는 `uv run <스크립트>`로 실행하며, 데이터 폴더를 다룰 때 git을 쓴다. 이 문서는 필요한 도구, 실행이 실패했을 때의 증상과 해결, Codex에서 필요한 권한 설정을 다룬다. 사람과 에이전트가 함께 읽는다.
+
+## 필요한 도구
+
+- **uv**: 스크립트를 실행하고, 스크립트 머리말(PEP 723)에 적힌 의존성 `pyyaml>=6`을 받아 캐시 폴더에 둔다. 캐시 폴더의 위치는 `uv cache dir`로 확인한다. 캐시가 비어 있으면 첫 실행 때 PyPI에서 pyyaml을 받으므로 네트워크가 필요하고, 그 뒤에는 캐시만으로 실행된다. 설치 방법은 uv 공식 문서 `https://docs.astral.sh/uv/`의 설치 안내를 따른다. Python 3.10 이상이 필요하며, uv가 찾거나 받는다.
+- **git**: 데이터 폴더의 저장소 관리와 커밋, 배포 목록 받기, 등록 저장소 내려받기에 쓴다. 운영체제의 패키지 관리자로 설치한다(macOS는 `xcode-select --install`로도 설치된다).
+
+두 명령이 설치되어 있는지는 `uv --version`, `git --version`으로 확인한다.
+
+## 증상과 해결
+
+먼저 실패가 어느 단계에서 일어났는지 가린다.
+
+- **스크립트가 실행되기 전에 실패했다**: 명령이 0이 아닌 종료 코드로 끝났고, 스크립트 자신의 출력(JSON, 한국어 안내 문장, 스크립트의 사용법 안내)이 없으며 uv나 셸의 오류만 있다. uv의 오류는 영어이며 보통 `error:`나 `×`로 시작한다. 이때의 종료 코드는 uv나 셸의 것이므로 스크립트의 종료 코드 표(`contracts.md`)로 해석하지 않는다. uv의 1, 2는 스크립트의 1, 2와 뜻이 다르다.
+- **스크립트가 실행된 뒤 실패했다**: stderr에 스크립트의 한국어 안내 문장이 있다. 종료 코드는 스크립트의 종료 코드 표대로 해석한다.
+
+uv의 오류 문구는 버전마다 달라질 수 있으므로, 아래 표의 확인한 문구는 문구 전체가 아니라 증상의 종류를 알아보는 데 쓴다. 문구는 uv 0.11.31과 git 2.54.0에서 재현해 확인했다.
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 셸이 명령을 찾지 못했다는 오류만 낸다(확인한 문구: `uv: command not found`, 종료 코드 127). | `uv`가 설치되지 않았거나 `PATH`에 없다. | "필요한 도구"에 따라 uv를 설치하고, 새 셸에서 `uv --version`이 되는지 확인한다. |
+| 스크립트가 종료 코드 4로 끝나고 원인에 `'git'`이 나온다(확인한 문구: `No such file or directory: 'git'`). | `git`이 설치되지 않았거나 `PATH`에 없다. uv는 실행되므로 스크립트까지는 실행된다. | git을 설치하고 `git --version`이 되는지 확인한다. |
+| 스크립트 출력 없이 uv가 캐시 폴더를 만들거나 쓰지 못했다는 오류만 낸다(확인한 문구: `Failed to initialize cache at`, `Operation not permitted`, 종료 코드 2). | uv 캐시 폴더에 쓸 수 없다. Codex의 기본 샌드박스는 작업 폴더 밖 쓰기를 막으므로 이 증상이 난다. | Codex이면 "Codex 권한 설정"에 따라 `uv cache dir`의 경로에 쓰기를 허용한다. 그 밖에는 캐시 폴더의 권한을 확인하거나, 쓸 수 있는 폴더를 환경 변수 `UV_CACHE_DIR`로 지정한다. |
+| 스크립트 출력 없이 uv가 의존성 pyyaml을 받지 못했다는 오류만 낸다. 확인한 문구는 세 가지다. 네트워크가 막힌 경우 `Failed to fetch` 뒤에 `https://pypi.org/simple/pyyaml/`과 `dns error`(종료 코드 2), 허용 도메인 밖인 경우 같은 주소와 `tunnel error`(종료 코드 2), 오프라인으로 지정한 경우 `No solution found when resolving script dependencies`와 `pyyaml was not found in the cache`(종료 코드 1)다. | uv 캐시에 pyyaml이 없고 PyPI에 접속할 수 없다. Codex의 기본 샌드박스는 네트워크를 막는다. | Codex이면 "Codex 권한 설정"에 따라 네트워크를 허용한다. 허용 도메인으로 제한하면 `pypi.org`, `files.pythonhosted.org`를 넣는다. 그 밖에는 네트워크가 되는 곳에서 같은 캐시 폴더로 한 번 실행해 캐시를 채운다. 캐시가 차 있으면 네트워크 없이 실행된다. |
+| 스크립트가 종료 코드 4로 끝난다. stderr에 무엇을 하다 실패했는지와 git이나 운영체제의 원인이 나온다(확인한 문구: `unable to access`, `CONNECT tunnel failed, response 403`, `Could not resolve host`, `does not appear to be a git repository`). | 배포 목록 주소에 접속할 수 없거나(네트워크 차단, 허용 도메인 밖, 잘못된 주소), 데이터 폴더나 그 상위 폴더에 쓸 수 없거나, git 명령이 실패했다. 바뀐 것은 없다. | 원인 문장을 보고 고친다. 네트워크이면 접속을 허용하고(허용 도메인으로 제한하면 `github.com`), 쓰기이면 데이터 폴더에 쓰기를 허용한다. Codex이면 "Codex 권한 설정"을 따른다. 배포 목록 주소를 `DESIGN_ROUTER_DIST`로 바꿨다면 그 값을 확인한다. |
+| 스크립트가 종료 코드 5로 끝난다(확인한 문구: `형식 version을 읽을 수 없습니다`, `플러그인을 업데이트하십시오`). | 배포 목록의 형식이 설치된 플러그인보다 새롭다. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 확인 시각만 기록하고 그 밖에는 바꾸지 않으므로, 라우터의 자동 갱신(`refresh-dist --if-stale`)은 24시간 동안 다시 확인하지 않는다. | 플러그인을 업데이트한다. Claude Code는 `claude plugin update design-router@design-router` 뒤에 다시 시작하고, Codex는 `codex plugin marketplace upgrade design-router`를 실행한다. 업데이트한 뒤 바로 받으려면 managing-skills의 최신화를 실행한다. 최신화는 마지막 확인 시각과 관계없이 바로 확인한다. |
+| `ensure`의 `skipped`에 이유 `network`가 있다(종료 코드 1, 확인한 문구: `네트워크나 권한 오류로 받지 못했습니다`, 그 앞 줄에 git의 `unable to access`). | 그 스킬이 속한 등록 저장소에 접속할 수 없거나 데이터 폴더에 쓸 수 없다. | 종료 코드 4와 같다. 허용 도메인으로 제한했다면 그 저장소의 호스트가 목록에 있는지 확인한다. |
+| `ensure`의 `skipped`에 이유 `commit_unavailable`이 있다(종료 코드 1, 확인한 문구: `기록된 커밋을 받을 수 없습니다`). | 등록 저장소에는 접속되지만 배포 목록에 기록된 커밋을 받을 수 없다. 저장소가 이력을 고쳐 쓴 경우 등이다. | `data_home.py refresh-dist`로 배포 목록을 갱신한 뒤 다시 시도한다. 그래도 같으면 배포 목록이 갱신될 때까지 그 스킬은 쓸 수 없다. |
+
+## Codex 권한 설정
+
+Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 다음 권한 프로필을 넣는다. 기본 방법과 허용 도메인 제한은 Codex CLI 0.175.0에서 임시 데이터 폴더의 처음 준비(`setup`), 배포 사본 갱신(`refresh-dist`), 스킬 하나 내려받기(`ensure`)가 성공하는지로 확인했다. 그 세션에서만 적용하는 방법은 확인 범위가 더 좁다(아래 해당 절).
+
+### 기본 방법: 기본 프로필로 지정
+
+```toml
+default_permissions = "design-router"
+
+[permissions.design-router]
+extends = ":workspace"
+
+[permissions.design-router.filesystem]
+"/absolute/path/to/.design-router" = "write"   # 데이터 폴더
+"/absolute/path/to/.cache/uv" = "write"        # `uv cache dir`의 출력
+
+[permissions.design-router.network]
+enabled = true
+```
+
+경로는 절대 경로로 적는다(`~`는 쓰지 않는다). 데이터 폴더가 링크이면 링크가 가리키는 실제 경로도 함께 적는다. 이미 `default_permissions`로 다른 프로필을 쓰고 있으면 그 프로필에 `filesystem`의 두 줄과 `network`를 더한다. 예전 설정인 `[sandbox_workspace_write]`의 `writable_roots`는 `.git`을 읽기 전용으로 두므로 데이터 폴더 커밋이 실패한다(Codex CLI 0.174.0에서 확인).
+
+### 대안: 그 세션에서만 적용
+
+전역 기본 프로필을 바꾸지 않으려면 위 예시에서 `default_permissions = "design-router"` 줄을 빼고 프로필만 정의한 뒤, 필요한 세션을 다음처럼 시작한다.
+
+```bash
+codex -c default_permissions=design-router
+```
+
+Codex CLI 0.175.0에서 이 방법으로 프로필이 선택되는 것(`codex debug prompt-input`이 네트워크 허용과 두 폴더의 쓰기 허용을 보여 줌)까지 확인했다. 이 방법으로 시작한 대화형 세션에서 처음 준비, 배포 사본 갱신, 스킬 내려받기를 실행해 보지는 않았다.
+
+설정 파일에 `[permissions]` 프로필이 있으면 `default_permissions`도 있어야 한다. 없으면 Codex가 ``config defines `[permissions]` profiles but does not set `default_permissions` `` 오류로 시작하지 않는다. 다른 기본 프로필이 없으면 기본 샌드박스와 같은 `default_permissions = ":workspace"`를 적는다.
+
+### 대안: 네트워크를 허용 도메인으로 제한
+
+네트워크 전체 대신 플러그인 스크립트가 접속하는 곳만 허용하려면 프로필에 도메인 목록을 더하고 Codex의 네트워크 프록시 기능을 켠다. 도메인 목록은 프록시가 켜져 있을 때만 적용되며, 프록시가 꺼져 있으면 `enabled = true`만으로 모든 곳에 접속된다.
+
+```toml
+[features]
+network_proxy = true
+
+[permissions.design-router.network]
+enabled = true
+
+[permissions.design-router.network.domains]
+"github.com" = "allow"               # 배포 목록과 등록 저장소의 git 주소
+"pypi.org" = "allow"                 # uv가 pyyaml을 찾는 곳
+"files.pythonhosted.org" = "allow"   # uv가 pyyaml을 받는 곳
+```
+
+- 이 목록은 배포 목록(`https://github.com/skitttles-berry/design-router.git`)과 배포 목록에 등록된 저장소가 모두 `github.com`에 있다는 전제다. `DESIGN_ROUTER_DIST`나 사용자 목록으로 다른 호스트의 저장소를 쓰면 그 호스트도 넣는다.
+- 등록 스킬이 실행 중에 다른 곳(패키지 저장소, 외부 API 등)에 접속하면 막힐 수 있다. 막히면 그 도메인을 더하거나 이 제한을 쓰지 않는다.
+- 목록에 없는 곳은 프록시가 거절하며, git은 `CONNECT tunnel failed, response 403`, uv는 `tunnel error`를 낸다("증상과 해결"의 종료 코드 4, pyyaml 받기 실패).
+- `[features]`의 `network_proxy`는 모든 프로필에 적용된다. 네트워크를 허용하면서 도메인 목록이 없는 프로필은 프록시가 켜지면 외부 접속이 모두 막힌다.
+- 확인은 uv가 이미 설치된 Python을 찾는 환경에서 했다. uv가 Python을 내려받아야 하는 환경이면 그 주소도 허용해야 한다.
+
+### 예시를 실제 경로로 채우는 방법
+
+스킬을 실행하는 에이전트가 Codex에서 실행 중이고 "증상과 해결"의 안내를 전할 때는, 위 예시의 자리 표시 경로를 다음 값으로 바꿔 사용자가 그대로 복사해 넣을 수 있게 보여 준다. Codex가 아니면 설정 예시를 보여 주지 않는다.
+
+1. **데이터 폴더**: `data_home.py status --json`의 `home`을 쓴다. 이 값은 링크를 따라간 실제 경로다. Codex의 기본 샌드박스에서는 uv 캐시 문제로 `status`도 실행되지 않을 수 있다. 그때는 환경 변수 `DESIGN_ROUTER_HOME`, 없으면 `~/.design-router`를 절대 경로로 바꿔 쓴다. 이 경로가 링크이면(`home`과 다르면) 링크 경로와 링크가 가리키는 실제 경로를 두 줄로 모두 적는다.
+2. **uv 캐시 폴더**: `uv cache dir`의 출력을 쓴다. 이 명령은 Codex의 기본 샌드박스에서도 실행된다. 출력을 구할 수 없으면 그 줄은 자리 표시로 남기고, 사용자가 `uv cache dir`을 실행해 채워야 한다고 알린다.
+3. 사용자가 이미 `default_permissions`로 다른 프로필을 쓰고 있는지 알 수 없으면, 기본 방법의 예시와 함께 "이미 다른 프로필을 쓰고 있으면 그 프로필에 `filesystem`의 두 줄과 `network`를 더한다"는 안내를 전한다.

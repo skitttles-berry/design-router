@@ -12,3 +12,6 @@
 | 0008 | [using-design-skills 라우터가 등록 스킬을 신뢰하고 실행한다](0008-design-skill-router.md) |
 | 0009 | [두 스킬을 플러그인 하나로 배포하고 데이터는 별도 폴더에 둔다](0009-plugin-distribution.md) |
 | 0010 | [무료로 쓸 수 없는 스킬은 등록하지 않는다](0010-free-use-only.md) |
+| 0011 | [실행 환경 안내를 플러그인 문서에 두고 스킬은 필요한 절만 읽는다](0011-environment-guide-and-section-reading.md) |
+| 0012 | [스크립트는 공용 모듈을 함께 쓰고 자동 테스트로 동작을 지킨다](0012-common-module-and-tests.md) |
+| 0013 | [라우터는 안내형 요청에 답하고 시안 비교와 정리를 돕는다](0013-guidance-requests-and-draft-cleanup.md) |

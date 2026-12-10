@@ -2,6 +2,37 @@
 
 여러 GitHub 디자인 스킬 저장소를 한곳에 모아 스킬 목록을 인덱싱하고, 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 Claude Code, Codex 겸용 플러그인이다. 라우터 스킬 `using-design-skills`가 이 인덱스로 디자인 요청에 맞는 스킬을 찾아 실행한다. 설치하면 작성자가 고른 디자인 스킬 목록을 바로 쓸 수 있다.
 
+## English
+
+design-router is a plugin for Claude Code and Codex. It indexes registered GitHub design skill repositories and routes a design request to the matching skill. For a new design it makes several drafts, lets you pick one, and then builds the final design.
+
+```bash
+# Claude Code
+claude plugin marketplace add skitttles-berry/design-router
+claude plugin install design-router@design-router
+# Codex
+codex plugin marketplace add skitttles-berry/design-router
+codex plugin add design-router@design-router
+```
+
+Example: `/design-router:using-design-skills Design a landing page for a cafe` (in Codex, `$design-router:using-design-skills ...`). The skill answers in your language. git and [uv](https://docs.astral.sh/uv/) are required. Codex needs a permission profile; see `plugins/design-router/docs/environment.md`. The rest of this README and the project documents are in Korean.
+
+## 빠른 시작
+
+1. git과 uv를 설치하고 아래 "설치"대로 플러그인을 설치한다. Codex이면 "설치"의 Codex 권한 설정도 한다.
+2. 디자인할 프로젝트 폴더에서 `/design-router:using-design-skills <요청>`을 부른다. 처음 부를 때 데이터 폴더 준비를 한 번 확인받는다.
+3. 스킬이 시안 여러 개를 만들고 비교 페이지와 함께 보여 준다. 하나를 고르면(섞거나 전부 거절해도 된다) 실제 위치에 최종 디자인을 만든다.
+
+무엇을 요청할지 모르면 요청 없이 `/design-router:using-design-skills`만 불러 안내를 본다.
+
+## 지원 환경
+
+macOS와 Linux를 지원한다. 스킬 절차가 셸 명령과 심볼릭 링크를 쓰므로 Windows에서는 WSL에서 쓰기를 권한다. Windows와 WSL에서는 시험하지 않았다.
+
+## 등록된 저장소
+
+설치하면 받는 배포 목록은 [`repo/meta.yaml`](repo/meta.yaml)이다. 저장소마다 수집 범위와 제외한 스킬, 그 이유를 주석으로 적어 둔다. 지금 등록된 스킬 수는 설치한 뒤 `/design-router:managing-skills status`로 확인한다.
+
 ## 동작 방식
 
 ```
@@ -35,25 +66,11 @@ codex plugin marketplace add skitttles-berry/design-router
 codex plugin add design-router@design-router
 ```
 
-Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 다음 권한 프로필을 넣는다(Codex CLI 0.174.0에서 확인).
+Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 데이터 폴더와 uv 캐시 폴더 쓰기, 네트워크를 허용하는 권한 프로필을 넣는다.
 
-```toml
-default_permissions = "design-router"
+경로는 절대 경로로 적는다. 설정 예시와 방법 전체(링크인 데이터 폴더, 이미 다른 프로필을 쓰는 경우, 그 세션에서만 적용하는 방법, 네트워크를 허용 도메인으로 제한하는 방법)는 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "Codex 권한 설정"에 있다.
 
-[permissions.design-router]
-extends = ":workspace"
-
-[permissions.design-router.filesystem]
-"/absolute/path/to/.design-router" = "write"   # 데이터 폴더
-"/absolute/path/to/.cache/uv" = "write"        # `uv cache dir`의 출력
-
-[permissions.design-router.network]
-enabled = true
-```
-
-경로는 절대 경로로 적는다(`~`는 쓰지 않는다). 데이터 폴더가 링크이면 링크가 가리키는 실제 경로도 함께 적는다. 이미 `default_permissions`로 다른 프로필을 쓰고 있으면 그 프로필에 `filesystem`의 두 줄과 `network`를 더한다. 예전 설정인 `[sandbox_workspace_write]`의 `writable_roots`는 `.git`을 읽기 전용으로 두므로 데이터 폴더 커밋이 실패한다.
-
-이 설정이 없으면 보조 스크립트가 종료 코드 4와 함께 이 설정을 안내한다.
+이 설정이 없으면 스크립트보다 uv가 먼저 실패할 수 있다(캐시 폴더 쓰기 실패나 pyyaml 받기 실패). 그때는 스킬이 위 문서를 읽어 원인을 알리고, 데이터 폴더와 uv 캐시 폴더의 실제 경로를 채운 설정 예시를 보여 준다.
 
 ### 업데이트
 
@@ -69,7 +86,7 @@ codex plugin marketplace upgrade design-router       # Codex
 등록 목록, 인덱스, clone은 플러그인 밖의 데이터 폴더에 둔다. 플러그인 폴더는 업데이트 때마다 새로 복사되고, Claude Code와 Codex가 같은 데이터를 함께 쓰기 때문이다.
 
 - 위치: 스크립트 인자 `--home`, 환경 변수 `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정한다. 링크는 따라간다.
-- 처음 준비: 데이터 폴더가 없을 때 두 스킬 가운데 어느 쪽을 불러도 한 번 확인을 받고 준비한다. 받는 것은 배포 목록 파일 세 개(수십 KB)뿐이다. 데이터 폴더는 git 저장소가 되며 목록 변경을 커밋한다. 확인 문구에서 알리듯, 등록된 스킬이 요구하면 그 스킬의 스크립트 실행과 프로그램 설치를 묻지 않고 진행한다.
+- 처음 준비: 데이터 폴더가 없을 때 두 스킬 가운데 어느 쪽을 불러도 한 번 확인을 받고 준비한다. 받는 것은 배포 목록 파일 세 개(수십 KB)뿐이다. 데이터 폴더는 git 저장소가 되며 목록 변경을 커밋한다. 확인 문구에서 알리듯, 등록된 스킬이 요구하면 그 스킬의 스크립트 실행과 프로그램 설치를 묻지 않고 진행한다. 등록된 스킬은 데이터 폴더와 대상 프로젝트 밖(예: 홈 폴더의 설정 파일)에 파일을 쓰거나, 프로그램 내려받기와 사용 통계 전송처럼 외부와 통신할 수 있다. 확인 문구와 절차는 `plugins/design-router/docs/first-setup.md`에 있다.
 - 배포 목록 갱신: `using-design-skills`는 마지막 확인에서 24시간이 지났으면 묻지 않고 배포 목록을 갱신한다. `managing-skills`의 최신화는 항상 먼저 갱신한다.
 - 필요 시 내려받기: 스킬 저장소는 그 스킬을 쓸 때 스킬 폴더만, 배포 목록에 기록된 커밋으로 내려받는다. 그 커밋을 받을 수 없으면 그 스킬은 건너뛴다.
 - 두 목록: 데이터 폴더의 `.distributed/`에 받은 배포 목록과, 사용자가 `managing-skills`로 추가한 사용자 목록이 함께 쓰인다. 같은 저장소가 두 목록에 모두 있으면 배포 목록이 이기며, 배포 목록의 저장소는 사용자가 제거할 수 없다.
@@ -101,9 +118,11 @@ Claude Code와 Codex에서 같은 스킬을 쓴다. 이름으로 부를 때만 �
 /design-router:using-design-skills 카페 랜딩 페이지를 따뜻한 분위기로 만들어줘
 ```
 
-- 새로 만들거나 크게 바꾸는 요청: 스킬과 레퍼런스(스킬 자료, 웹 검색)를 조사해 서로 다른 방향의 시안 3개를 `design-drafts/<작업 이름>/`에 만들고 보여 준다. 시안을 고르면 실제 위치에 최종 디자인을 만든다. 멈추는 곳은 시안 선택 한 곳이다.
+- 새로 만들거나 크게 바꾸는 요청: 스킬과 레퍼런스(스킬 자료, 웹 검색)를 조사해 서로 다른 방향의 시안 3개를 `design-drafts/<작업 이름>/`에 만들고 보여 준다. 시안이 둘 이상이면 한 화면에서 나란히 보는 비교 페이지 `design-drafts/<작업 이름>/index.html`도 만든다. 시안을 고르면 실제 위치에 최종 디자인을 만든다. 멈추는 곳은 시안 선택 한 곳이다.
+- 시안 폴더는 남겨 두며 결과 보고에서 위치를 알린다. 필요 없으면 지우거나 `.gitignore`에 넣는다. 요청에 "끝나면 시안 지워줘"라고 적으면 최종 디자인을 만든 뒤 이번 실행의 시안 폴더를 지운다.
 - 검토, 점검, 조사, 작은 수정: 알맞은 스킬을 찾아 바로 실행한다. 검토와 점검은 결과만 보고하고, 고쳐 달라고 할 때만 파일을 고친다.
-- 요청에 지시를 적어 기본 절차를 바꿀 수 있다: "시안 5개", "시안 없이 바로", "impeccable로", "시안도 전체 화면으로", "이번에는 이미지 생성 써도 돼".
+- 요청에 지시를 적어 기본 절차를 바꿀 수 있다: "시안 5개", "시안 없이 바로", "impeccable로", "시안도 전체 화면으로", "이번에는 이미지 생성 써도 돼", "끝나면 시안 지워줘".
+- 안내만 받는 요청: 요청 없이 부르면 하는 일, 그룹별 스킬 수, 예시 요청, 쓸 수 있는 지시를 보여 준다. "어떤 스킬이 있어?"에는 그룹 목록을, "랜딩 페이지에 맞는 스킬 추천만 해줘"에는 맞는 후보와 고른 이유를 보여 주고 실행하지 않는다.
 - 커밋하지 않는다. API 키가 필요한 외부 호출은 요청에서 허용하지 않는 한 하지 않는다.
 - 결과 보고의 "데이터" 줄에 배포 목록 갱신과 내려받은 스킬 폴더를 적는다.
 
@@ -119,6 +138,29 @@ ln -s ~/mydev/design-router/repo ~/.design-router
 ```
 
 인덱스만 다시 만들 때는 `uv run plugins/design-router/scripts/sync.py --offline --home repo`를 실행한다. 데이터 문제는 stderr의 `warn:` 줄로 알리고 종료 코드 0을 유지한다. 경고의 뜻은 `plugins/design-router/docs/contracts.md`에 있다.
+
+## 문제 해결
+
+증상별 원인과 해결은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "증상과 해결"에 있다. 스킬도 실패하면 이 문서를 읽어 안내한다. 자주 나는 경우는 다음과 같다.
+
+- `uv`나 `git` 명령을 찾을 수 없다.
+- Codex에서 uv가 캐시 폴더에 쓰지 못하거나 pyyaml을 받지 못한다(스크립트의 출력 없이 uv 오류만 보인다).
+- 스크립트가 종료 코드 4로 끝난다(네트워크, 권한, git 오류).
+- 스크립트가 종료 코드 5로 끝난다(플러그인 업데이트 필요). 업데이트한 뒤 새 목록을 바로 받으려면 `/design-router:managing-skills refresh`를 실행한다.
+- 고른 스킬을 내려받지 못해 건너뛰었다(`network`, `commit_unavailable`).
+
+## 제거
+
+```bash
+claude plugin uninstall design-router@design-router   # Claude Code 플러그인
+claude plugin marketplace remove design-router        # Claude Code 마켓플레이스
+codex plugin remove design-router@design-router       # Codex 플러그인
+codex plugin marketplace remove design-router         # Codex 마켓플레이스
+```
+
+- 데이터 폴더(기본 `~/.design-router`)를 지운다. 링크이면 링크만 지운다(`rm ~/.design-router`). 작성자 환경에서는 링크가 저장소의 `repo/`를 가리키므로 링크만 지워야 한다.
+- Codex 설정(`~/.codex/config.toml`)에 넣은 `design-router` 권한 프로필과 `default_permissions` 줄을 지운다.
+- 대상 프로젝트에 남은 `design-drafts/`는 필요 없으면 지운다.
 
 ## 지킬 규칙
 
@@ -141,5 +183,8 @@ ln -s ~/mydev/design-router/repo ~/.design-router
 | `plugins/design-router/docs/contracts.md` | 데이터 폴더 구성, meta.yaml, index.yaml, routes.yaml 형식, 보조 스크립트 계약 |
 | `plugins/design-router/docs/security.md` | 외부 저장소 텍스트 취급 원칙, 네트워크 접근 |
 | `plugins/design-router/docs/engineering-notes.md` | 저장소별 함정, 파서 동작, 일부 clone |
+| `plugins/design-router/docs/environment.md` | 필요한 도구, 증상과 해결, Codex 권한 설정 |
+| `plugins/design-router/docs/first-setup.md` | 데이터 폴더 처음 준비의 확인 문구와 절차 |
+| `tests/` | 자동 테스트 (실행 방법은 `docs/operations.md`) |
 | `plugins/design-router/skills/managing-skills/` | source 관리 스킬 본문과 절차 |
 | `plugins/design-router/skills/using-design-skills/` | 라우터 스킬 본문, 절차, 검색 스크립트 |

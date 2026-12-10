@@ -1,9 +1,5 @@
 # 미해결 문제
 
-## 애니메이션 스킬이 여러 그룹에 흩어짐
-
-`using-design-skills` 시험에서 모달 애니메이션 요청을 `--group motion`으로 검색하자 가장 맞는 후보 `jakubkrehel/skills/better-motion`이 빠졌다. 이 스킬의 분야가 `ui` 그룹에 속하기 때문이다. 라우터는 그룹 검색 뒤 그룹 없이 한 번 더 검색해 피해 가지만, `category_groups` 대응표에서 모션 성격의 분야를 `motion` 그룹으로 옮길지 검토가 필요하다.
-
 ## 영어가 아닌 요약문
 
 `general` 그룹의 일부 스킬(ConardLi 저장소)은 요약문이 중국어라서 영어 키워드 검색에 걸리지 않는다. 라우터가 이 스킬을 찾으려면 `--group general`로 목록을 직접 보아야 한다.
@@ -22,6 +18,11 @@
 - 등록 스킬이 요구하는 작업 폴더와 라우터의 시안 폴더 규칙이 다를 때의 우선순위
 - 등록 스킬의 점검 도구를 시안 단계에서도 실행할지
 
-## 형식 version이 다를 때 배포 목록 확인이 반복됨
+## Codex 권한 설정의 확인하지 못한 부분
 
-`data_home.py refresh-dist`가 배포 목록의 형식 version을 읽을 수 없어 종료 코드 5로 끝나면 `checked_at`을 고치지 않는다. 플러그인을 업데이트하기 전까지는 라우터의 `refresh-dist --if-stale`이 실행될 때마다 원격 확인과 세 파일 내려받기를 되풀이한다. 횟수가 문제 되면 종료 코드 5에서도 `checked_at`을 기록하는 방안을 검토한다.
+`plugins/design-router/docs/environment.md`의 "Codex 권한 설정"은 Codex CLI 0.175.0에서 `codex sandbox`로 처음 준비, 배포 사본 갱신, 스킬 하나 내려받기를 실행해 확인했다(2026-12-09). 다음은 확인하지 못했다.
+
+- 그 세션에서만 적용하는 방법(`codex -c default_permissions=design-router`)은 `codex debug prompt-input`으로 프로필이 선택되는 것만 보았고, 대화형 세션에서 실제 흐름을 실행하지는 않았다. 0.175.0의 도움말은 `-c`를 옛 설정 키를 덮어쓰는 옵션으로 소개하며 앞으로 바뀔 수 있다.
+- 허용 도메인 목록은 uv가 이미 설치된 Python을 찾는 환경에서만 확인했다. uv가 Python을 내려받아야 하는 환경에 필요한 도메인은 확인하지 않았다. `codeload.github.com`, `objects.githubusercontent.com`이 필요한 경우가 있는지도 확인하지 않았다.
+- 예전 설정 `[sandbox_workspace_write]`의 `writable_roots`로는 데이터 폴더 커밋이 실패한다는 문장은 0.174.0에서 확인한 내용이며 0.175.0에서 다시 시험하지 않았다.
+- `ensure`의 `commit_unavailable`은 자동 테스트에서 로컬 저장소로만 재현했고, 원격 저장소에서 커밋이 사라진 실제 경우는 재현하지 않았다.

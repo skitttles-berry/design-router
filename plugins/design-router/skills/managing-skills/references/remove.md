@@ -6,7 +6,7 @@
 
 ## 1. 시작 조건
 
-`SKILL.md`의 "시작 조건" 1~5를 확인한다. 최신화 도중 사용자가 "source 제거"를 고른 경우는 `references/refresh.md`의 해당 항목을 따른다.
+`SKILL.md`의 "시작 조건" 1~5를 확인한다. 최신화 도중 사용자가 "source 제거"를 고른 경우는 `references/refresh.md`의 "3. 결과별 처리"에 있는 "source 제거" 항목을 따른다.
 
 ## 2. 대상 지정
 

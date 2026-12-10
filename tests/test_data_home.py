@@ -1,0 +1,397 @@
+"""data_home.py: status, setup, refresh-dist, ensure."""
+
+import shutil
+import subprocess
+
+import yaml
+
+from tests.helpers import (
+    DATA_HOME, Dist, ScriptTestCase, commit_files, copy_tree, git, init_repo, load_yaml, make_home, run_script,
+    skill_md, sync, tree_files, write_yaml,
+)
+
+GROUPS = {"ui": ["ui"], "motion": ["motion"], "general": ["general"]}
+KIT = {
+    "skills/foo/SKILL.md": skill_md("foo", "Foo skill."),
+    "skills/foo/ref.md": "ref\n",
+    "skills/bar/SKILL.md": skill_md("bar", "Bar skill."),
+    "shared/x.md": "shared\n",
+    "README.md": "readme\n",
+}
+LIST_FILES = ("meta.yaml", "index.yaml", "routes.yaml")
+TIME_RE = r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"
+
+
+def snapshot(root):
+    """root 아래 파일 내용을 모은다(.git, checked_at 제외)."""
+    return {rel: (root / rel).read_bytes() for rel in tree_files(root) if rel != ".distributed/checked_at"}
+
+
+class DataHomeCase(ScriptTestCase):
+    """클래스마다 배포 원본 하나와 그것으로 준비한 사용자 모드 데이터 폴더 원본을 만든다."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.dist = Dist(cls.ctmp, cls.cenv, GROUPS)
+        cls.dist.add_source("acme/kit", KIT, include=["skills/*/SKILL.md"], category="ui")
+        cls.dist_commit = cls.dist.publish()
+        cls.home_tpl = cls.ctmp / "home"
+        env = dict(cls.cenv, DESIGN_ROUTER_DIST=str(cls.dist.path))
+        cls.setup_result = run_script(DATA_HOME, "setup", "--home", cls.home_tpl, "--json", env=env)
+        assert cls.setup_result.code == 0, cls.setup_result.err
+
+    def setUp(self):
+        super().setUp()
+        self.home = copy_tree(self.home_tpl, self.tmp / "home")
+        self.env["DESIGN_ROUTER_DIST"] = str(self.dist.path)
+
+    def dh(self, *args, env=None):
+        return self.run_script(DATA_HOME, *args, "--home", self.home, "--json", env=env)
+
+    def own_dist(self):
+        """이 테스트만 고치는 배포 원본 사본을 만들고 환경 변수를 그쪽으로 돌린다."""
+        d = self.dist.copy(self.tmp, self.env)
+        self.env["DESIGN_ROUTER_DIST"] = str(d.path)
+        return d
+
+    def git(self, *args):
+        return git(self.home, *args, env=self.env)
+
+    def count(self):
+        return int(self.git("rev-list", "--count", "HEAD"))
+
+
+class SetupTest(DataHomeCase):
+    def test_layout(self):
+        r = self.setup_result
+        data = r.json()
+        home = self.home_tpl
+        self.assertEqual(data["home"], str(home))
+        self.assertEqual(data["dist_commit"], self.dist_commit)
+        self.assertIs(data["git_identity_set"], True)
+        for name in LIST_FILES:
+            self.assertEqual((home / ".distributed" / name).read_bytes(), self.dist.show(self.dist_commit, name))
+        self.assertEqual(sorted(p.name for p in home.iterdir()),
+                         [".distributed", ".git", ".gitignore", "index.yaml", "meta.yaml", "routes.yaml"])
+        self.assertEqual(sorted(p.name for p in (home / ".distributed").iterdir()),
+                         ["index.yaml", "meta.yaml", "routes.yaml", "source.yaml"])
+        env = self.cenv
+        self.assertEqual(git(home, "rev-list", "--count", "HEAD", env=env), "1")
+        self.assertEqual(git(home, "log", "-1", "--format=%s", env=env), "chore: initialize design-router data folder")
+        self.assertEqual(git(home, "status", "--porcelain", env=env), "")
+        self.assertEqual(git(home, "config", "--local", "user.name", env=env), "design-router")
+        gitignore = (home / ".gitignore").read_text(encoding="utf-8").splitlines()
+        for line in ("/*/", "!/.distributed/", "/.distributed/checked_at", "/.tmp*"):
+            self.assertIn(line, gitignore)
+        meta = load_yaml(home / "meta.yaml")
+        self.assertEqual(meta["sources"], [])
+        self.assertEqual(meta["category_groups"], GROUPS)
+        self.assertEqual(load_yaml(home / "index.yaml")["sources"], [])
+        self.assertEqual(load_yaml(home / "routes.yaml")["skills"], [])
+        source = load_yaml(home / ".distributed" / "source.yaml")
+        self.assertEqual(source["url"], str(self.dist.path))
+        self.assertEqual(source["ref"], "main")
+        self.assertEqual(source["commit"], self.dist_commit)
+        self.assertIn("git 사용자 정보가 없어", r.err)
+
+    def test_identity_from_global_config(self):
+        gitconfig = self.tmp / "gitconfig-with-user"
+        gitconfig.write_text("[user]\n\tname = Global\n\temail = global@example.invalid\n", encoding="utf-8")
+        env = dict(self.env, GIT_CONFIG_GLOBAL=str(gitconfig))
+        target = self.tmp / "fresh"
+        r = self.run_script(DATA_HOME, "setup", "--home", target, "--json", env=env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIs(r.json()["git_identity_set"], False)
+        local = subprocess.run(["git", "config", "--local", "user.name"], cwd=target, env=env, capture_output=True)
+        self.assertNotEqual(local.returncode, 0)
+
+    def test_target_exists(self):
+        r = self.run_script(DATA_HOME, "setup", "--home", self.home, "--json")
+        self.assertEqual(r.code, 3)
+        target = self.tmp / "empty"
+        target.mkdir()
+        self.assertEqual(self.run_script(DATA_HOME, "setup", "--home", target).code, 3)
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_invalid_dist_fails_cleanly(self):
+        parent = self.tmp / "parent"
+        parent.mkdir()
+        env = dict(self.env, DESIGN_ROUTER_DIST=str(self.tmp / "no-such-dist"))
+        r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json", env=env)
+        self.assertEqual(r.code, 4)
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_wrong_version_fails_cleanly(self):
+        d = self.own_dist()
+        commit_files(d.path, {"repo/index.yaml": "version: 3\nsources: []\n"}, self.env)
+        parent = self.tmp / "parent"
+        parent.mkdir()
+        r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json")
+        self.assertEqual(r.code, 5)
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_home_from_env(self):
+        target = self.tmp / "envhome"
+        env = dict(self.env, DESIGN_ROUTER_HOME=str(target))
+        r = self.run_script(DATA_HOME, "setup", "--json", env=env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.json()["home"], str(target))
+        self.assertTrue((target / ".distributed").is_dir())
+
+
+class StatusTest(DataHomeCase):
+    def test_user_mode(self):
+        r = self.dh("status")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["home"], data["exists"], data["mode"]), (str(self.home), True, "user"))
+        self.assertEqual(data["dist"]["commit"], self.dist_commit)
+        self.assertRegex(data["dist"]["fetched_at"], TIME_RE)
+        self.assertIsNone(data["dist"]["checked_at"])
+        self.assertIs(data["dist"]["stale"], False)
+
+    def test_stale(self):
+        (self.home / ".distributed" / "checked_at").write_text("2000-01-01T00:00:00Z\n", encoding="utf-8")
+        data = self.dh("status").json()
+        self.assertEqual(data["dist"]["checked_at"], "2000-01-01T00:00:00Z")
+        self.assertIs(data["dist"]["stale"], True)
+
+    def test_author_mode(self):
+        home = self.tmp / "author"
+        make_home(home, {"version": 1, "sources": []}, {}, self.env)
+        data = self.run_script(DATA_HOME, "status", "--home", home, "--json").json()
+        self.assertEqual((data["exists"], data["mode"], data["dist"]), (True, "author", None))
+
+    def test_missing_folder(self):
+        r = self.run_script(DATA_HOME, "status", "--home", self.tmp / "none", "--json")
+        self.assertEqual(r.code, 0)
+        self.assertEqual({k: r.json()[k] for k in ("exists", "mode", "dist")}, {"exists": False, "mode": None, "dist": None})
+        self.assertFalse((self.tmp / "none").exists())
+
+    def test_folder_without_meta(self):
+        (self.tmp / "bare").mkdir()
+        data = self.run_script(DATA_HOME, "status", "--home", self.tmp / "bare", "--json").json()
+        self.assertEqual((data["exists"], data["mode"]), (True, None))
+
+    def test_home_resolution_order(self):
+        env = dict(self.env, DESIGN_ROUTER_HOME=str(self.home))
+        self.assertEqual(self.run_script(DATA_HOME, "status", "--json", env=env).json()["mode"], "user")
+        other = self.tmp / "other"
+        r = self.run_script(DATA_HOME, "status", "--home", other, "--json", env=env)
+        self.assertEqual(r.json()["home"], str(other))
+
+
+class RefreshTest(DataHomeCase):
+    def test_new_commit_replaces_copy(self):
+        d = self.own_dist()
+        d.add_source("new/one", {"s/SKILL.md": skill_md("one", "One.")}, include=["s/SKILL.md"], category="ui")
+        head = d.publish()
+        r = self.dh("refresh-dist")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["checked"], data["changed"], data["dist_commit"]), (True, True, head))
+        self.assertEqual((data["removed_local"], data["local_skipped"]), ([], False))
+        self.assertEqual(data["commit"], self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.count(), 2)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"chore: update distributed list to {head[:7]}")
+        for name in LIST_FILES:
+            self.assertEqual((self.home / ".distributed" / name).read_bytes(), d.show(head, name))
+        self.assertEqual(load_yaml(self.home / ".distributed" / "source.yaml")["commit"], head)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
+
+    def write_user_list(self):
+        """사용자 목록에 own/keep, dist/dup 두 source를 주석과 함께 넣고 sync한 뒤 커밋한다."""
+        groups_block = yaml.safe_dump({"category_groups": GROUPS}, sort_keys=False)
+        keep = ("# keep 설명 주석\n- id: own/keep\n  url: https://example.invalid/own/keep.git  # 줄 끝 주석\n"
+                "  include: [skills/*/SKILL.md]\n  category: ui\n")
+        dup = ("\n# dup 설명 주석\n- id: dist/dup\n  url: https://example.invalid/dist/dup.git\n"
+               "  include: [skills/*/SKILL.md]\n  category: ui\n")
+        text = f"# 사용자 목록 머리 주석\nversion: 1\n{groups_block}\nsources:\n{keep}{dup}"
+        (self.home / "meta.yaml").write_text(text, encoding="utf-8")
+        init_repo(self.home / "own" / "keep", {"skills/k/SKILL.md": skill_md("k", "Keep.")}, self.env)
+        init_repo(self.home / "dist" / "dup", {"skills/d/SKILL.md": skill_md("d", "Dup.")}, self.env)
+        self.assertEqual(sync(self.home, self.env).code, 0)
+        self.git("add", *LIST_FILES)
+        self.git("commit", "-q", "-m", "chore: add sources")
+        return text, keep
+
+    def test_duplicate_removed_preserving_comments(self):
+        _, keep = self.write_user_list()
+        d = self.own_dist()
+        d.add_source("dist/dup", {"skills/d/SKILL.md": skill_md("d", "Dup.")}, include=["skills/*/SKILL.md"],
+                     category="ui")
+        d.publish()
+        r = self.dh("refresh-dist")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["removed_local"], data["local_skipped"]), (["dist/dup"], False))
+        text = (self.home / "meta.yaml").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# 사용자 목록 머리 주석\n"), text)
+        self.assertIn("sources:\n" + keep, text)
+        self.assertNotIn("dist/dup", text)
+        self.assertNotIn("# dup 설명 주석", text)
+        self.assertEqual([s["id"] for s in load_yaml(self.home / "index.yaml")["sources"]], ["own/keep"])
+        self.assertEqual([s["id"] for s in load_yaml(self.home / "routes.yaml")["skills"]], ["own/keep/k"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        changed = self.git("show", "--name-only", "--format=", "HEAD").splitlines()
+        self.assertIn("meta.yaml", changed)
+        self.assertIn("Removed from the local list: dist/dup", self.git("log", "-1", "--format=%B"))
+        # clone 자체는 건드리지 않는다.
+        self.assertTrue((self.home / "dist" / "dup" / "skills" / "d" / "SKILL.md").is_file())
+
+    def test_uncommitted_changes_skip_cleanup(self):
+        text, _ = self.write_user_list()
+        edited = text + "# 커밋하지 않은 변경\n"
+        (self.home / "meta.yaml").write_text(edited, encoding="utf-8")
+        d = self.own_dist()
+        d.add_source("dist/dup", {"skills/d/SKILL.md": skill_md("d", "Dup.")}, include=["skills/*/SKILL.md"],
+                     category="ui")
+        head = d.publish()
+        r = self.dh("refresh-dist")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["changed"], data["local_skipped"], data["removed_local"]), (True, True, []))
+        self.assertEqual((self.home / "meta.yaml").read_text(encoding="utf-8"), edited)
+        self.assertEqual(load_yaml(self.home / ".distributed" / "source.yaml")["commit"], head)
+        self.assertEqual(self.git("status", "--porcelain"), "M meta.yaml")
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").splitlines(),
+                         [f".distributed/{n}" for n in ("index.yaml", "meta.yaml", "routes.yaml", "source.yaml")])
+
+    def test_if_stale_within_24_hours(self):
+        d = self.own_dist()
+        commit_files(d.path, {"note.txt": "x\n"}, self.env)
+        before = snapshot(self.home)
+        r = self.dh("refresh-dist", "--if-stale")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["checked"], data["changed"], data["commit"]), (False, False, None))
+        self.assertEqual(snapshot(self.home), before)
+        self.assertFalse((self.home / ".distributed" / "checked_at").exists())
+        self.assertEqual(self.count(), 1)
+
+    def test_if_stale_after_24_hours(self):
+        (self.home / ".distributed" / "checked_at").write_text("2000-01-01T00:00:00Z\n", encoding="utf-8")
+        data = self.dh("refresh-dist", "--if-stale").json()
+        self.assertIs(data["checked"], True)
+
+    def test_nothing_changed(self):
+        before = snapshot(self.home)
+        r = self.dh("refresh-dist")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        self.assertEqual((data["checked"], data["changed"], data["commit"]), (True, False, None))
+        self.assertEqual(data["dist_commit"], self.dist_commit)
+        self.assertRegex((self.home / ".distributed" / "checked_at").read_text(encoding="utf-8").strip(), TIME_RE)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_wrong_version_changes_nothing(self):
+        d = self.own_dist()
+        commit_files(d.path, {"repo/index.yaml": "version: 3\nsources: []\n"}, self.env)
+        before, head = snapshot(self.home), self.git("rev-parse", "HEAD")
+        r = self.dh("refresh-dist")
+        self.assertEqual(r.code, 5)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
+
+    def test_author_mode(self):
+        home = self.tmp / "author"
+        make_home(home, {"version": 1, "sources": []}, {}, self.env)
+        self.assertEqual(self.run_script(DATA_HOME, "refresh-dist", "--home", home, "--json").code, 2)
+
+    def test_missing_folder(self):
+        self.assertEqual(self.run_script(DATA_HOME, "refresh-dist", "--home", self.tmp / "none").code, 3)
+
+
+class EnsureTest(DataHomeCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # 기록된 커밋이 upstream 최신 커밋이 아니어도 그 커밋을 받는지 보려고 upstream을 한 커밋 앞서게 한다.
+        cls.recorded = load_yaml(cls.home_tpl / ".distributed" / "index.yaml")["sources"][0]["commit"]
+        cls.upstream_head = commit_files(cls.dist.upstream / "acme" / "kit", {"README.md": "newer\n"}, cls.cenv)
+
+    def test_fetches_only_skill_folder_at_recorded_commit(self):
+        self.assertNotEqual(self.recorded, self.upstream_head)
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 0, r.err)
+        data = r.json()
+        skill_dir = self.home / "acme" / "kit" / "skills" / "foo"
+        self.assertEqual(data["ready"], [{"id": "acme/kit/foo", "skill_dir": str(skill_dir),
+                                          "skill_md": str(skill_dir / "SKILL.md")}])
+        self.assertEqual(data["skipped"], [])
+        clone = self.home / "acme" / "kit"
+        self.assertEqual(tree_files(clone), ["skills/foo/SKILL.md", "skills/foo/ref.md"])
+        self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), self.recorded)
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_extra_path_and_existing_clone(self):
+        r = self.dh("ensure", "acme/kit/foo", "--extra", "acme/kit/foo=shared")
+        self.assertEqual(r.code, 0, r.err)
+        clone = self.home / "acme" / "kit"
+        self.assertEqual(tree_files(clone), ["shared/x.md", "skills/foo/SKILL.md", "skills/foo/ref.md"])
+        r = self.dh("ensure", "acme/kit/bar")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("skills/bar/SKILL.md", tree_files(clone))
+        self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), self.recorded)
+
+    def test_commit_unavailable(self):
+        path = self.home / ".distributed" / "index.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace(self.recorded, "deadbeef" * 5), encoding="utf-8")
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 1)
+        data = r.json()
+        self.assertEqual(data["ready"], [])
+        self.assertEqual(data["skipped"], [{"id": "acme/kit/foo", "reason": "commit_unavailable"}])
+        self.assertFalse((self.home / "acme" / "kit").exists())
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
+
+    def test_not_found(self):
+        r = self.dh("ensure", "nope/x/y")
+        self.assertEqual(r.code, 1)
+        self.assertEqual(r.json()["skipped"], [{"id": "nope/x/y", "reason": "not_found"}])
+
+    def test_local_missing(self):
+        meta = load_yaml(self.home / "meta.yaml")
+        meta["sources"] = [{"id": "own/gone", "url": "https://example.invalid/own/gone.git",
+                            "include": ["s/SKILL.md"], "category": "ui"}]
+        write_yaml(self.home / "meta.yaml", meta)
+        init_repo(self.home / "own" / "gone", {"s/SKILL.md": skill_md("s", "S.")}, self.env)
+        self.assertEqual(sync(self.home, self.env).code, 0)
+        r = self.dh("ensure", "own/gone/s")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.json()["ready"][0]["id"], "own/gone/s")
+        shutil.rmtree(self.home / "own")
+        r = self.dh("ensure", "own/gone/s")
+        self.assertEqual(r.code, 1)
+        self.assertEqual(r.json()["skipped"], [{"id": "own/gone/s", "reason": "local_missing"}])
+
+    def test_author_mode(self):
+        home = self.tmp / "author"
+        meta = {"version": 1, "sources": [{"id": "a/b", "url": "https://example.invalid/a/b.git",
+                                           "include": ["s/SKILL.md"], "category": "ui"}]}
+        make_home(home, meta, {"a/b": {"s/SKILL.md": skill_md("s", "S.")}}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        r = self.run_script(DATA_HOME, "ensure", "a/b/s", "--home", home, "--json")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.json()["ready"][0]["skill_md"], str(home / "a" / "b" / "s" / "SKILL.md"))
+        shutil.rmtree(home / "a")
+        r = self.run_script(DATA_HOME, "ensure", "a/b/s", "--home", home, "--json")
+        self.assertEqual(r.code, 1)
+        self.assertEqual(r.json()["skipped"], [{"id": "a/b/s", "reason": "author_mode_missing"}])
+        self.assertFalse((home / "a").exists())
+
+    def test_extra_outside_repo_is_usage_error(self):
+        for value in ("acme/kit/foo=/etc", "acme/kit/foo=..", "acme/kit/foo=../up", "acme/kit/foo=a/../../b",
+                      "acme/kit/foo=", "=shared"):
+            with self.subTest(value=value):
+                r = self.dh("ensure", "acme/kit/foo", "--extra", value)
+                self.assertEqual(r.code, 2)
+        self.assertFalse((self.home / "acme").exists())
+

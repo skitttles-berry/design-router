@@ -1,0 +1,129 @@
+"""sync.py: 실패 원인의 한 줄 안내(종료 코드 1)와 모르는 옵션 거부(종료 코드 2)."""
+
+import shutil
+
+from tests.helpers import SYNC, ScriptTestCase, git, init_repo, make_home, run_script, skill_md, sync, write_yaml
+
+KIT = {"skills/a/SKILL.md": skill_md("a", "A skill.")}
+OLD = "old\n"
+
+
+def source(sid: str = "acme/kit", url: str = "unused", **fields) -> dict:
+    return {"id": sid, "url": url, "include": ["skills/*/SKILL.md"], **fields}
+
+
+class SyncErrorTest(ScriptTestCase):
+    def assert_error(self, r, *parts: str) -> str:
+        """종료 코드 1, error: 줄 하나, traceback 없음을 확인하고 그 줄을 돌려준다."""
+        self.assertEqual(r.code, 1, r.err)
+        self.assertNotIn("Traceback", r.err)
+        errors = [ln for ln in r.err.splitlines() if ln.startswith("error:")]
+        self.assertEqual(len(errors), 1, r.err)
+        for part in parts:
+            self.assertIn(part, errors[0])
+        return errors[0]
+
+    def assert_no_index(self, home):
+        self.assertFalse((home / "index.yaml").exists())
+        self.assertFalse((home / "routes.yaml").exists())
+
+    def test_meta_missing(self):
+        home = self.tmp / "home"
+        home.mkdir()
+        self.assert_error(sync(home, self.env), str(home / "meta.yaml"))
+        self.assert_no_index(home)
+
+    def test_meta_unreadable_or_not_mapping(self):
+        for name, text in (("broken", "sources: [\n"), ("list", "- a\n- b\n"), ("empty", "")):
+            with self.subTest(name):
+                home = self.tmp / name
+                make_home(home, text, {}, self.env)
+                self.assert_error(sync(home, self.env), str(home / "meta.yaml"))
+                self.assert_no_index(home)
+
+    def test_offline_clone_missing_keeps_old_index(self):
+        home = self.tmp / "home"
+        make_home(home, {"sources": [source()]}, {}, self.env)
+        for name in ("index.yaml", "routes.yaml"):
+            (home / name).write_text(OLD, encoding="utf-8")
+        self.assert_error(sync(home, self.env), "acme/kit", str(home / "acme" / "kit"), "--offline")
+        for name in ("index.yaml", "routes.yaml"):
+            self.assertEqual((home / name).read_text(encoding="utf-8"), OLD)
+
+    def test_fetch_failure(self):
+        home = self.tmp / "home"
+        gone = self.tmp / "gone-upstream"
+        make_home(home, {"sources": [source(url=str(gone))]}, {"acme/kit": KIT}, self.env)
+        git(home / "acme" / "kit", "remote", "add", "origin", gone, env=self.env)
+        r = self.run_script(SYNC, "--home", home)
+        self.assert_error(r, "acme/kit", "fetch", str(gone))
+        self.assertNotIn("skills @", r.out)
+        self.assert_no_index(home)
+
+    def test_clone_failure(self):
+        home = self.tmp / "home"
+        gone = self.tmp / "gone-upstream"
+        make_home(home, {"sources": [source(url=str(gone))]}, {}, self.env)
+        self.assert_error(self.run_script(SYNC, "--home", home), "acme/kit", "clone", str(gone))
+        self.assert_no_index(home)
+
+    def test_rev_parse_failure(self):
+        home = self.tmp / "home"
+        make_home(home, {"sources": [source()]}, {}, self.env)
+        (home / "acme" / "kit").mkdir(parents=True)
+        self.assert_error(sync(home, self.env), "acme/kit", "rev-parse")
+        self.assert_no_index(home)
+
+    def test_required_field_missing(self):
+        for field in ("id", "url", "include"):
+            with self.subTest(field):
+                home = self.tmp / field
+                second = source("acme/two")
+                del second[field]
+                make_home(home, {"sources": [source(), second]}, {"acme/kit": KIT, "acme/two": KIT}, self.env)
+                self.assert_error(sync(home, self.env), "2", field)
+                self.assert_no_index(home)
+
+    def test_exclude_null_is_no_exclude(self):
+        home = self.tmp / "home"
+        make_home(home, {"sources": [source(exclude=None)]}, {"acme/kit": KIT}, self.env)
+        r = sync(home, self.env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("acme/kit: 1 skills @", r.out)
+
+
+class UnknownOptionTest(ScriptTestCase):
+    def test_unknown_option_downloads_nothing(self):
+        upstream = self.tmp / "upstream"
+        init_repo(upstream, KIT, self.env)
+        home = self.tmp / "home"
+        home.mkdir()
+        write_yaml(home / "meta.yaml", {"sources": [source(url=str(upstream))]})
+        for args in (("--ofline",), ("extra",)):
+            with self.subTest(args):
+                r = self.run_script(SYNC, *args, "--home", home)
+                self.assertEqual(r.code, 2, r.err)
+                self.assertIn("usage:", r.err)
+                self.assertIn(args[0], r.err)
+                self.assertEqual(r.out, "")
+                self.assertFalse((home / "acme").exists())
+                self.assertEqual(sorted(p.name for p in home.iterdir()), ["meta.yaml"])
+
+
+
+class SyncGitMissingTest(ScriptTestCase):
+    def test_git_missing(self):
+        """git을 찾을 수 없어도 traceback 대신 error: 한 줄과 종료 코드 1로 끝난다."""
+        home = self.tmp / "home"
+        home.mkdir()
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source(url=str(self.tmp / "nowhere"))]})
+        bindir = self.tmp / "bin"
+        bindir.mkdir()
+        (bindir / "uv").symlink_to(shutil.which("uv"))
+        r = run_script(SYNC, "--home", home, env=dict(self.env, PATH=str(bindir)))
+        self.assertEqual(r.code, 1, r.err)
+        self.assertNotIn("Traceback", r.err)
+        errors = [ln for ln in r.err.splitlines() if ln.startswith("error:")]
+        self.assertEqual(len(errors), 1, r.err)
+        self.assertIn("acme/kit: git clone 실패", errors[0])
+        self.assertFalse((home / "index.yaml").exists())

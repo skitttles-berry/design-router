@@ -24,18 +24,20 @@ from pathlib import Path
 
 import yaml
 
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+# 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
+SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+from common import LIST_FILES, is_user_mode, resolve_home  # noqa: E402
+
 DEFAULT_LIMIT = 30
-
-
-def resolve_home(arg: str | None) -> Path:
-    raw = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
-    return Path(raw).expanduser().resolve()
+OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
 
 
 def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
     """한 목록의 세 YAML 파일을 읽는다. 하나라도 없거나 읽을 수 없으면 종료 코드 3으로 끝낸다."""
     loaded = []
-    for name in ("meta.yaml", "index.yaml", "routes.yaml"):
+    for name in LIST_FILES:
         path = folder / name
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -47,7 +49,7 @@ def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
                 print("사용자 모드입니다. managing-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
                       file=sys.stderr)
             else:
-                sync = Path(os.path.realpath(__file__)).parents[3] / "scripts" / "sync.py"
+                sync = SCRIPTS / "sync.py"
                 print(f"작성자 모드입니다. `uv run {sync} --offline --home {home}` 를 실행해 인덱스를 다시 만드세요.",
                       file=sys.stderr)
             sys.exit(3)
@@ -64,7 +66,7 @@ def load(home: Path) -> tuple[str, dict, list, list]:
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
         print("managing-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
-    if not (home / ".distributed").is_dir():
+    if not is_user_mode(home):
         meta, index, routes = load_list(home, home, "author")
         return ("author", meta,
                 [("distributed", s) for s in index.get("sources") or []],
@@ -123,9 +125,11 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
     # contracts.md 규칙: 그룹으로 좁혀도 성격이 섞인 general 그룹은 후보에 함께 넣는다.
     allowed = set(groups) | {"general"}
 
-    ranked = []
+    # contracts.md 규칙: 그룹과 키워드를 함께 주면 그룹 밖(general 제외)에서 키워드가 걸린 스킬도 따로 모은다.
+    ranked, outside = [], []
     for order, (registry, s) in enumerate(routes):
-        if groups and s.get("group") not in allowed:
+        out = bool(groups) and s.get("group") not in allowed
+        if out and not keywords:
             continue
         subs = [{"name": c.get("name", ""), "summary": c.get("summary", "")} for c in s.get("subcommands") or []]
         fields = [str(s.get("id", "")), str(s.get("category") or ""), str(s.get("summary", ""))]
@@ -142,12 +146,14 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
                  "summary": s.get("summary", ""), "score": score,
                  "mentions_keys": list(s.get("mentions_keys") or []), "subcommands": subs,
                  "registry": registry}
-        ranked.append((order, entry))
+        (outside if out else ranked).append((order, entry))
     if keywords:
-        ranked.sort(key=lambda p: (-p[1]["score"], -p[1]["priority"], p[0]))
+        for lst in (ranked, outside):
+            lst.sort(key=lambda p: (-p[1]["score"], -p[1]["priority"], p[0]))
     shown = [e for _, e in ranked[:args.limit]]
     data = {"home": str(home), "mode": mode, "query": {"groups": groups, "keywords": keywords, "limit": args.limit},
-            "matched": len(ranked), "shown": len(shown), "skills": shown}
+            "matched": len(ranked), "shown": len(shown), "skills": shown,
+            "outside_matched": len(outside), "outside": [e for _, e in outside[:OUTSIDE_LIMIT]]}
 
     def human(d):
         q = d["query"]
@@ -158,7 +164,16 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
             print(f"결과: 전체 {d['matched']}건 중 {d['shown']}건 표시 (--limit {q['limit']})")
         else:
             print(f"결과: {d['matched']}건")
-        for e in d["skills"]:
+        print_entries(d["skills"])
+        if d["outside"]:
+            if len(d["outside"]) < d["outside_matched"]:
+                print(f"그룹 밖 후보: 전체 {d['outside_matched']}건 중 {len(d['outside'])}건 표시")
+            else:
+                print(f"그룹 밖 후보: {d['outside_matched']}건")
+            print_entries(d["outside"])
+
+    def print_entries(entries):
+        for e in entries:
             tags = [f"group={e['group'] or '-'}", f"category={e['category'] or '-'}", f"priority={e['priority']}"]
             if keywords:
                 tags.append(f"score={e['score']}")

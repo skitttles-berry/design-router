@@ -12,6 +12,20 @@
 - 값이 없는 선택 필드는 키 자체가 없다. 소비자는 키가 없는 경우를 값이 없는 것으로 처리해야 한다.
 - 스킬 순서는 meta.yaml의 source 순서, source 안에서는 SKILL.md 경로의 정렬 순서다.
 
+## 문서 참조 표기
+
+스킬 폴더와 플러그인 `docs/` 안에서 다른 문서의 절을 제목으로 가리킬 때는 `` `<문서 경로>`의 "<절 제목>" `` 한 가지로 쓴다. 같은 문서의 절 여러 개는 `` `<문서 경로>`의 "<절 제목>", "<절 제목>" ``처럼 쉼표와 공백으로 잇는다.
+
+- 절 제목은 대상 문서의 제목 줄에서 앞의 `#`과 공백을 뺀 글자 그대로다. 번호(`1. 시작`)와 괄호(`(using-design-skills)`)도 제목에 든다.
+- 문서 경로는 다음 가운데 하나다.
+  - 가리키는 쪽 문서가 든 폴더 기준 상대 경로(예: 플러그인 `docs/`에서 `../skills/managing-skills/SKILL.md`)
+  - 스킬 폴더 안의 문서에서는 스킬 폴더 기준 경로(`SKILL.md`, `references/<파일>`, `../../docs/<파일>`)
+  - 플러그인 `docs/`의 문서는 파일 이름만(`contracts.md`)
+  - 자리 표시로 시작하는 경로. `<skill>/`, `<스킬 폴더>/`는 스킬 폴더, `<플러그인>/`은 플러그인 폴더다.
+- 절 하나만 읽을 때는 그 제목 줄부터, 수준이 같거나 더 높은(`#`이 같거나 적은) 다음 제목 줄 전까지 읽는다. 코드 블록 안의 `#` 줄은 제목이 아니다.
+- 같은 문서 안의 절은 `위 "<절 제목>"`, `아래 "<절 제목>"`처럼 가리킨다.
+- 절 제목은 약속이다. 제목을 바꾸거나 절을 옮기면 그 절을 가리키는 곳을 함께 고친다. 이 표기로 가리킨 제목이 대상 문서에 실제로 있는지는 자동 테스트가 확인한다.
+
 ## 데이터 폴더
 
 `meta.yaml`이 있는 폴더다. 등록 목록, 인덱스, clone을 담는다. 플러그인 폴더는 설치와 업데이트 때 새로 복사되므로 상태를 쓰지 않고, 모든 상태는 데이터 폴더에 둔다.
@@ -158,7 +172,25 @@ skills:
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 읽는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
-- 종료 코드: 데이터 문제는 0을 유지한다. `meta.yaml`이 없거나, git 명령이 실패하면(clone이 없는데 `--offline`, 네트워크 오류 등) 예외와 함께 0이 아닌 코드로 끝난다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+
+| 코드 | 뜻 |
+|---|---|
+| 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+
+- stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
+
+| 오류 | 조건 |
+|---|---|
+| `meta.yaml 을 읽을 수 없음 (<경로>): <원인>` | 파일이 없거나 읽을 수 없거나 YAML 오류가 있다. |
+| `meta.yaml 의 최상위가 매핑이 아님 (<경로>)` | 빈 파일이거나 최상위가 목록 등이다. |
+| `meta.yaml 의 sources 가 목록이 아님 (<경로>)`, `meta.yaml 의 sources <n>번째 항목이 매핑이 아님 (<경로>)` | `sources`나 그 항목의 형태가 다르다. `<n>`은 1부터 센다. |
+| `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | `id`, `url`, `include` 중 하나가 없거나 값이 null이다. `<n>`은 1부터 센다. 인덱싱을 시작하기 전에 확인한다. |
+| `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
+| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+
 - stderr 경고 (모두 `warn:`으로 시작):
 
 | 경고 | 조건 |
@@ -180,12 +212,12 @@ skills:
 | 하위 명령 | 하는 일 | JSON 키 |
 |---|---|---|
 | `status` | 데이터 폴더 위치와 모드를 알린다. 파일을 쓰지 않는다. | `home`, `exists`(경로가 있는가), `mode`(`author`, `user`, 경로가 없거나 `meta.yaml`이 없으면 `null`), `dist`(사용자 모드: `commit`, `fetched_at`, `checked_at`, `stale`, 그 밖: `null`) |
-| `setup` | 사용자 모드 데이터 폴더를 준비한다. 확인은 스킬이 받는다. | `home`, `dist_commit`, `git_identity_set`(데이터 폴더에 사용자 정보를 설정했는가) |
-| `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다. `--if-stale`이면 마지막 확인에서 24시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
+| `setup` | 사용자 모드 데이터 폴더를 준비한다. 확인은 스킬이 먼저 받는다(`first-setup.md`). | `home`, `dist_commit`, `git_identity_set`(데이터 폴더에 사용자 정보를 설정했는가) |
+| `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다(중복 항목 빼기, `category_groups` 맞추기). `--if-stale`이면 마지막 확인에서 24시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
 | `ensure <스킬 id>... [--extra <스킬 id>=<경로>]...` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. | `ready[]`(`id`, `skill_dir`, `skill_md`), `skipped[]`(`id`, `reason`) |
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 시스템 임시 폴더가 다른 파일 시스템이면 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다.
-- `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
+- `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
 - `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다.
 - 스크립트가 만드는 데이터 폴더 커밋의 제목은 영어로 고정되어 있다(`chore: initialize design-router data folder`, `chore: update distributed list to <커밋 7자>`). 스크립트는 사용자의 언어를 알 수 없기 때문이다.
 
@@ -195,7 +227,7 @@ skills:
 |---|---|
 | `not_found` | 두 목록 어디에도 없는 스킬 id |
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 |
-| `network` | 네트워크나 권한 오류로 받지 못함. stderr에 Codex 샌드박스 설정 안내를 낸다 |
+| `network` | 네트워크나 권한 오류로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
 | `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-skills 최신화 안내) |
 
@@ -205,8 +237,8 @@ skills:
 | 1 | `ensure`에서 일부 스킬을 건너뜀 (`skipped`에 이유) |
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
 | 3 | `setup`: 대상 경로가 이미 있음. 그 밖: 데이터 폴더가 없거나 `meta.yaml`이 없음 |
-| 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과 Codex 샌드박스 설정 안내 |
-| 5 | 배포 목록의 형식 version을 읽을 수 없음. 바뀐 것 없음 |
+| 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
+| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-skills의 최신화를 실행하라는 안내 |
 
 ## CLI: find_skills.py
 
@@ -214,42 +246,72 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 | 호출 | 동작 |
 |---|---|
-| `find_skills.py groups` | 그룹 이름, 그룹에 속한 분야, 그룹별 스킬 수 |
+| `find_skills.py groups` | 그룹 이름, 그룹에 속한 분야, 그룹별 스킬 수, `home`, `mode` |
 | `find_skills.py search [--group G]... [--keyword K]... [--limit N]` | routes.yaml에서 후보 검색 |
 | `find_skills.py show <id 또는 이름>...` | index.yaml의 상세와 SKILL.md, 미리보기의 절대 경로 |
 
-- 공통 옵션: `--home <경로>`(데이터 폴더 직접 지정), `--json`.
+- 공통 옵션: `--home <경로>`(데이터 폴더 직접 지정), `--json`. 사람이 읽는 출력이 기본이고, `--json`은 모든 하위 명령에 쓸 수 있다.
 - 사용자 모드에서는 배포 사본과 사용자 목록을 함께 읽는다. 같은 source id는 배포 사본만 쓴다. 각 스킬 항목에 `registry`(`distributed` 또는 `local`)를 붙인다. 작성자 모드의 스킬은 모두 `distributed`다.
 - 결과의 기본 순서는 배포 사본의 인덱스 순서 뒤에 사용자 목록의 인덱스 순서다. `groups`는 배포 사본의 `category_groups`를 쓰고, 그룹별 수는 두 목록을 합산한다.
-- `search`: `--group`을 주면 그 그룹과 `general` 그룹만 남긴다. `--keyword`는 대소문자를 무시한 부분 문자열로 id, category, summary, 하위 명령의 name과 summary에서 찾고, 걸린 키워드 가짓수가 점수다. 키워드가 있으면 점수 내림차순, priority 내림차순, 기본 순서로 정렬한다. 키워드가 없으면 기본 순서다. `--limit` 기본값은 30이다.
-- `show`: 인자는 전체 id(대소문자 무시)이거나, 그 이름의 스킬이 하나뿐인 이름이다. 하위 명령마다 routes.yaml에 있는지를 `routable`로 알린다. clone이 아직 없어도 경로를 알려 주며, 그때 `skill_md_exists`는 `false`다.
+- `search`: `--group`을 주면 그 그룹과 `general` 그룹만 남긴다. `--keyword`는 대소문자를 무시한 부분 문자열로 id, category, summary, 하위 명령의 name과 summary에서 찾고, 걸린 키워드 가짓수가 점수다. 키워드가 있으면 점수 내림차순, priority 내림차순, 기본 순서로 정렬한다. 키워드가 없으면 기본 순서다. `--limit` 기본값은 30이다. 사람이 읽는 출력에서 `manual` 스킬은 `manual`로 표시되고, 하위 명령 이름 뒤의 `*`는 키워드가 그 하위 명령에 걸렸음을 나타낸다.
+- `search`의 그룹 밖 후보: `--group`과 `--keyword`를 함께 주면, 고른 그룹(준 `--group` 모두)과 `general` 그룹에 속하지 않으면서 키워드가 하나 이상 걸린 스킬(그룹이 없는 스킬 포함)을 따로 모은다. 키워드 판정과 순서는 위와 같고 최대 10건이며 `--limit`과 무관하다. JSON의 `outside_matched`는 그 전체 건수, `outside`는 목록이고 항목 모양은 `skills[]`와 같다. 두 키는 항상 있으며 `--group`이나 `--keyword`가 없으면 0과 빈 목록이다. 사람이 읽는 출력은 기존 목록 뒤에 `그룹 밖 후보: N건`(잘렸으면 `그룹 밖 후보: 전체 N건 중 M건 표시`) 한 줄과 같은 형식의 항목을 잇고, 후보가 없으면 이 구역을 출력하지 않는다.
+- `show`: index.yaml에서 상세를 보여 준다. 실행에 필요한 경로가 들어 있으므로 라우터는 `--json`으로 읽는다. 인자는 전체 id(대소문자 무시)이거나, 그 이름의 스킬이 하나뿐인 이름이다. 이름이 여러 스킬에 걸리면 `not_found[].candidates`에 후보 id를 담는다. 스킬 항목의 주요 키는 `description`, `invocation`, `subcommands[]`(`name`, `description`, `routable`), `skill_dir`, `skill_md`, `skill_md_exists`, `preview`, `demo_prompt`, `mentions_keys`, `registry`(`distributed` 또는 `local`)다. `routable`은 그 하위 명령이 routes.yaml에 있는지를 알린다. clone이 아직 없어도 경로를 알려 주며, 그때 `skill_md_exists`는 `false`다. 사용자 모드에서 아직 내려받지 않은 스킬은 `skill_md_exists`가 `false`인 것이 정상이다.
 - 같은 입력이면 출력이 같다. 파일을 쓰지 않는다.
 
 | 종료 코드 | 뜻 |
 |---|---|
 | 0 | 정상(검색 결과 0건 포함) |
 | 1 | `show`에서 찾지 못했거나 이름이 여러 스킬에 걸렸다. 찾은 항목은 출력한다. |
-| 2 | 사용법 오류(잘못된 옵션, 없는 그룹 이름) |
+| 2 | 사용법 오류(잘못된 옵션, 없는 그룹 이름). 없는 그룹 이름이면 stderr에 쓸 수 있는 그룹 이름을 낸다. |
 | 3 | 데이터 폴더가 없거나, 데이터 폴더의 `meta.yaml`, `index.yaml`, `routes.yaml`(사용자 모드에서는 `.distributed/`의 세 파일 포함) 가운데 하나라도 없거나 읽을 수 없다. stderr 안내는 모드에 맞춘다(작성자 모드: sync 실행, 사용자 모드: managing-skills 최신화). |
 
-라우터는 처음 준비 여부를 종료 코드 3이 아니라 `data_home.py status`로 정한다. JSON 출력의 키는 `skills/using-design-skills/SKILL.md`의 "보조 스크립트" 절과 스크립트 본문이 정한다. 키 이름이나 종료 코드를 바꾸면 스킬 본문도 함께 고친다.
+라우터는 처음 준비 여부를 종료 코드 3이 아니라 `data_home.py status`로 정한다. JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 
 ## CLI: managing-skills 보조 스크립트
 
-`<플러그인>/skills/managing-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
+`<플러그인>/skills/managing-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 어떤 파일도 쓰지 않는다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
 
-- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 출력에 `home`과 `mode`를 담는다. 사용자 모드에서는 배포 사본 source(`distributed_sources`)와 사용자 목록 source(`sources`)를 나눠 보여 준다. 배포 사본 source의 clone이 없는 것은 정상이며 문제로 올리지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. 두 목록 어디에도 없는 clone은 `orphan_clones`에 담는다. 데이터 폴더에 `meta.yaml`이 없으면 종료 코드 1이다.
-- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소를 해석해 `id`, `url`, `branch`를 출력한다. 해석할 수 없으면 종료 코드 1이다.
-- `inspect_clone.py <owner>/<repo> [--home <경로>] [--include <glob>]... [--exclude <glob>]... [--json]`: 상대 경로는 데이터 폴더 기준으로 해석한다. clone이 디렉토리가 아니거나 `--include` 없이 `--exclude`만 주면 종료 코드 1이다.
+### registry_status.py
 
-JSON 키는 `skills/managing-skills/SKILL.md`의 "보조 스크립트" 절과 스크립트 본문이 정한다.
+- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 데이터 폴더에 `meta.yaml`이 없으면 오류와 함께 종료 코드 1이다.
+- 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 준다.
+- `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `problems[]`.
+- `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
+- 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나오고, clone이 없는 것은 정상이며 `problems`에 오르지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
+- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다).
+- 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
+- `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
+- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석해 `id`, `url`(`https://github.com/<owner>/<repo>.git`), `branch`(주소의 브랜치 힌트, 없으면 빈 값)를 출력한다. GitHub가 아니거나 해석할 수 없으면 종료 코드 1이다.
+
+### inspect_clone.py
+
+- `inspect_clone.py <owner>/<repo> [--home <경로>] [--include <glob>]... [--exclude <glob>]... [--json]`: 상대 경로 `<owner>/<repo>`는 데이터 폴더 기준으로 해석하고, 절대 경로도 받는다. clone이 디렉토리가 아니거나 `--include` 없이 `--exclude`만 주면 종료 코드 1이다.
+- glob 없이 실행하면 clone 안의 모든 SKILL.md를 경로, 이름, description 요약(120자)과 함께 나열한다. 같은 이름이 여러 위치에 있으면 `[사본]`으로 표시하고 이름별 위치를 묶어 보여 준다.
+- `--include`, `--exclude`를 주면 `sync.py`와 같은 방식으로 인덱싱될 SKILL.md 목록과 `count`를 출력한다. 이 모드에서 같은 이름이 둘 이상이면 sync에서 스킬 id 중복 경고가 난다는 뜻이다. sync와 같은 조건의 `warn:` 줄(include 결과 없음, exclude 결과 없음)도 출력한다.
+- `--json` 키: `mode`(`all` 또는 `glob`), `count`, `skills[]`(`path`, `name`, `description`, `copy`), `duplicates[]`(`name`, `count`, `paths`), `warnings[]`.
+
+두 스크립트의 JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 
 ## 데이터 폴더 커밋
 
-managing-skills와 `data_home.py`는 데이터 폴더의 등록 변경을 데이터 폴더 저장소에 커밋한다. push는 하지 않는다. 사용자가 한다.
+managing-skills와 `data_home.py`는 데이터 폴더의 등록 변경을 데이터 폴더 저장소에 커밋한다. managing-skills는 동작이 성공하면 커밋한다. push는 하지 않는다. 사용자가 한다.
 
-- 커밋에는 그 동작이 바꾼 파일만 경로를 지정해 담는다. 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다.
-- author는 git 설정의 `user.name`, `user.email`이다. `--author`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다. 실행 환경이 트레일러 추가를 안내해도 이 규칙이 우선한다.
-- 작성자 모드: Conventional Commits `<type>(<scope>): <subject>` 형식, 한국어 50자 이내의 명사형 제목을 쓴다.
-- 사용자 모드: 같은 Conventional Commits 형식을 쓰되 제목과 본문의 설명은 사용자의 언어로 쓴다.
+- 커밋에는 그 동작이 실제로 바꾼 파일만 데이터 폴더 기준 경로로 지정해 담는다. managing-skills가 담는 파일은 `meta.yaml`, `index.yaml`, `routes.yaml` 가운데 바뀐 것이며, 작성자 모드 제거 동작에서 고친 문서는 같은 커밋에 넣는다. 작업 트리의 다른 변경, 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다. 경로를 지정한 `git commit`은 지정한 경로만 커밋한다.
 - 등록 변경 커밋에는 `meta.yaml`과, 같은 sync 실행으로 다시 만든 `index.yaml`, `routes.yaml`을 함께 넣는다.
+- author는 git 설정의 `user.name`, `user.email`이다. `--author`, `--no-verify`, `-a`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다. 실행 환경이 트레일러 추가를 안내해도 이 규칙이 우선한다.
+- 본문에는 대상 source의 전체 id를 한 줄에 하나씩 적는다(예: `pbakaus/impeccable`).
+- `data_home.py`가 만드는 커밋(처음 준비, 배포 목록 갱신)은 제목이 영어로 고정되어 있으며(위 "CLI: data_home.py") 아래 제목 규칙의 대상이 아니다.
+
+### 커밋 제목
+
+- 작성자 모드: Conventional Commits `<type>(<scope>): <subject>` 형식, 한국어 50자 이내의 명사형 종결 제목을 쓴다. 기본 형식은 다음과 같다. `<repo>`는 owner를 뺀 저장소 이름이다.
+
+  | 동작 | 제목 |
+  |---|---|
+  | 추가 | `feat(repo): <repo> source 추가` |
+  | 제거 | `chore(repo): <repo> source 제거` |
+  | 미처리 제거 여러 개 | `chore(repo): source <N>개 제거` |
+  | 최신화 | `chore(repo): source 최신화` |
+
+  글자 수는 `printf '%s' "<제목>" | wc -m`으로 센다. 50자를 넘으면 이름을 빼고 `feat(repo): 디자인 스킬 source 추가`, `chore(repo): 디자인 스킬 source 제거`처럼 쓴다.
+- 사용자 모드: 같은 Conventional Commits 형식(`feat(repo):`, `chore(repo):`)을 쓰되 제목과 본문의 설명은 사용자의 언어로 쓴다. 한국어 사용자에게는 위 표의 제목을 그대로 쓴다. 예: 영어 사용자의 추가는 `feat(repo): add <repo> source`.

@@ -22,6 +22,12 @@ from pathlib import Path
 
 import yaml
 
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+# 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
+SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+from common import git, is_user_mode, resolve_home  # noqa: E402
+
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"
 URL_FORMS = [
@@ -44,13 +50,14 @@ def parse_url(text: str) -> dict | None:
 
 
 def git_head(path: Path) -> str | None:
-    r = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 else None
+    try:
+        return git("rev-parse", "HEAD", cwd=path)
+    except subprocess.CalledProcessError:
+        return None
 
 
 def data_home(arg: str | None) -> Path:
-    raw = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
-    home = Path(raw).expanduser().resolve()
+    home = resolve_home(arg)
     if not (home / "meta.yaml").is_file():
         sys.exit(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.")
     return home
@@ -132,7 +139,7 @@ def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dic
 
 
 def status(home: Path) -> dict:
-    mode = "user" if (home / ".distributed").is_dir() else "author"
+    mode = "user" if is_user_mode(home) else "author"
     problems: list[str] = []
     declared, indexed = read_list(home, "", problems)
     local_registry = "local" if mode == "user" else "distributed"

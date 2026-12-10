@@ -1,10 +1,17 @@
 {
   "name": "design-router",
-  "description": "GitHub 디자인 스킬 저장소를 등록해 인덱싱하고, 디자인 요청을 등록된 스킬로 라우팅해 실행한다.",
+  "description": "GitHub 디자인 스킬 저장소를 등록해 인덱싱하고, 디자인 요청을 등록된 스킬로 라우팅해 실행한다. Indexes registered GitHub design skill repositories and routes design requests to the matching skill.",
   "keywords": ["design", "skills", "router"],
   "skills": "./skills/",
   "interface": {
     "developerName": "skitttles-berry",
-    "websiteURL": "https://github.com/skitttles-berry/design-router"
+    "websiteURL": "https://github.com/skitttles-berry/design-router",
+    "displayName": "Design Router",
+    "shortDescription": "디자인 요청을 등록된 디자인 스킬로 라우팅한다. Routes design requests to registered design skills.",
+    "defaultPrompt": [
+      "$design-router:using-design-skills 서비스 소개용 랜딩 페이지를 디자인해 주세요",
+      "$design-router:using-design-skills Design a pricing page for a SaaS product",
+      "$design-router:managing-skills status"
+    ]
   }
 }

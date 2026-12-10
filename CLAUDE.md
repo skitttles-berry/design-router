@@ -28,15 +28,20 @@ design-router/
 │   ├── .codex-plugin/plugin.json
 │   ├── skills/managing-skills/   ← source 추가, 제거, 최신화, 현황 스킬
 │   ├── skills/using-design-skills/ ← 디자인 요청을 등록 스킬로 라우팅해 실행하는 스킬
+│   ├── skills/using-design-skills/assets/compare.html ← 시안 비교 페이지 틀
 │   ├── scripts/
 │   │   ├── sync.py               ← 인덱스 생성
 │   │   ├── data_home.py          ← 데이터 폴더 준비, 배포 사본 갱신, 필요 시 내려받기
-│   │   └── AGENTS.md             ← 두 스크립트의 범위, 불변 조건, 테스트 기준
+│   │   ├── common.py             ← 다섯 스크립트가 함께 쓰는 공용 모듈
+│   │   └── AGENTS.md             ← 스크립트의 범위, 불변 조건, 테스트 기준
 │   └── docs/                     ← 실행 중에 읽는 규칙 문서
 │       ├── business-rules.md     ← 수집, 분야, 자동 호출, 요약, 우선순위, 데이터 폴더 모드 규칙
 │       ├── contracts.md          ← 데이터 폴더, meta.yaml, index.yaml, routes.yaml 형식, 스크립트 계약
 │       ├── security.md           ← 외부 저장소 텍스트 취급 원칙, 네트워크 접근
-│       └── engineering-notes.md  ← 저장소별 함정, 파서 동작 메커니즘
+│       ├── engineering-notes.md  ← 저장소별 함정, 파서 동작 메커니즘
+│       ├── environment.md        ← 필요한 도구, 증상과 해결, Codex 권한 설정
+│       └── first-setup.md        ← 데이터 폴더 처음 준비의 확인 문구와 절차
+├── tests/                        ← 자동 테스트 (플러그인 폴더 밖, 표준 라이브러리 unittest)
 └── repo/                         ← 작성자의 데이터 폴더 (배포 목록 원본 + clone)
     └── AGENTS.md                 ← 작성자 데이터 폴더의 경계
 ```
@@ -46,7 +51,7 @@ design-router/
 - `repo/index.yaml`과 `repo/routes.yaml`은 손으로 고치지 않는다. `uv run plugins/design-router/scripts/sync.py --home repo`만 이 두 파일을 기록한다.
 - `repo/<owner>/<repo>/` clone은 수정하지 않는다. upstream 미러이며 sync가 `reset --hard`로 로컬 변경을 덮어쓴다.
 - 입력이 같으면 sync 출력은 바이트 단위로 같아야 한다. 파일 시스템 순회 결과는 반드시 정렬한다.
-- 의존성은 PEP 723 인라인 `pyyaml>=6` 하나만 쓴다.
+- 의존성은 PEP 723 인라인 `pyyaml>=6` 하나만 쓴다. 테스트는 표준 라이브러리만 쓴다.
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 복사된다. 스킬은 실행 중에 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 읽지 않는다.
 - 커밋 메시지는 Conventional Commits 형식의 한국어 50자 이내 명사형 제목을 쓰고, `Co-Authored-By` 같은 트레일러를 붙이지 않는다.
 
@@ -58,10 +63,12 @@ design-router/
 - `sync.py`의 추출 규칙을 바꿀 때: `plugins/design-router/docs/business-rules.md`의 해당 규칙, `plugins/design-router/docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다. 인덱스 형식을 바꾸면 version 값을 올린다.
 - `data_home.py`나 데이터 폴더 구성을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "데이터 폴더", "CLI: data_home.py", `plugins/design-router/docs/business-rules.md`의 데이터 폴더 모드 규칙
 - source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-skills` 스킬을 쓴다. 손으로 고칠 때는 `plugins/design-router/docs/engineering-notes.md`의 배포용 사본 함정, `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴, `docs/operations.md`를 본다.
+- 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 `common.py`에 두며, import 전에 `__pycache__`를 막는 순서를 지킨다.
+- 스킬이나 플러그인 `docs/`를 고칠 때: 스킬은 규칙 문서를 절 제목으로 가리켜 필요한 절만 읽는다. 절 제목을 바꾸거나 절을 옮기면 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다.
 - `managing-skills` 스킬을 고칠 때: `plugins/design-router/skills/managing-skills/SKILL.md`, 같은 폴더의 `references/`
 - `using-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/using-design-skills/SKILL.md`, 같은 폴더의 `references/`, `plugins/design-router/docs/security.md`의 라우터 신뢰 규칙. 보조 스크립트의 호출 형식과 종료 코드는 `plugins/design-router/docs/contracts.md`가 계약이다.
 - 플러그인을 고친 뒤 설치본에 반영할 때: `docs/operations.md`의 플러그인 개발 흐름
-- 검증할 때: 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
+- 검증할 때: 자동 테스트 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`가 통과해야 한다. sync는 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
 
 ## 문제 처리
 

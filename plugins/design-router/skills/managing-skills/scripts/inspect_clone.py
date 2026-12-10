@@ -17,27 +17,14 @@ import os
 import sys
 from pathlib import Path
 
-import yaml
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+# 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
+SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+# sync.py와 같은 함수로 SKILL.md를 고르고 frontmatter를 읽어야 이름 판정이 sync 결과와 일치한다.
+from common import parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
 
 DESC_MAX = 120
-
-
-def parse_frontmatter(text: str) -> dict:
-    # 플러그인 scripts/sync.py의 parse_frontmatter와 같은 동작이어야 이름 판정이 sync 결과와 일치한다.
-    if not text.startswith("---"):
-        return {}
-    end = text.find("\n---", 3)
-    if end == -1:
-        return {}
-    try:
-        data = yaml.safe_load(text[3:end])
-    except yaml.YAMLError:
-        data = {}
-        for line in text[3:end].splitlines():
-            key, sep, value = line.partition(":")
-            if sep and not line.startswith((" ", "\t")):
-                data[key.strip()] = value.strip().strip("'\"")
-    return data if isinstance(data, dict) else {}
 
 
 def all_skill_files(root: Path) -> list[Path]:
@@ -47,21 +34,6 @@ def all_skill_files(root: Path) -> list[Path]:
         if "SKILL.md" in filenames:
             found.append(Path(dirpath, "SKILL.md"))
     return sorted(found)
-
-
-def glob_skill_files(root: Path, includes: list[str], excludes: list[str], warnings: list[str]) -> list[Path]:
-    # 플러그인 scripts/sync.py의 index()와 같은 집합 연산과 경고 조건을 따른다.
-    included = {p for pattern in includes for p in root.glob(pattern)}
-    excluded = set()
-    for pattern in excludes:
-        hits = set(root.glob(pattern))
-        if not hits:
-            warnings.append(f"warn: exclude {pattern} 에 맞는 파일 없음")
-        excluded |= hits
-    files = sorted(included - excluded)
-    if not files:
-        warnings.append("warn: include 에 맞는 SKILL.md 없음")
-    return files
 
 
 def describe(root: Path, f: Path) -> dict:
@@ -83,17 +55,16 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="JSON으로 출력")
     args = ap.parse_args()
 
-    home = Path(args.home or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router").expanduser()
     # 절대 경로는 그대로 쓴다. Path의 / 연산은 오른쪽이 절대 경로이면 왼쪽을 버린다.
-    root = (home / args.clone).resolve()
+    root = (resolve_home(args.home) / args.clone).resolve()
     if not root.is_dir():
         sys.exit(f"error: clone 경로가 디렉토리가 아닙니다: {args.clone}")
     if args.exclude and not args.include:
         sys.exit("error: --exclude 는 --include 와 함께 써야 합니다.")
 
-    warnings: list[str] = []
     mode = "glob" if args.include else "all"
-    files = glob_skill_files(root, args.include, args.exclude, warnings) if args.include else all_skill_files(root)
+    files, problems = select_skill_files(root, args.include, args.exclude) if args.include else (all_skill_files(root), [])
+    warnings = [f"warn: {p}" for p in problems]
     skills = [describe(root, f) for f in files]
 
     by_name: dict[str, list[str]] = {}

@@ -25,8 +25,10 @@ from pathlib import Path
 
 import yaml
 
-# 데이터 폴더와 그 안의 파일 경로는 main()이 인자를 읽어 정한다.
-REPO_DIR = META = INDEX = ROUTES = Path()
+sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from common import INDEX_VERSION, ROUTES_VERSION, git, git_error, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+
 HEADER = """\
 # 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
 # - sources[].commit 은 인덱싱한 clone 의 HEAD 다.
@@ -47,42 +49,39 @@ ROUTES_HEADER = """\
 SUMMARY_MAX = 200
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
 KEY_EXTS = {".md", ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".yaml", ".yml", ".json", ".toml"}
+REQUIRED = ("id", "url", "include")
 
 
-def git(*args: str, cwd: Path | None = None) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
-    ).stdout.strip()
+class SyncError(Exception):
+    """main()이 stderr의 error: 한 줄과 종료 코드 1로 바꾸는 실패. 생성 파일을 쓰기 전에만 낸다."""
 
 
-def fetch(src: dict) -> None:
-    dest = REPO_DIR / src["id"]
+def warn(message: str) -> None:
+    print(f"warn: {message}", file=sys.stderr)
+
+
+def run_git(home: Path, src: dict, op: str, *args: str) -> str:
+    """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 SyncError로 올린다."""
+    dest = home / src["id"]
+    try:
+        return git(op, *args, cwd=None if op == "clone" else dest)
+    except subprocess.CalledProcessError as e:
+        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {git_error(e)}") from None
+    except OSError as e:
+        # git이 설치되지 않았거나 실행할 수 없을 때도 traceback 대신 한 줄로 알린다.
+        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {e}") from None
+
+
+def fetch(home: Path, src: dict) -> None:
+    dest = home / src["id"]
     branch = src.get("branch", "main")
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        git("clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
+        run_git(home, src, "clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
         return
     # clone은 upstream 미러이므로 로컬 변경을 보존하지 않는다(force push에도 대응).
-    git("fetch", "--depth", "1", "origin", branch, cwd=dest)
-    git("reset", "--hard", "FETCH_HEAD", cwd=dest)
-
-
-def parse_frontmatter(text: str) -> dict:
-    if not text.startswith("---"):
-        return {}
-    end = text.find("\n---", 3)
-    if end == -1:
-        return {}
-    try:
-        data = yaml.safe_load(text[3:end])
-    except yaml.YAMLError:
-        # 따옴표 없는 콜론 등으로 YAML이 깨진 frontmatter: key: value 한 줄씩 읽는다.
-        data = {}
-        for line in text[3:end].splitlines():
-            key, sep, value = line.partition(":")
-            if sep and not line.startswith((" ", "\t")):
-                data[key.strip()] = value.strip().strip("'\"")
-    return data if isinstance(data, dict) else {}
+    run_git(home, src, "fetch", "--depth", "1", "origin", branch)
+    run_git(home, src, "reset", "--hard", "FETCH_HEAD")
 
 
 def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
@@ -161,11 +160,11 @@ def optional(value) -> str | None:
     return str(value) if value not in (None, "") else None
 
 
-def demo_file(skill_dir: Path, name: str) -> str | None:
+def demo_file(home: Path, skill_dir: Path, name: str) -> str | None:
     # MengTo 일부 스킬은 demo/ 대신 스킬 디렉토리 바로 아래에 미리보기 파일을 둔다.
     for p in (skill_dir / "demo" / name, skill_dir / name):
         if p.is_file():
-            return str(p.relative_to(REPO_DIR))
+            return str(p.relative_to(home))
     return None
 
 
@@ -174,54 +173,47 @@ def group_map(meta: dict) -> dict[str, str]:
     for group, cats in (meta.get("category_groups") or {}).items():
         for cat in cats:
             if cat in groups:
-                print(f"warn: 분야 {cat} 가 여러 그룹에 있음 ({groups[cat]}, {group})", file=sys.stderr)
+                warn(f"분야 {cat} 가 여러 그룹에 있음 ({groups[cat]}, {group})")
                 continue
             groups[cat] = group
     return groups
 
 
-def index(src: dict, groups: dict[str, str]) -> list[dict]:
-    root = REPO_DIR / src["id"]
-    included = {p for pattern in src["include"] for p in root.glob(pattern)}
-    excluded = set()
-    for pattern in src.get("exclude", []):
-        hits = set(root.glob(pattern))
-        if not hits:
-            print(f"warn: {src['id']}: exclude {pattern} 에 맞는 파일 없음", file=sys.stderr)
-        excluded |= hits
-    files = sorted(included - excluded)
-    if not files:
-        print(f"warn: {src['id']}: include 에 맞는 SKILL.md 없음", file=sys.stderr)
-    skills = []
-    for f in files:
-        text = f.read_text(encoding="utf-8")
-        fm = parse_frontmatter(text)
-        name = str(fm.get("name") or f.parent.name)
-        desc = " ".join(str(fm.get("description") or "").split())
-        if not desc:
-            print(f"warn: {f.relative_to(REPO_DIR)}: description 없음", file=sys.stderr)
-        cat = category(src, str(f.parent.relative_to(root)))
-        if not cat:
-            print(f"warn: {f.relative_to(REPO_DIR)}: 분야 없음", file=sys.stderr)
-        iface, policy = openai_meta(f.parent)
-        skill = {
-            "id": f"{src['id']}/{name}",
-            "name": name,
-            "path": str(f.parent.relative_to(REPO_DIR)),
-            "category": optional(cat),
-            "group": groups.get(cat),
-            "invocation": invocation(fm, policy),
-            "description": desc,
-            "short_description": optional(iface.get("short_description")),
-            "default_prompt": optional(iface.get("default_prompt")),
-            "argument_hint": optional(fm.get("argument-hint")),
-            "subcommands": subcommands(text),
-            "mentions_keys": mentions_keys(f.parent),
-            "preview": demo_file(f.parent, "preview.jpg"),
-            "demo_prompt": demo_file(f.parent, "PROMPT.md"),
-        }
-        skills.append({k: v for k, v in skill.items() if v not in (None, [])})
-    return skills
+def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
+    text = f.read_text(encoding="utf-8")
+    fm = parse_frontmatter(text)
+    name = str(fm.get("name") or f.parent.name)
+    desc = " ".join(str(fm.get("description") or "").split())
+    if not desc:
+        warn(f"{f.relative_to(home)}: description 없음")
+    cat = category(src, str(f.parent.relative_to(home / src["id"])))
+    if not cat:
+        warn(f"{f.relative_to(home)}: 분야 없음")
+    iface, policy = openai_meta(f.parent)
+    skill = {
+        "id": f"{src['id']}/{name}",
+        "name": name,
+        "path": str(f.parent.relative_to(home)),
+        "category": optional(cat),
+        "group": groups.get(cat),
+        "invocation": invocation(fm, policy),
+        "description": desc,
+        "short_description": optional(iface.get("short_description")),
+        "default_prompt": optional(iface.get("default_prompt")),
+        "argument_hint": optional(fm.get("argument-hint")),
+        "subcommands": subcommands(text),
+        "mentions_keys": mentions_keys(f.parent),
+        "preview": demo_file(home, f.parent, "preview.jpg"),
+        "demo_prompt": demo_file(home, f.parent, "PROMPT.md"),
+    }
+    return {k: v for k, v in skill.items() if v not in (None, [])}
+
+
+def index(home: Path, src: dict, groups: dict[str, str]) -> list[dict]:
+    files, problems = select_skill_files(home / src["id"], src["include"], src.get("exclude") or [])
+    for problem in problems:
+        warn(f"{src['id']}: {problem}")
+    return [skill_entry(home, src, f, groups) for f in files]
 
 
 def route(skill: dict, priority: int) -> dict:
@@ -248,30 +240,17 @@ def dump(path: Path, header: str, data: dict) -> None:
     path.write_text(header + body, encoding="utf-8")
 
 
-def resolve_home(arg: str | None) -> Path:
-    home = arg or os.environ.get("DESIGN_ROUTER_HOME") or "~/.design-router"
-    return Path(home).expanduser().resolve()
-
-
-def distributed_ids() -> set[str]:
+def distributed_ids(home: Path) -> set[str]:
     # 사용자 모드에서 배포 사본의 source clone은 필요 시 내려받으므로 미등록 clone이 아니다.
-    path = REPO_DIR / ".distributed" / "meta.yaml"
+    path = home / ".distributed" / "meta.yaml"
     if not path.is_file():
         return set()
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return {s["id"] for s in data.get("sources") or []}
 
 
-def main() -> None:
-    global REPO_DIR, META, INDEX, ROUTES
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--home")
-    args, _ = parser.parse_known_args()
-    offline = args.offline
-    REPO_DIR = resolve_home(args.home)
-    META, INDEX, ROUTES = (REPO_DIR / n for n in ("meta.yaml", "index.yaml", "routes.yaml"))
-    meta = yaml.safe_load(META.read_text(encoding="utf-8"))
+def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
+    """source마다 clone을 맞추고 인덱싱해 (index 항목, routes 항목, 고유 스킬 id 수)를 돌려준다."""
     seen: dict[str, str] = {}
     names: dict[str, str] = {}
     groups = group_map(meta)
@@ -279,36 +258,78 @@ def main() -> None:
     sources, routes = [], []
     for src in meta.get("sources") or []:
         if not offline:
-            fetch(src)
-        commit = git("rev-parse", "HEAD", cwd=REPO_DIR / src["id"])
+            fetch(home, src)
+        elif not (home / src["id"]).is_dir():
+            raise SyncError(f"{src['id']}: clone 없음 ({home / src['id']}), --offline 없이 실행하면 내려받음")
+        commit = run_git(home, src, "rev-parse", "HEAD")
         priority = int(src.get("priority", 0))
-        skills = index(src, groups)
+        skills = index(home, src, groups)
         for s in skills:
             if "category" in s and "group" not in s:
                 ungrouped.add(s["category"])
             if s["id"] in seen:
-                print(f"warn: 스킬 id 중복 {s['id']} ({seen[s['id']]}, {s['path']})", file=sys.stderr)
+                warn(f"스킬 id 중복 {s['id']} ({seen[s['id']]}, {s['path']})")
             seen[s["id"]] = s["path"]
             if names.setdefault(s["name"], src["id"]) != src["id"]:
-                print(f"warn: 스킬 이름 중복 {s['name']} ({names[s['name']]}, {src['id']})", file=sys.stderr)
+                warn(f"스킬 이름 중복 {s['name']} ({names[s['name']]}, {src['id']})")
             routes.append(route(s, priority))
         sources.append({"id": src["id"], "commit": commit, "priority": priority, "skills": skills})
         print(f"{src['id']}: {len(skills)} skills @ {commit[:7]}")
 
     for cat in sorted(ungrouped):
-        print(f"warn: 분야 {cat} 가 category_groups 에 없음", file=sys.stderr)
+        warn(f"분야 {cat} 가 category_groups 에 없음")
+    return sources, routes, len(seen)
 
-    known = {s["id"] for s in meta.get("sources") or []} | distributed_ids()
-    for d in sorted(REPO_DIR.glob("*/*/")):
+
+def warn_unknown_clones(home: Path, meta: dict) -> None:
+    known = {s["id"] for s in meta.get("sources") or []} | distributed_ids(home)
+    for d in sorted(home.glob("*/*/")):
         # .git, .distributed 같은 점 폴더는 clone이 아니다.
         if d.parent.name.startswith(".") or d.name.startswith("."):
             continue
         if f"{d.parent.name}/{d.name}" not in known:
-            print(f"warn: meta.yaml 에 없는 clone {d.relative_to(REPO_DIR)}", file=sys.stderr)
+            warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
-    dump(INDEX, HEADER, {"version": 2, "sources": sources})
-    dump(ROUTES, ROUTES_HEADER, {"version": 1, "skills": routes})
-    print(f"total: {len(seen)} skills")
+
+def load_meta(home: Path) -> dict:
+    """데이터 폴더 meta.yaml을 읽고, 인덱싱 전에 sources 항목의 필수 필드를 확인한다."""
+    path = home / "meta.yaml"
+    try:
+        meta = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {e.strerror or e}") from None
+    except (ValueError, yaml.YAMLError) as e:
+        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+    if not isinstance(meta, dict):
+        raise SyncError(f"meta.yaml 의 최상위가 매핑이 아님 ({path})")
+    sources = meta.get("sources") or []
+    if not isinstance(sources, list):
+        raise SyncError(f"meta.yaml 의 sources 가 목록이 아님 ({path})")
+    for i, src in enumerate(sources, 1):
+        if not isinstance(src, dict):
+            raise SyncError(f"meta.yaml 의 sources {i}번째 항목이 매핑이 아님 ({path})")
+        for field in REQUIRED:
+            if src.get(field) is None:
+                raise SyncError(f"meta.yaml 의 sources {i}번째 항목에 필수 필드 {field} 없음 ({path})")
+    return meta
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--home")
+    args = parser.parse_args()
+    home = resolve_home(args.home)
+    try:
+        meta = load_meta(home)
+        sources, routes, total = index_sources(home, meta, args.offline)
+    except SyncError as e:
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
+    warn_unknown_clones(home, meta)
+    dump(home / "index.yaml", HEADER, {"version": INDEX_VERSION, "sources": sources})
+    dump(home / "routes.yaml", ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})
+    print(f"total: {total} skills")
 
 
 if __name__ == "__main__":
