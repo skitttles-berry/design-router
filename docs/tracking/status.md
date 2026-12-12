@@ -8,7 +8,7 @@
 - 경고: 이름 중복, 분야 없음, exclude 결과 없음 추가.
 - source 관리 스킬 `managing-design-skills`: 주소로 추가, 제거, 전체 최신화, 현황 출력, meta.yaml에 직접 적어 둔 변경의 마무리. 동작마다 확인을 한 번 받고 커밋까지 한다.
 - 공통 그룹: 저장소 고유 분야를 meta.yaml `category_groups`의 그룹으로 묶어 index.yaml과 routes.yaml에 `group` 필드로 기록.
-- 라우터 스킬 `using-design-skills`: 직접 부르면 디자인 요청에 맞는 등록 스킬을 찾아 실행한다. 제작 요청은 서로 다른 방향의 시안을 만들어 선택받은 뒤 최종 디자인을 만든다. 읽기 전용 검색 스크립트 `find_skills.py` 포함. 플러그인으로 설치해 어느 프로젝트에서나 쓴다.
+- 라우터 스킬 `using-design-skills`: 디자인 요청이면 자동으로 실행되어(직접 부를 수도 있다, 0015) 요청에 맞는 등록 스킬을 찾아 실행한다. 제작 요청은 서로 다른 방향의 시안을 만들어 선택받은 뒤 최종 디자인을 만든다. 읽기 전용 검색 스크립트 `find_skills.py` 포함. 플러그인으로 설치해 어느 프로젝트에서나 쓴다.
 - 플러그인 배포: 두 스킬, `sync.py`, 실행 중에 읽는 규칙 문서를 `plugins/design-router/`로 옮기고, Claude Code와 Codex의 정의 파일과 저장소 최상위 마켓플레이스 두 개를 더했다. 두 스킬은 `/design-router:<스킬 이름>`(Codex `$design-router:<스킬 이름>`)으로 부르며, 사용자 전역 스킬 폴더의 링크가 필요 없다.
 - 데이터 폴더: 모든 스크립트가 `--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 데이터 폴더를 정한다. `.distributed/`가 없으면 작성자 모드(작성자의 `repo/`), 있으면 사용자 모드다. 보조 스크립트 `data_home.py`가 사용자 모드의 처음 준비(목록 파일만 받음), 배포 사본 갱신(사용자 목록의 중복 항목 정리 포함), 필요 시 내려받기(기록된 커밋의 스킬 폴더만)를 맡는다.
 - 두 목록 검색: `find_skills.py`가 배포 사본과 사용자 목록을 함께 읽고 항목에 `registry`를 붙인다. managing-design-skills의 현황 스크립트도 두 목록을 나눠 보여 준다.

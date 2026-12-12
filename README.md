@@ -15,12 +15,12 @@ codex plugin marketplace add skitttles-berry/design-router
 codex plugin add design-router@design-router
 ```
 
-Example: `/design-router:using-design-skills Design a landing page for a cafe` (in Codex, `$design-router:using-design-skills ...`). The skill answers in your language. git and [uv](https://docs.astral.sh/uv/) are required. Codex needs a permission profile; see `plugins/design-router/docs/environment.md`. The rest of this README and the project documents are in Korean.
+Ask for any design work, for example "Design a landing page for a cafe", and the router skill runs automatically. You can also call it by name: `/design-router:using-design-skills ...` (in Codex, `$design-router:using-design-skills ...`). The skill answers in your language. git and [uv](https://docs.astral.sh/uv/) are required. Codex needs a permission profile; see `plugins/design-router/docs/environment.md`. The rest of this README and the project documents are in Korean.
 
 ## 빠른 시작
 
 1. git과 uv를 설치하고 아래 "설치"대로 플러그인을 설치한다. Codex이면 "설치"의 Codex 권한 설정도 한다.
-2. 디자인할 프로젝트 폴더에서 `/design-router:using-design-skills <요청>`을 부른다. 처음 부를 때 데이터 폴더 준비를 한 번 확인받는다.
+2. 디자인할 프로젝트 폴더에서 디자인 요청을 한다(예: "카페 랜딩 페이지 만들어줘"). 스킬이 자동으로 실행되며, `/design-router:using-design-skills <요청>`으로 직접 불러도 된다. 처음 실행될 때 데이터 폴더 준비를 한 번 확인받는다.
 3. 스킬이 시안 여러 개를 만들고 비교 페이지와 함께 보여 준다. 하나를 고르면(섞거나 전부 거절해도 된다) 실제 위치에 최종 디자인을 만든다.
 
 무엇을 요청할지 모르면 요청 없이 `/design-router:using-design-skills`만 불러 안내를 본다.
@@ -112,7 +112,7 @@ Claude Code와 Codex에서 같은 스킬을 쓴다. 이름으로 부를 때만 �
 
 ### 디자인 작업 (using-design-skills 스킬)
 
-디자인할 프로젝트 폴더에서 부른다. 직접 부를 때만 동작하며, 일반 디자인 요청에는 끼어들지 않는다.
+디자인할 프로젝트 폴더에서 쓴다. 이름으로 부르지 않아도 디자인 요청(화면, 페이지, 브랜드, 모션 등을 만들거나 바꾸는 요청, UI 검토와 다듬기)이면 자동으로 실행된다. 이름으로 직접 부를 수도 있다. 자동으로 실행되었을 때 데이터 폴더 준비를 거절하면 이 플러그인 없이 요청을 처리한다.
 
 ```
 /design-router:using-design-skills 카페 랜딩 페이지를 따뜻한 분위기로 만들어줘
