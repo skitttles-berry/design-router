@@ -52,7 +52,7 @@ source 추가, 제거, 최신화는 `managing-design-skills` 스킬로 한다. �
 
 ## 디자인 작업
 
-디자인 작업은 라우터 스킬 `using-design-skills`로 한다. 디자인할 프로젝트 폴더에서 디자인 요청을 하면 이름으로 부르지 않아도 자동으로 실행되며, 이름으로 직접 부를 수도 있다. 절차 상세는 `plugins/design-router/skills/using-design-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
+디자인 작업은 라우터 스킬 `using-design-skills`로 한다. 디자인할 프로젝트 폴더에서 직접 부를 때만 동작한다. 절차 상세는 `plugins/design-router/skills/using-design-skills/SKILL.md`와 같은 폴더의 `references/`에 있다.
 
 ```
 /design-router:using-design-skills <요청>     (Claude Code)

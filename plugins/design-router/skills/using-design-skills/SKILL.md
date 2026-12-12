@@ -1,6 +1,6 @@
 ---
 name: using-design-skills
-description: design-router에 등록된 외부 디자인 스킬 가운데 요청에 맞는 스킬을 인덱스에서 찾아 실행하는 디자인 라우터. 디자인 요청이면 이름으로 부르지 않아도 쓴다. 화면, 웹 페이지, 랜딩 페이지, 대시보드, 앱 UI, 컴포넌트, 브랜드, 로고, 일러스트, 3D, 모션과 애니메이션, 디자인 시스템을 새로 만들거나 크게 바꾸는 요청과, UI와 시각 디자인의 검토, 점검, 다듬기, 작은 수정이 대상이다. 제작 요청은 기본으로 서로 다른 방향의 시안 3개를 만들고, 사용자가 고른 시안으로 최종 디자인을 완성한다. /design-router:using-design-skills, $design-router:using-design-skills로 직접 부를 수도 있다. Use for any design request even when this skill is not named: building or redesigning a UI, web page, landing page, dashboard, app screen, component, brand, logo, illustration, 3D, motion, or design system, and reviewing, auditing, or polishing visual or UI design. Not for non-design work such as backend logic, data processing, or general writing.
+description: design-router에 등록된 외부 디자인 스킬 가운데 요청에 맞는 스킬을 인덱스에서 찾아 실행하는 라우터. 제작 요청은 기본으로 서로 다른 방향의 시안 3개를 만들고, 사용자가 고른 시안으로 최종 디자인을 완성한다. 사용자가 이 스킬을 이름으로 부르거나(/design-router:using-design-skills, $design-router:using-design-skills, using-design-skills) "디자인 스킬 찾아서 해줘", "등록된 디자인 스킬로 해줘", "등록된 디자인 스킬 중에 골라서 만들어 줘"처럼 이 스킬을 직접 가리킬 때만 쓴다. English triggers, only when the user explicitly points at this skill - "use my registered design skills", "route this to a design skill", "find a registered design skill for this", "/design-router:using-design-skills", "$design-router:using-design-skills". 이 스킬을 가리키지 않는 일반 디자인 요청(화면을 만들어 달라, 랜딩 페이지를 디자인해 달라, UI를 다듬어 달라 등)에는 쓰지 않는다. Do not use for ordinary design requests that do not name or point at this skill.
 ---
 
 # using-design-skills
@@ -13,8 +13,6 @@ design-router가 인덱싱한 외부 디자인 스킬(등록 스킬) 가운데 �
 /design-router:using-design-skills <요청>     (Claude Code)
 $design-router:using-design-skills <요청>     (Codex)
 ```
-
-이름으로 부르지 않아도 디자인 요청이면 이 스킬이 자동으로 실행된다(자동 실행). 자동 실행과 이름으로 부른 경우는 같은 절차를 따르며, 제작 요청이면 자동 실행에서도 기본으로 시안 3개를 만든다. 다른 점은 둘뿐이다. 처음 준비를 거절했을 때(`../../docs/first-setup.md`의 "확인")와, 디자인과 무관한 요청일 때("2. 의도 파악")다.
 
 요청에는 기본 절차를 바꾸는 지시를 함께 적을 수 있다. 예: "시안 5개", "시안 없이 바로", "impeccable로", "시안도 전체 화면으로", "이번에는 이미지 생성 써도 돼", "끝나면 시안 지워줘". 요청에 적힌 지시는 이 문서의 기본 절차보다 우선한다.
 
@@ -127,7 +125,7 @@ uv run <스킬 폴더>/../../scripts/data_home.py ensure <스킬 id>... [--extra
 
 ### 안내형 요청
 
-요청이 디자인 작업을 시키지 않고 이 스킬의 쓰임새나 등록 스킬 자체를 물으면 안내형으로 다룬다. 요청이 비어 있거나, 어떤 스킬이 있는지 묻거나, 어떤 스킬이 맞는지만 묻는 경우다. 대상 프로젝트의 디자인을 검토, 점검, 조사해 달라는 요청은 질문의 모양이어도 실행형이다. 안내형은 등록 스킬을 실행하지 않고, 시안을 만들지 않고, 스킬을 내려받지 않는다(`ensure`를 쓰지 않는다).
+이 스킬을 이름으로 불렀지만 요청이 디자인 작업을 시키지 않고 이 스킬의 쓰임새나 등록 스킬 자체를 물으면 안내형으로 다룬다. 요청이 비어 있거나, 어떤 스킬이 있는지 묻거나, 어떤 스킬이 맞는지만 묻는 경우다. 대상 프로젝트의 디자인을 검토, 점검, 조사해 달라는 요청은 질문의 모양이어도 실행형이다. 안내형은 등록 스킬을 실행하지 않고, 시안을 만들지 않고, 스킬을 내려받지 않는다(`ensure`를 쓰지 않는다).
 
 | 종류 | 예 | 답 |
 |---|---|---|
@@ -140,7 +138,7 @@ uv run <스킬 폴더>/../../scripts/data_home.py ensure <스킬 id>... [--extra
 - 안내에서 요청을 기다리는 것은 멈춤 규칙 1에 해당한다. 새 멈춤이 아니다.
 - "5. 결과 보고" 양식을 쓰지 않는다. 처음 준비나 배포 사본 갱신처럼 데이터 폴더에 일어난 일이 있으면 "데이터" 줄만 덧붙인다.
 
-**디자인과 무관한 요청**(백엔드 로직, 데이터 처리, 일반 문서 작성 등): 이름으로 불렀으면 이 스킬의 범위 밖이라고 알리고 끝낸다. 자동 실행이면 알리지 않고 이 스킬을 쓰지 않으며, 요청을 일반 방식으로 처리한다.
+**디자인과 무관한 요청**(백엔드 로직, 데이터 처리, 일반 문서 작성 등)은 이 스킬의 범위 밖이라고 알리고 끝낸다.
 
 ### 멈춤 규칙
 
@@ -244,7 +242,7 @@ Codex에서 실행 중이면 `../../docs/environment.md`의 "예시를 실제 �
 
 ## 범위 밖
 
-다음은 이 스킬이 하지 않는다. 이름으로 불렀을 때 요청을 받으면 범위 밖이라고 알린다. 자동 실행이면 이 스킬을 쓰지 않는다.
+다음은 이 스킬이 하지 않는다. 요청을 받으면 범위 밖이라고 알린다.
 
 - 디자인과 무관한 작업
 - 등록 목록의 추가, 제거, 최신화(managing-design-skills의 일). 등록 스킬을 둘러보거나 추천받는 것은 범위 안이며 안내형 요청으로 답한다.
