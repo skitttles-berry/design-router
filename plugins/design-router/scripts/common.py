@@ -1,4 +1,4 @@
-"""플러그인 스크립트 공용 함수: 데이터 폴더와 모드, SKILL.md 선택과 frontmatter, git 실행.
+"""플러그인 스크립트 공용 함수: 데이터 폴더와 모드, 합쳐진 등록 목록, SKILL.md 선택과 frontmatter, git 실행.
 
 단독 실행용이 아니며 PEP 723 헤더가 없다. 부르는 스크립트가 sys.dont_write_bytecode를 켜고
 이 폴더의 실제 경로를 sys.path 앞에 넣은 뒤 import하므로 플러그인 폴더에 __pycache__가 생기지 않는다.
@@ -7,6 +7,7 @@
 import os
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -24,6 +25,66 @@ def resolve_home(arg: str | None) -> Path:
 
 def is_user_mode(home: Path) -> bool:
     return (home / ".distributed").is_dir()
+
+
+class ListError(Exception):
+    """목록 파일 하나를 읽을 수 없다. 읽으려던 경로와 데이터 폴더 모드를 담는다."""
+
+    def __init__(self, path: Path, mode: str, detail: str):
+        super().__init__(f"{path} 을 읽을 수 없습니다 ({detail})")
+        self.path, self.mode = path, mode
+
+
+class Registry(NamedTuple):
+    mode: str  # "author" 또는 "user"
+    meta: dict  # 그룹 대응과 source 주소를 읽는 meta. 사용자 모드에서는 배포 사본의 meta다.
+    sources: list  # [(목록 종류, index source)]. 목록 종류는 "distributed" 또는 "local"이다.
+    routes: list  # [(목록 종류, routes 항목)]
+
+
+def read_list(folder: Path, mode: str) -> tuple[dict, dict, dict]:
+    """folder의 meta.yaml, index.yaml, routes.yaml을 읽는다. 하나라도 읽을 수 없으면 ListError다."""
+    loaded = []
+    for name in LIST_FILES:
+        path = folder / name
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("최상위가 매핑이 아님")
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            raise ListError(path, mode, f"{type(e).__name__}: {e}") from e
+        loaded.append(data)
+    return loaded[0], loaded[1], loaded[2]
+
+
+def load_registry(home: Path) -> Registry:
+    """데이터 폴더의 목록을 모드에 맞게 합쳐 돌려준다.
+
+    사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source id가 다시 나오면 앞의 것이 이긴다.
+    GitHub의 owner/repo는 대소문자를 구분하지 않으므로 id 비교도 대소문자를 무시한다.
+    사용자 목록의 routes 항목은 남은 source의 스킬만 남긴다.
+    """
+    user = is_user_mode(home)
+    mode = "user" if user else "author"
+    lists = [("distributed", home / ".distributed"), ("local", home)] if user else [("distributed", home)]
+    meta, sources, routes = {}, [], []
+    seen: set[str] = set()
+    for registry, folder in lists:
+        list_meta, index, list_routes = read_list(folder, mode)
+        if registry == "distributed":
+            meta = list_meta
+        kept = []
+        for src in index.get("sources") or []:
+            if str(src.get("id")).lower() not in seen:
+                seen.add(str(src.get("id")).lower())
+                kept.append(src)
+        sources += [(registry, s) for s in kept]
+        if registry == "distributed":
+            routes += [(registry, r) for r in list_routes.get("skills") or []]
+        else:
+            ids = {str(sk.get("id")).lower() for s in kept for sk in s.get("skills") or []}
+            routes += [(registry, r) for r in list_routes.get("skills") or [] if str(r.get("id")).lower() in ids]
+    return Registry(mode, meta, sources, routes)
 
 
 def parse_frontmatter(text: str) -> dict:

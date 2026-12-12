@@ -246,7 +246,7 @@ def distributed_ids(home: Path) -> set[str]:
     if not path.is_file():
         return set()
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {s["id"] for s in data.get("sources") or []}
+    return {s["id"].lower() for s in data.get("sources") or []}
 
 
 def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
@@ -282,12 +282,13 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
 
 
 def warn_unknown_clones(home: Path, meta: dict) -> None:
-    known = {s["id"] for s in meta.get("sources") or []} | distributed_ids(home)
+    # GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 비교한다.
+    known = {s["id"].lower() for s in meta.get("sources") or []} | distributed_ids(home)
     for d in sorted(home.glob("*/*/")):
         # .git, .distributed 같은 점 폴더는 clone이 아니다.
         if d.parent.name.startswith(".") or d.name.startswith("."):
             continue
-        if f"{d.parent.name}/{d.name}" not in known:
+        if f"{d.parent.name}/{d.name}".lower() not in known:
             warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
 

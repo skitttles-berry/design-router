@@ -17,3 +17,4 @@
 | 0013 | [라우터는 안내형 요청에 답하고 시안 비교와 정리를 돕는다](0013-guidance-requests-and-draft-cleanup.md) |
 | 0014 | [등록 관리 스킬의 이름을 managing-design-skills로 바꾼다](0014-rename-managing-design-skills.md) |
 | 0015 | [라우터는 요청마다 등록 스킬 여러 개를 연계한다](0015-skill-chaining.md) |
+| 0016 | [합쳐진 등록 목록은 공용 모듈 하나가 읽는다](0016-merged-registry-module.md) |

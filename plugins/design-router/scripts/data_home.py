@@ -33,7 +33,10 @@ import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import INDEX_VERSION, LIST_FILES, ROUTES_VERSION, git, git_error, git_ok, is_user_mode, resolve_home  # noqa: E402
+from common import (  # noqa: E402
+    INDEX_VERSION, LIST_FILES, ROUTES_VERSION, ListError, git, git_error, git_ok, is_user_mode, load_registry,
+    resolve_home,
+)
 
 DEFAULT_DIST = "https://github.com/skitttles-berry/design-router.git"
 DIST_REF = "main"
@@ -532,26 +535,17 @@ def parse_extras(values: list[str]) -> dict[str, list[str]]:
     return extras
 
 
-def load_registry(home: Path, m: str) -> tuple[dict, dict]:
+def skill_table(home: Path) -> tuple[dict, dict]:
     """스킬 id에서 (목록 종류, source id, commit, path)로 가는 표와 배포 source의 url 표를 만든다."""
-    files = [("distributed", home / ".distributed")] if m == "user" else []
-    files.append(("local" if m == "user" else "distributed", home))
+    try:
+        reg = load_registry(home)
+    except ListError as e:
+        raise Fail(3, f"인덱스를 읽을 수 없습니다: {e.path}") from e
+    urls = {s["id"]: s.get("url") for s in reg.meta.get("sources") or [] if isinstance(s, dict)}
     skills: dict[str, tuple] = {}
-    urls: dict[str, str] = {}
-    seen_sources: set[str] = set()
-    for registry, base in files:
-        index, meta = load_yaml(base / "index.yaml"), load_yaml(base / "meta.yaml")
-        if index is None or meta is None:
-            raise Fail(3, f"인덱스를 읽을 수 없습니다: {base / 'index.yaml'}")
-        if registry == "distributed":
-            urls.update({s["id"]: s.get("url") for s in meta.get("sources") or [] if isinstance(s, dict)})
-        for src in index.get("sources") or []:
-            # 같은 source id가 두 목록에 있으면 배포 사본이 이긴다.
-            if src["id"].lower() in seen_sources:
-                continue
-            seen_sources.add(src["id"].lower())
-            for s in src.get("skills") or []:
-                skills.setdefault(s["id"].lower(), (registry, src["id"], str(src.get("commit") or ""), s["path"]))
+    for registry, src in reg.sources:
+        for s in src.get("skills") or []:
+            skills.setdefault(s["id"].lower(), (registry, src["id"], str(src.get("commit") or ""), s["path"]))
     return skills, urls
 
 
@@ -612,7 +606,7 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
     m = require_mode(home)
     extras = parse_extras(args.extra or [])
     ids = list(dict.fromkeys([*args.ids, *extras]))
-    skills, urls = load_registry(home, m)
+    skills, urls = skill_table(home)
     ready, skipped = [], []
     wanted: dict[str, list[str]] = {}
     for sid in ids:

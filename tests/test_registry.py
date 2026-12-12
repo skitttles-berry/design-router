@@ -1,0 +1,74 @@
+"""common.load_registry: 모드별로 합친 등록 목록, 배포 사본 우선, 대소문자 무시 중복 제거, 읽기 실패."""
+
+import json
+
+from tests.helpers import PLUGIN, ScriptTestCase, run_module, write_yaml
+
+LOAD = """
+import json, sys
+from pathlib import Path
+from common import ListError, load_registry
+try:
+    reg = load_registry(Path(sys.argv[1]) if len(sys.argv) > 1 else Path({home!r}))
+except ListError as e:
+    print(json.dumps({{"error": str(e), "path": str(e.path), "mode": e.mode}}))
+else:
+    print(json.dumps({{"mode": reg.mode, "meta": reg.meta,
+                      "sources": [[r, s["id"]] for r, s in reg.sources],
+                      "routes": [[r, s["id"]] for r, s in reg.routes]}}))
+"""
+
+
+def write_list(folder, meta, sources):
+    """sources는 {source id: [스킬 id]}다. index.yaml과 routes.yaml을 그 내용으로 쓴다."""
+    write_yaml(folder / "meta.yaml", meta)
+    write_yaml(folder / "index.yaml", {"version": 2, "sources": [
+        {"id": sid, "commit": "c", "skills": [{"id": k, "path": k} for k in skills]} for sid, skills in sources.items()]})
+    write_yaml(folder / "routes.yaml", {"version": 1, "skills": [
+        {"id": k} for skills in sources.values() for k in skills]})
+
+
+class LoadRegistryTest(ScriptTestCase):
+    def load(self, home):
+        r = run_module(PLUGIN / "scripts", LOAD.format(home=str(home)), env=self.env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertFalse(list(PLUGIN.rglob("__pycache__")))
+        return json.loads(r.out)
+
+    def test_author_mode_reads_home(self):
+        home = self.tmp / "home"
+        write_list(home, {"version": 1, "category_groups": {"ui": ["web"]}}, {"a/b": ["a/b/x"]})
+        reg = self.load(home)
+        self.assertEqual(reg["mode"], "author")
+        self.assertEqual(reg["meta"]["category_groups"], {"ui": ["web"]})
+        self.assertEqual(reg["sources"], [["distributed", "a/b"]])
+        self.assertEqual(reg["routes"], [["distributed", "a/b/x"]])
+
+    def test_user_mode_distributed_wins_case_insensitive(self):
+        home = self.tmp / "home"
+        write_list(home / ".distributed", {"version": 1, "category_groups": {"ui": []}},
+                   {"D/Src": ["D/Src/x"], "e/f": ["e/f/y"]})
+        write_list(home, {"version": 1, "category_groups": {}},
+                   {"d/src": ["d/src/x", "d/src/only-local"], "l/own": ["l/own/z"]})
+        reg = self.load(home)
+        self.assertEqual(reg["mode"], "user")
+        self.assertEqual(reg["meta"]["category_groups"], {"ui": []})
+        self.assertEqual(reg["sources"], [["distributed", "D/Src"], ["distributed", "e/f"], ["local", "l/own"]])
+        self.assertEqual(reg["routes"], [["distributed", "D/Src/x"], ["distributed", "e/f/y"], ["local", "l/own/z"]])
+
+    def test_duplicate_source_within_one_list_keeps_first(self):
+        home = self.tmp / "home"
+        write_list(home, {"version": 1}, {"a/b": ["a/b/x"]})
+        index = home / "index.yaml"
+        write_yaml(index, {"version": 2, "sources": [{"id": "a/b", "skills": []}, {"id": "A/B", "skills": []}]})
+        self.assertEqual(self.load(home)["sources"], [["distributed", "a/b"]])
+
+    def test_unreadable_list_reports_path_and_mode(self):
+        home = self.tmp / "home"
+        write_list(home / ".distributed", {"version": 1}, {})
+        write_list(home, {"version": 1}, {})
+        (home / "routes.yaml").write_text("- not a mapping\n", encoding="utf-8")
+        reg = self.load(home)
+        self.assertEqual(reg["path"], str(home / "routes.yaml"))
+        self.assertEqual(reg["mode"], "user")
+        self.assertIn("최상위가 매핑이 아님", reg["error"])

@@ -1,6 +1,7 @@
 """테스트 공용 도구: 격리된 실행 환경, 스크립트 실행, 로컬 git 저장소와 데이터 폴더 fixture.
 
-플러그인 스크립트는 import하지 않고 하위 프로세스(uv run)로만 실행한다. import하면 플러그인 폴더에 __pycache__가 생긴다.
+플러그인 스크립트는 하위 프로세스로만 실행한다. 순수 함수를 직접 시험할 때도 run_module로 바이트코드 쓰기를 끈
+하위 프로세스에서 import한다. 이 테스트 프로세스에서 import하면 플러그인 폴더에 __pycache__가 생긴다.
 """
 
 import copy
@@ -8,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from dataclasses import dataclass
@@ -84,6 +86,15 @@ def run_script(script: Path, *args, env: dict, cwd: Path | None = None, timeout:
         ["uv", "run", "--quiet", str(script), *map(str, args)],
         env=env, cwd=cwd or tempfile.gettempdir(),
         capture_output=True, text=True, timeout=timeout,
+    )
+    return Result(p.returncode, p.stdout, p.stderr)
+
+
+def run_module(folder: Path, code: str, *, env: dict) -> Result:
+    """folder를 import 경로에 넣은 하위 프로세스에서 code를 실행한다. 결과는 code가 표준 출력에 쓴다."""
+    p = subprocess.run(
+        [sys.executable, "-B", "-c", code], env={**env, "PYTHONPATH": str(folder)},
+        cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=60,
     )
     return Result(p.returncode, p.stdout, p.stderr)
 
