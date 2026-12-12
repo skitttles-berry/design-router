@@ -66,7 +66,7 @@ design-router/
 - 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 `common.py`에 두며, import 전에 `__pycache__`를 막는 순서를 지킨다.
 - 스킬이나 플러그인 `docs/`를 고칠 때: 스킬은 규칙 문서를 절 제목으로 가리켜 필요한 절만 읽는다. 절 제목을 바꾸거나 절을 옮기면 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다.
 - `managing-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/managing-design-skills/SKILL.md`, 같은 폴더의 `references/`
-- `using-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/using-design-skills/SKILL.md`, 같은 폴더의 `references/`, `plugins/design-router/docs/security.md`의 라우터 신뢰 규칙. 보조 스크립트의 호출 형식과 종료 코드는 `plugins/design-router/docs/contracts.md`가 계약이다.
+- `using-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/using-design-skills/SKILL.md`, 같은 폴더의 `references/`, `plugins/design-router/docs/security.md`의 라우터 신뢰 규칙, `plugins/design-router/docs/business-rules.md`의 "스킬 연계". 보조 스크립트의 호출 형식과 종료 코드는 `plugins/design-router/docs/contracts.md`가 계약이다.
 - 플러그인을 고친 뒤 설치본에 반영할 때: `docs/operations.md`의 플러그인 개발 흐름
 - 검증할 때: 자동 테스트 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`가 통과해야 한다. sync는 반드시 `--offline`으로 실행한다. fetch하면 upstream이 바뀌어 기대 수치가 달라진다.
 
