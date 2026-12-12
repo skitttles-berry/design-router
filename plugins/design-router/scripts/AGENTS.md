@@ -7,6 +7,7 @@
 `common.py`가 하는 일 (단독 실행하지 않으며 PEP 723 헤더가 없다. 이 폴더의 두 스크립트와 스킬 폴더의 세 스크립트가 import한다):
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 모드 판정 `is_user_mode()` (`.distributed/` 유무)
+- 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id(대소문자 무시)는 앞의 것만 남긴다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (깨진 frontmatter의 fallback 포함)
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
 - git 실행 `git()`, `git_ok()`
@@ -19,12 +20,13 @@
 - SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
 - stderr 경고
+- 최신화 보고(`--report`): 비교 기준과의 source별 변화, 경고 기준선과 새 경고, 다시 인덱싱한 결정성 확인
 
 `data_home.py`가 하는 일:
 - 데이터 폴더 결정과 모드 판정 (`status`)
 - 사용자 모드 데이터 폴더 준비 (`setup`)
 - 배포 사본 갱신과 사용자 목록 정리 (`refresh-dist`)
-- 필요 시 내려받기 (`ensure`)
+- 필요 시 내려받기 (`ensure`). SKILL.md가 직접 가리키는 스킬 폴더 밖 파일도 함께 받는다.
 - 데이터 폴더 저장소 커밋 (준비, 배포 사본 갱신)
 
 이 디렉토리의 범위가 아닌 것:
@@ -59,7 +61,7 @@
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`)는 모듈 상단에 둔다.
 - `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 종료 코드를 담은 `Fail` 예외로 `main()`까지 올린다. 네트워크, 권한, git 오류(종료 코드 4)의 `Fail`은 `fail()` 하나로 만든다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
-- sync.py의 YAML 쓰기는 `dump()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
+- sync.py의 YAML 쓰기는 `render()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
 
 ## 테스트 기준
 
@@ -81,9 +83,9 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 모든 시험은 임시 폴더에서 한다. `DESIGN_ROUTER_HOME`에 임시 데이터 폴더를, `DESIGN_ROUTER_DIST`에 배포 저장소의 임시 복사본(로컬 git 경로)을 지정한다. 기본 경로 `~/.design-router`와 작성자 데이터 폴더를 시험 대상으로 쓰지 않는다.
 - `setup` 뒤 `.distributed/`의 세 파일이 배포 원본 커밋의 `repo/` 파일과 같고, clone이 없고, 커밋이 하나다. 준비 중 실패하면 데이터 폴더가 생기지 않는다.
 - 배포 원본에 새 커밋이 생기면 `refresh-dist`가 사본을 바꾸고 커밋하며, 사용자 목록의 중복 항목을 뺀다. `--if-stale`은 24시간 안에서는 아무것도 하지 않는다.
-- `ensure`가 스킬 폴더만 기록된 커밋으로 받는다(받은 폴더 크기와 HEAD 확인). 받을 수 없는 커밋이면 `commit_unavailable`로 건너뛴다.
+- `ensure`가 스킬 폴더만 기록된 커밋으로 받는다(받은 폴더 크기와 HEAD 확인). SKILL.md가 링크나 코드 표기로 가리키는 폴더 밖 파일은 함께 받고 `followed`에 적으며, 폴더와 저장소 밖 경로는 따르지 않는다. 받을 수 없는 커밋이면 `commit_unavailable`로 건너뛴다.
 - 형식 version이 다르면 종료 코드 5다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록하며 그 밖에는 바뀐 것이 없다.
 
 공통:
-- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 플러그인 스크립트를 import하지 않고 하위 프로세스로 실행한다.
+- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 테스트 프로세스에서 플러그인 스크립트를 import하지 않는다. 명령은 하위 프로세스로 실행하고, 순수 함수(`common.load_registry`, `data_home.edit_meta_text` 등)는 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다.
 - 다른 코드에서 스크립트를 import해 확인했다면 이 디렉토리의 `__pycache__/`를 지운다.

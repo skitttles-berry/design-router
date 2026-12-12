@@ -7,8 +7,8 @@
 | `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json` | 마켓플레이스 `design-router`. 플러그인 `design-router` 하나를 상대 경로 `./plugins/design-router`로 가리킨다. Claude Code는 앞 파일을, Codex는 두 파일을 읽는다. | 플러그인 폴더 |
 | `plugins/design-router/` | 플러그인 폴더. `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`(같은 이름, 설명, 저장소 주소, `version` 없음), 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서(`docs/`)를 담는다. 설치하면 각 도구가 자기 캐시로 복사하므로 상태를 쓰지 않고, 폴더 밖의 파일을 참조하지 않는다. | 없음 |
 | 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-design-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
-| `plugins/design-router/scripts/sync.py` | 데이터 폴더의 meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. | meta.yaml, clone, git CLI, PyYAML |
-| `plugins/design-router/scripts/common.py` | 다섯 스크립트가 함께 쓰는 공용 모듈. 데이터 폴더 결정, 모드 판정, frontmatter 읽기, include와 exclude로 SKILL.md 고르기, git 실행, 형식 version 상수. 단독 실행하지 않으며 import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
+| `plugins/design-router/scripts/sync.py` | 데이터 폴더의 meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. `--report`이면 최신화 판정 자료를 JSON으로 낸다. | meta.yaml, clone, git CLI, PyYAML |
+| `plugins/design-router/scripts/common.py` | 다섯 스크립트가 함께 쓰는 공용 모듈. 데이터 폴더 결정, 모드 판정, 합쳐진 등록 목록 읽기, frontmatter 읽기, include와 exclude로 SKILL.md 고르기, git 실행, 형식 version 상수. 단독 실행하지 않으며 import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
 | `plugins/design-router/scripts/data_home.py` | 데이터 폴더의 위치와 모드를 알리고, 사용자 모드의 처음 준비, 배포 사본 갱신, 필요 시 내려받기를 맡는다. 두 스킬이 함께 쓴다. | 데이터 폴더, sync.py(하위 프로세스), git CLI, 배포 저장소, 등록 저장소 |
 | 데이터 폴더의 `<owner>/<repo>/` | source별 clone. 작성자 모드는 전체 shallow clone(upstream 미러, git 미추적), 사용자 모드의 배포 사본 source는 스킬 폴더만 펼친 일부 clone이다. | GitHub 원격 저장소 |
 | 데이터 폴더의 `index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |

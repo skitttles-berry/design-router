@@ -17,3 +17,8 @@
 | 0013 | [라우터는 안내형 요청에 답하고 시안 비교와 정리를 돕는다](0013-guidance-requests-and-draft-cleanup.md) |
 | 0014 | [등록 관리 스킬의 이름을 managing-design-skills로 바꾼다](0014-rename-managing-design-skills.md) |
 | 0015 | [라우터는 요청마다 등록 스킬 여러 개를 연계한다](0015-skill-chaining.md) |
+| 0016 | [합쳐진 등록 목록은 공용 모듈 하나가 읽는다](0016-merged-registry-module.md) |
+| 0017 | [최신화 판정 자료는 sync가 만든다](0017-sync-refresh-report.md) |
+| 0018 | [ensure는 SKILL.md가 직접 가리키는 폴더 밖 파일을 함께 받는다](0018-ensure-follows-references.md) |
+| 0019 | [순수 함수는 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다](0019-pure-function-tests.md) |
+| 0020 | [data_home.py의 임시 폴더 교체 절차는 하나로 모으지 않는다](0020-no-shared-staging-helper.md) |

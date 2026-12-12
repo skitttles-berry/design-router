@@ -168,17 +168,18 @@ skills:
 |---|---|
 | `uv run <플러그인>/scripts/sync.py [--home <데이터 폴더>]` | 모든 source를 clone 또는 fetch한 뒤 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --offline [--home <데이터 폴더>]` | 네트워크 접근 없이 기존 clone으로 두 인덱스를 다시 쓴다. |
+| `uv run <플러그인>/scripts/sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고>] [--home <데이터 폴더>]` | 위와 같이 두 인덱스를 다시 쓰고, 최신화 판정 자료(아래 "최신화 보고")를 stdout에 JSON으로 낸다. |
 
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 읽는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다.
-- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`
+- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
-| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
-| 2 | 사용법 오류(모르는 옵션이나 인자). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했거나, `--against`나 `--baseline`으로 준 파일을 읽을 수 없다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
 
 - stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
 
@@ -190,6 +191,8 @@ skills:
 | `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | `id`, `url`, `include` 중 하나가 없거나 값이 null이다. `<n>`은 1부터 센다. 인덱싱을 시작하기 전에 확인한다. |
 | `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
 | `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+| `비교할 인덱스를 읽을 수 없음 (<경로>): <원인>`, `비교할 인덱스의 최상위가 매핑이 아님 (<경로>)` | `--against`로 준 파일을 읽을 수 없다. |
+| `앞선 보고를 읽을 수 없음 (<경로>): <원인>` | `--baseline`으로 준 파일이 JSON이 아니거나 `baseline_warnings` 목록이 없다. |
 
 - stderr 경고 (모두 `warn:`으로 시작):
 
@@ -205,6 +208,22 @@ skills:
 | `스킬 이름 중복 <name> (<source1>, <source2>)` | 서로 다른 source에 같은 name이 있다. |
 | `meta.yaml 에 없는 clone <경로>` | 데이터 폴더의 `<owner>/<repo>/` 폴더가 meta.yaml에 없다. 점으로 시작하는 폴더(`.git`, `.distributed`)는 clone으로 보지 않는다. 사용자 모드에서는 배포 사본에 있는 source id의 clone도 경고하지 않는다. |
 
+### 최신화 보고
+
+`--report`의 stdout JSON이다. managing-design-skills의 최신화가 판정에 쓴다.
+
+| 키 | 값 |
+|---|---|
+| `total` | 고유 스킬 id 수 |
+| `deterministic` | 두 인덱스를 쓴 뒤 내려받지 않고 한 번 더 인덱싱한 결과가 쓴 내용과 같으면 `true` |
+| `baseline_warnings` | 경고 기준선. `--baseline`이 있으면 그 보고의 `baseline_warnings`이고, 없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 `warn:` 줄이다(clone이 없어 인덱싱할 수 없으면 빈 목록). 정렬한 목록이다. |
+| `new_warnings` | 이번 실행의 `warn:` 줄 가운데 기준선에 없는 것. 정렬한 목록이다. |
+| `sources` | 비교 기준과 스킬 id 집합이나 커밋이 다른 source만, id(대소문자 무시) 순서로. 항목은 `id`, `before`, `after`(스킬 수, 한쪽에 없으면 `null`), `commit_before`, `commit_after`(없으면 `null`), `added`(새 스킬의 `id`, `category`, `group`, `description`, id 순서), `removed`(사라진 스킬 id, 정렬)다. |
+
+- 비교 기준은 `--against`로 준 `index.yaml`이고, 없으면 실행 전의 데이터 폴더 `index.yaml`(없으면 빈 인덱스)이다.
+- `warn:`, `error:` 줄은 보통 실행과 같이 stderr로 나온다. 기준선과 결정성 확인을 위한 인덱싱의 경고는 내지 않는다.
+- 생성 파일을 쓰기 전의 실패는 보통 실행과 같이 종료 코드 1이다. 쓴 뒤의 다시 인덱싱이 실패하면 종료 코드 0과 `deterministic: false`다.
+
 ## CLI: data_home.py
 
 두 스킬이 함께 쓰는 데이터 폴더 보조 스크립트다. 위치는 `<플러그인>/scripts/data_home.py`이며 PEP 723 인라인 `pyyaml>=6`만 쓴다. 모든 하위 명령은 `--home`, `--json`을 받는다.
@@ -214,11 +233,12 @@ skills:
 | `status` | 데이터 폴더 위치와 모드를 알린다. 파일을 쓰지 않는다. | `home`, `exists`(경로가 있는가), `mode`(`author`, `user`, 경로가 없거나 `meta.yaml`이 없으면 `null`), `dist`(사용자 모드: `commit`, `fetched_at`, `checked_at`, `stale`, 그 밖: `null`) |
 | `setup` | 사용자 모드 데이터 폴더를 준비한다. 확인은 스킬이 먼저 받는다(`first-setup.md`). | `home`, `dist_commit`, `git_identity_set`(데이터 폴더에 사용자 정보를 설정했는가) |
 | `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다(중복 항목 빼기, `category_groups` 맞추기). `--if-stale`이면 마지막 확인에서 24시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
-| `ensure <스킬 id>... [--extra <스킬 id>=<경로>]...` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. | `ready[]`(`id`, `skill_dir`, `skill_md`), `skipped[]`(`id`, `reason`) |
+| `ensure <스킬 id>... [--extra <스킬 id>=<경로>]...` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. | `ready[]`(`id`, `skill_dir`, `skill_md`, 받은 참조 파일이 있으면 `followed`), `skipped[]`(`id`, `reason`) |
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 시스템 임시 폴더가 다른 파일 시스템이면 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다.
 - `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
 - `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다.
+- 스킬 폴더를 받은 뒤 그 SKILL.md가 마크다운 링크(`](../경로)`)나 코드 표기(`` `../경로` ``)로 가리키는 스킬 폴더 밖 파일 가운데 아직 없는 것을 같은 커밋으로 더 받고, 받은 파일의 절대 경로를 `followed`에 적는다. 확장자가 없는 경로(폴더)와 저장소 밖을 가리키는 경로는 따르지 않으며, 받은 파일 속의 참조는 따르지 않는다. 받지 못한 참조는 stderr에 알리고 스킬은 그대로 `ready`에 둔다.
 - 스크립트가 만드는 데이터 폴더 커밋의 제목은 영어로 고정되어 있다(`chore: initialize design-router data folder`, `chore: update distributed list to <커밋 7자>`). 스크립트는 사용자의 언어를 알 수 없기 때문이다.
 
 `skipped`의 `reason` 값:

@@ -22,66 +22,35 @@ import os
 import sys
 from pathlib import Path
 
-import yaml
-
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import LIST_FILES, is_user_mode, resolve_home  # noqa: E402
+from common import ListError, load_registry, resolve_home  # noqa: E402
 
 DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
 
 
-def load_list(folder: Path, home: Path, mode: str) -> tuple[dict, dict, dict]:
-    """한 목록의 세 YAML 파일을 읽는다. 하나라도 없거나 읽을 수 없으면 종료 코드 3으로 끝낸다."""
-    loaded = []
-    for name in LIST_FILES:
-        path = folder / name
-        try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                raise ValueError("최상위가 매핑이 아님")
-        except (OSError, ValueError, yaml.YAMLError) as e:
-            print(f"error: {path} 을 읽을 수 없습니다 ({type(e).__name__}: {e})", file=sys.stderr)
-            if mode == "user":
-                print("사용자 모드입니다. managing-design-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
-                      file=sys.stderr)
-            else:
-                sync = SCRIPTS / "sync.py"
-                print(f"작성자 모드입니다. `uv run {sync} --offline --home {home}` 를 실행해 인덱스를 다시 만드세요.",
-                      file=sys.stderr)
-            sys.exit(3)
-        loaded.append(data)
-    return loaded[0], loaded[1], loaded[2]
-
-
 def load(home: Path) -> tuple[str, dict, list, list]:
-    """모드를 정하고 목록을 읽어 (mode, meta, [(registry, source)], [(registry, route)])를 돌려준다.
-
-    사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇고, 배포 사본에 있는 source id는 사용자 목록에서 뺀다.
-    """
+    """합쳐진 등록 목록을 읽어 (mode, meta, [(registry, source)], [(registry, route)])를 돌려준다."""
     if not home.is_dir():
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
         print("managing-design-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
-    if not is_user_mode(home):
-        meta, index, routes = load_list(home, home, "author")
-        return ("author", meta,
-                [("distributed", s) for s in index.get("sources") or []],
-                [("distributed", s) for s in routes.get("skills") or []])
-    meta, index, routes = load_list(home / ".distributed", home, "user")
-    _, l_index, l_routes = load_list(home, home, "user")
-    # GitHub의 owner/repo는 대소문자를 구분하지 않으므로 id 비교도 대소문자를 무시한다.
-    taken = {str(s.get("id")).lower() for s in index.get("sources") or []}
-    kept = [s for s in l_index.get("sources") or [] if str(s.get("id")).lower() not in taken]
-    kept_skills = {str(sk.get("id")).lower() for s in kept for sk in s.get("skills") or []}
-    sources = [("distributed", s) for s in index.get("sources") or []] + [("local", s) for s in kept]
-    route_list = [("distributed", s) for s in routes.get("skills") or []]
-    route_list += [("local", s) for s in l_routes.get("skills") or [] if str(s.get("id")).lower() in kept_skills]
-    # 그룹 대응은 사용자 목록이 배포 사본을 따르므로 배포 사본의 meta를 쓴다.
-    return "user", meta, sources, route_list
+    try:
+        reg = load_registry(home)
+    except ListError as e:
+        print(f"error: {e}", file=sys.stderr)
+        if e.mode == "user":
+            print("사용자 모드입니다. managing-design-skills 스킬로 최신화를 실행해 목록을 다시 받으세요.",
+                  file=sys.stderr)
+        else:
+            sync = SCRIPTS / "sync.py"
+            print(f"작성자 모드입니다. `uv run {sync} --offline --home {home}` 를 실행해 인덱스를 다시 만드세요.",
+                  file=sys.stderr)
+        sys.exit(3)
+    return reg.mode, reg.meta, reg.sources, reg.routes
 
 
 def emit(data: dict, as_json: bool, human) -> None:

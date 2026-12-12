@@ -8,6 +8,8 @@
     uv run sync.py                          # fetch 후 인덱싱
     uv run sync.py --offline                # fetch 없이 인덱싱만 (meta.yaml 수정 후 확인용)
     uv run sync.py --home <데이터 폴더>      # 데이터 폴더 지정
+    uv run sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고 JSON>]
+                                            # 인덱싱 뒤 최신화 판정 자료를 JSON으로
 
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하며 링크를 따라간다.
 
@@ -17,6 +19,9 @@ routes.yaml은 라우터가 먼저 읽는 축약 인덱스이며 역시 이 스�
 """
 
 import argparse
+import contextlib
+import io
+import json
 import os
 import re
 import subprocess
@@ -235,9 +240,8 @@ def route(skill: dict, priority: int) -> dict:
     return {k: v for k, v in r.items() if v not in (None, [])}
 
 
-def dump(path: Path, header: str, data: dict) -> None:
-    body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
-    path.write_text(header + body, encoding="utf-8")
+def render(header: str, data: dict) -> str:
+    return header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
 
 
 def distributed_ids(home: Path) -> set[str]:
@@ -246,7 +250,7 @@ def distributed_ids(home: Path) -> set[str]:
     if not path.is_file():
         return set()
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {s["id"] for s in data.get("sources") or []}
+    return {s["id"].lower() for s in data.get("sources") or []}
 
 
 def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
@@ -282,12 +286,13 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
 
 
 def warn_unknown_clones(home: Path, meta: dict) -> None:
-    known = {s["id"] for s in meta.get("sources") or []} | distributed_ids(home)
+    # GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 비교한다.
+    known = {s["id"].lower() for s in meta.get("sources") or []} | distributed_ids(home)
     for d in sorted(home.glob("*/*/")):
         # .git, .distributed 같은 점 폴더는 clone이 아니다.
         if d.parent.name.startswith(".") or d.name.startswith("."):
             continue
-        if f"{d.parent.name}/{d.name}" not in known:
+        if f"{d.parent.name}/{d.name}".lower() not in known:
             warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
 
@@ -314,21 +319,135 @@ def load_meta(home: Path) -> dict:
     return meta
 
 
+def outputs(sources: list[dict], routes: list[dict]) -> dict[str, str]:
+    return {"index.yaml": render(HEADER, {"version": INDEX_VERSION, "sources": sources}),
+            "routes.yaml": render(ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})}
+
+
+def index_pass(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
+    result = index_sources(home, meta, offline)
+    warn_unknown_clones(home, meta)
+    return result
+
+
+def captured(home: Path, meta: dict, offline: bool) -> tuple[tuple, str]:
+    """index_pass의 stdout은 버리고 stderr는 모아 (결과, stderr 원문)으로 돌려준다."""
+    err = io.StringIO()
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        result = index_pass(home, meta, offline)
+    return result, err.getvalue()
+
+
+def warn_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("warn:")]
+
+
+def read_index(path: Path) -> dict:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+    if not isinstance(data, dict):
+        raise SyncError(f"비교할 인덱스의 최상위가 매핑이 아님 ({path})")
+    return data
+
+
+def source_changes(old: dict, new_sources: list[dict]) -> list[dict]:
+    """source마다 스킬 id 집합이나 커밋이 바뀐 것만 이전, 이후 값과 함께 돌려준다."""
+    before = {s["id"]: s for s in old.get("sources") or [] if isinstance(s, dict) and s.get("id")}
+    after = {s["id"]: s for s in new_sources}
+    changes = []
+    for sid in sorted(before.keys() | after.keys(), key=str.lower):
+        a = {k["id"] for k in before.get(sid, {}).get("skills") or []}
+        b = {k["id"] for k in after.get(sid, {}).get("skills") or []}
+        ca = str(before.get(sid, {}).get("commit") or "") or None
+        cb = str(after.get(sid, {}).get("commit") or "") or None
+        if a == b and ca == cb:
+            continue
+        changes.append({
+            "id": sid,
+            "before": len(a) if sid in before else None,
+            "after": len(b) if sid in after else None,
+            "commit_before": ca,
+            "commit_after": cb,
+            "added": [{"id": k["id"], "category": k.get("category"), "group": k.get("group"),
+                       "description": k.get("description")}
+                      for k in sorted(after.get(sid, {}).get("skills") or [], key=lambda k: k["id"]) if k["id"] in b - a],
+            "removed": sorted(a - b),
+        })
+    return changes
+
+
+def read_baseline(path: Path) -> list[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        lines = data["baseline_warnings"]
+        if not isinstance(lines, list):
+            raise ValueError("baseline_warnings 가 목록이 아님")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise SyncError(f"앞선 보고를 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+    return [str(line) for line in lines]
+
+
+def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline: Path | None) -> dict:
+    """인덱싱하고 두 생성 파일을 쓴 뒤, 최신화 판정에 쓰는 자료를 돌려준다.
+
+    비교 기준은 against(없으면 실행 전의 index.yaml)다. 경고 기준선은 baseline으로 준 앞선 보고의 기준선이고,
+    없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 warn: 줄이다. 새 경고는 기준선에 없던 warn: 줄이다.
+    결정성은 쓴 뒤 내려받지 않고 한 번 더 인덱싱해 두 생성 파일의 내용이 같은지로 본다.
+    """
+    old_path = against or home / "index.yaml"
+    old = read_index(old_path) if against or old_path.is_file() else {}
+    if baseline:
+        base_lines = read_baseline(baseline)
+    else:
+        try:
+            base_lines = warn_lines(captured(home, meta, True)[1])
+        except SyncError:
+            base_lines = []  # 새로 더한 source처럼 clone이 아직 없으면 기준선 없이 모든 경고를 새 경고로 본다.
+    (sources, routes, total), err = captured(home, meta, offline)
+    sys.stderr.write(err)
+    texts = outputs(sources, routes)
+    for name, text in texts.items():
+        (home / name).write_text(text, encoding="utf-8")
+    try:
+        (again_sources, again_routes, _), _ = captured(home, meta, True)
+        deterministic = outputs(again_sources, again_routes) == texts
+    except SyncError:
+        deterministic = False  # 생성 파일을 쓴 뒤이므로 오류로 끝내지 않고 결정성 실패로 알린다.
+    base = set(base_lines)
+    return {
+        "total": total,
+        "deterministic": deterministic,
+        "new_warnings": sorted({line for line in warn_lines(err) if line not in base}),
+        "baseline_warnings": sorted(base),
+        "sources": source_changes(old, sources),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--home")
+    parser.add_argument("--report", action="store_true")
+    parser.add_argument("--against")
+    parser.add_argument("--baseline")
     args = parser.parse_args()
+    if (args.against or args.baseline) and not args.report:
+        parser.error("--against 와 --baseline 은 --report 와 함께 쓴다")
     home = resolve_home(args.home)
     try:
         meta = load_meta(home)
-        sources, routes, total = index_sources(home, meta, args.offline)
+        if args.report:
+            against, baseline = (Path(a).expanduser().resolve() if a else None for a in (args.against, args.baseline))
+            print(json.dumps(report(home, meta, args.offline, against, baseline), ensure_ascii=False, indent=2))
+            return
+        sources, routes, total = index_pass(home, meta, args.offline)
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
-    warn_unknown_clones(home, meta)
-    dump(home / "index.yaml", HEADER, {"version": INDEX_VERSION, "sources": sources})
-    dump(home / "routes.yaml", ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})
+    for name, text in outputs(sources, routes).items():
+        (home / name).write_text(text, encoding="utf-8")
     print(f"total: {total} skills")
 
 

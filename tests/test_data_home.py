@@ -14,7 +14,9 @@ GROUPS = {"ui": ["ui"], "motion": ["motion"], "general": ["general"]}
 KIT = {
     "skills/foo/SKILL.md": skill_md("foo", "Foo skill."),
     "skills/foo/ref.md": "ref\n",
-    "skills/bar/SKILL.md": skill_md("bar", "Bar skill."),
+    "skills/bar/SKILL.md": skill_md("bar", "Bar skill.", body=(
+        "Read [ref](../foo/ref.md) and `../../shared/x.md`.\n"
+        "Not followed: `../`, `../foo/`, `../../../outside.md`, [gone](../missing/none.md#part).\n")),
     "shared/x.md": "shared\n",
     "README.md": "readme\n",
 }
@@ -340,6 +342,19 @@ class EnsureTest(DataHomeCase):
         self.assertEqual(r.code, 0, r.err)
         self.assertIn("skills/bar/SKILL.md", tree_files(clone))
         self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), self.recorded)
+
+    def test_follows_references_outside_skill_folder(self):
+        r = self.dh("ensure", "acme/kit/bar")
+        self.assertEqual(r.code, 0, r.err)
+        clone = self.home / "acme" / "kit"
+        self.assertEqual(tree_files(clone), ["shared/x.md", "skills/bar/SKILL.md", "skills/foo/ref.md"])
+        self.assertEqual(r.json()["ready"][0]["followed"], [str(clone / "shared" / "x.md"),
+                                                            str(clone / "skills" / "foo" / "ref.md")])
+        self.assertIn("acme/kit/bar: SKILL.md가 가리키는 skills/missing/none.md 을 받지 못했습니다", r.err)
+        self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), self.recorded)
+        # 이미 받은 참조는 다시 따르지 않는다.
+        r = self.dh("ensure", "acme/kit/bar")
+        self.assertNotIn("followed", r.json()["ready"][0])
 
     def test_commit_unavailable(self):
         path = self.home / ".distributed" / "index.yaml"

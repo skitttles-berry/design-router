@@ -358,6 +358,16 @@ class SyncUserModeTest(ScriptTestCase):
         # 배포 사본은 읽기만 한다.
         self.assertEqual(sorted(p.name for p in (home / ".distributed").iterdir()), ["meta.yaml"])
 
+    def test_distributed_clone_id_case_insensitive(self):
+        home = self.tmp / "home"
+        make_home(home, {"version": 1, "sources": [{"id": "L/Own", "url": "u", "include": ["SKILL.md"]}]},
+                  {"l/own": {"SKILL.md": skill_md("own", "Own.")}}, self.env)
+        write_yaml(home / ".distributed" / "meta.yaml", {"version": 1, "sources": [{"id": "D/Src", "url": "u"}]})
+        (home / "d" / "src").mkdir(parents=True)
+        r = sync(home, self.env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual([w for w in r.warnings() if "clone" in w], [])
+
     def test_commit_short_hash_follows_head(self):
         home = self.tmp / "home"
         meta = {"version": 1, "sources": [{"id": "a/b", "url": "u", "include": ["SKILL.md"], "category": "ui"}]}
