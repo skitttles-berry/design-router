@@ -29,47 +29,24 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json; ech
 
 ## 2. 실행
 
-1. **경고 기준선**: 최신화 직전에 `--offline`으로 한 번 실행해 경고 줄을 프로젝트 밖 임시 파일에 모은다. 경로를 기억해 둔다.
+1. **비교 기준 보관**: 최신화 전의 인덱스를 프로젝트 밖 임시 파일에 복사해 둔다. 경로를 기억해 둔다. 아래 "일부 제외"처럼 다시 판정할 때 쓴다.
    ```bash
-   base=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-warn.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> --offline 2>&1 >/dev/null | rg --color=never '^warn:' | sort > "$base"; echo "$base"
+   old=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-index.XXXXXX") && cp <home>/index.yaml "$old"; echo "$old"
    ```
-2. **최신화 실행**: 옵션 없이 실행하고 stderr를 임시 파일에 받는다.
+2. **최신화 실행**: `--report`로 실행한다. 판정 자료(JSON)는 stdout으로, `warn:`과 `error:` 줄은 stderr로 나온다. 둘 다 임시 파일에 받는다.
    ```bash
-   err=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-err.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> 2>"$err"; echo "exit=$? err=$err"
-   shasum <home>/index.yaml <home>/routes.yaml   # 5단계에서 비교할 해시
+   rep=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-report.XXXXXX") && err=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-err.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> --report >"$rep" 2>"$err"; echo "exit=$? report=$rep err=$err"
    ```
-3. **새 경고**: 기준선에 없던 `warn:` 줄을 구한다.
-   ```bash
-   rg --color=never '^warn:' <err 경로> | sort | comm -13 <base 경로> -
-   ```
-4. **source별 변화**: 마지막 커밋의 `<home>/index.yaml`과 지금의 `<home>/index.yaml`을 비교해 source별로 추가된 스킬 id(`+`), 사라진 스킬 id(`-`), 커밋 변경을 구한다.
-   ```bash
-   uv run --quiet --with 'pyyaml>=6' python - <<'EOF'
-   import subprocess, yaml
-   old = yaml.safe_load(subprocess.run(["git", "-C", "<home>", "show", "HEAD:./index.yaml"], capture_output=True, text=True, check=True).stdout)
-   new = yaml.safe_load(open("<home>/index.yaml", encoding="utf-8"))
-   o = {s["id"]: s for s in old["sources"]}
-   n = {s["id"]: s for s in new["sources"]}
-   for sid in sorted(o.keys() | n.keys(), key=str.lower):
-       a = {k["id"] for k in o.get(sid, {}).get("skills", [])}
-       b = {k["id"] for k in n.get(sid, {}).get("skills", [])}
-       ca, cb = o.get(sid, {}).get("commit", "")[:7], n.get(sid, {}).get("commit", "")[:7]
-       if a != b or ca != cb:
-           print(f"{sid}: {len(a)} -> {len(b)} skills, commit {ca or '-'} -> {cb or '-'}")
-           for k in sorted((k for k in n.get(sid, {}).get("skills", []) if k["id"] in b - a), key=lambda k: k["id"]):
-               print(f"  + {k['id']} [{k.get('category', '-')}/{k.get('group', '-')}] {k.get('description', '')[:120]}")
-           for x in sorted(a - b): print(f"  - {x}")
-   EOF
-   ```
-
-5. **결정성**: `uv run <skill>/../../scripts/sync.py --home <home> --offline`을 다시 실행하고, 2단계 직후와 두 생성 파일의 해시가 같은지 `shasum <home>/index.yaml <home>/routes.yaml`로 확인한다. 다르면 `SKILL.md`의 "검증 명령"대로 커밋하지 않고 알린다.
+   종료 코드가 0이 아니면 아래 "fetch 실패"를 따른다. 보고의 키는 `<skill>/../../docs/contracts.md`의 "CLI: sync.py"에 있다.
+3. **새 경고**: 보고의 `new_warnings`다. 최신화 전 상태에서 없던 `warn:` 줄이다.
+4. **source별 변화**: 보고의 `sources`다. 스킬 id나 커밋이 바뀐 source마다 이전, 이후 스킬 수(`before`, `after`), 커밋(`commit_before`, `commit_after`), 추가된 스킬(`added`의 id, 분야, 그룹, description), 사라진 스킬 id(`removed`)가 있다.
+5. **결정성**: 보고의 `deterministic`이 `false`이면 `SKILL.md`의 "검증 명령"대로 커밋하지 않고 알린다.
 6. **무료 사용 재판정**: 4단계에서 커밋이 바뀐 source마다 `<skill>/../../docs/business-rules.md`의 "무료 사용 기준"으로 다시 판정할 스킬을 고른다. 사용자 모드에서는 사용자 목록의 source만 대상이다. 이전 커밋과 새 커밋을 clone에서 비교한다. clone이 shallow라 이전 커밋은 해시로 직접 받는다. 받는 것은 git 객체뿐이며 작업 트리와 HEAD는 그대로다.
    ```bash
-   git -C <home> show HEAD:./index.yaml | rg --color=never -A1 '^- id: <owner>/<repo>$'   # 다음 줄의 commit 값이 이전 커밋
-   git -C <home>/<owner>/<repo> fetch --depth 1 origin <이전 커밋>
+   git -C <home>/<owner>/<repo> fetch --depth 1 origin <이전 커밋>   # 이전 커밋은 4단계의 commit_before
    git -C <home>/<owner>/<repo> diff --name-only <이전 커밋> HEAD
    ```
-   - 다시 판정할 스킬: 4단계의 `+` 스킬, `diff` 결과에 SKILL.md가 든 스킬, 그 source의 `exclude`에서 이유 주석(`# API 키`, `# 유료`, `# 계정`, `# 한 도구만`)이 달린 줄 가운데 경로가 `diff` 결과에 든 줄의 스킬.
+   - 다시 판정할 스킬: 4단계의 `added` 스킬, `diff` 결과에 SKILL.md가 든 스킬, 그 source의 `exclude`에서 이유 주석(`# API 키`, `# 유료`, `# 계정`, `# 한 도구만`)이 달린 줄 가운데 경로가 `diff` 결과에 든 줄의 스킬.
    - 이전 커밋을 받지 못하면(upstream에서 커밋이 사라짐 등) 그 source의 모든 스킬과 이유 주석이 달린 제외 스킬을 다시 판정한다.
    - 판정 방법은 `references/add.md`의 "5. 분석" 7번과 같다. 읽기만 하고 실행하지 않는다.
    - 걸린 스킬은 `exclude`에 더할 줄(경로와 이유)로 기록한다. 이유 주석이 달린 제외 스킬이 기준을 통과하면 그 줄을 지울 줄로 기록한다. 이유만 바뀌면 주석을 고칠 줄로 기록한다.
@@ -114,21 +91,29 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json; ech
 
 **사용자가 고를 수 있는 것**
 
-- **수락**: 그대로 커밋한다. 6단계에서 바꿀 `exclude` 줄이 있으면 먼저 `<home>/meta.yaml`에 반영한다. 더할 줄은 `references/add.md`의 "6. 확인 (한 번)"에 있는 형식(블록 목록, 같은 줄 `# <이유>`)을 따른다. 이어 `uv run <skill>/../../scripts/sync.py --home <home> --offline`으로 다시 만들고 5단계의 결정성 확인을 거친 뒤 커밋한다. 제거 제안이 있으면 그 source의 처리는 아래 "source 제거"를 따른다.
-- **일부 제외**: 받지 않을 스킬을 해당 source의 `exclude`에 넣는다. 새 분야가 문제면 `category_groups`의 알맞은 그룹에 넣거나 그 스킬을 제외한다. 사용자 모드에서는 `category_groups`를 고치지 않고, 그 source의 분야를 `references/add.md`의 "5. 분석"에 있는 "사용자 모드의 분야"대로 다시 정하거나 그 스킬을 제외한다. `<home>/meta.yaml`을 텍스트로 고친 뒤 `uv run <skill>/../../scripts/sync.py --home <home> --offline`으로 다시 만들고, 2번의 3, 4단계로 결과를 다시 판정한 뒤 커밋한다. 편집 방식은 `<skill>/../../docs/contracts.md`의 "meta.yaml 편집 패턴"을 따른다.
-- **해당 source만 이전 상태로**: 그 clone을 마지막 커밋의 `<home>/index.yaml`에 기록된 커밋으로 되돌리고 `--offline`으로 다시 만든다.
+- **수락**: 그대로 커밋한다. 6단계에서 바꿀 `exclude` 줄이 있으면 먼저 `<home>/meta.yaml`에 반영한다. 더할 줄은 `references/add.md`의 "6. 확인 (한 번)"에 있는 형식(블록 목록, 같은 줄 `# <이유>`)을 따른다. 이어 아래 "다시 판정"으로 다시 만들고 결정성을 확인한 뒤 커밋한다. 제거 제안이 있으면 그 source의 처리는 아래 "source 제거"를 따른다.
+- **일부 제외**: 받지 않을 스킬을 해당 source의 `exclude`에 넣는다. 새 분야가 문제면 `category_groups`의 알맞은 그룹에 넣거나 그 스킬을 제외한다. 사용자 모드에서는 `category_groups`를 고치지 않고, 그 source의 분야를 `references/add.md`의 "5. 분석"에 있는 "사용자 모드의 분야"대로 다시 정하거나 그 스킬을 제외한다. `<home>/meta.yaml`을 텍스트로 고친 뒤 아래 "다시 판정"으로 다시 만들고 판정한 뒤 커밋한다. 편집 방식은 `<skill>/../../docs/contracts.md`의 "meta.yaml 편집 패턴"을 따른다.
+- **해당 source만 이전 상태로**: 그 clone을 최신화 전 커밋(2번 4단계의 `commit_before`)으로 되돌리고 아래 "다시 판정"으로 다시 만든다.
   ```bash
-  git -C <home> show HEAD:./index.yaml | rg --color=never -A1 '^- id: <owner>/<repo>$'   # 다음 줄의 commit 값
-  git -C <home>/<owner>/<repo> fetch --depth 1 origin <commit>
-  git -C <home>/<owner>/<repo> reset --hard <commit>
-  uv run <skill>/../../scripts/sync.py --home <home> --offline; echo "exit=$?"
+  git -C <home>/<owner>/<repo> fetch --depth 1 origin <commit_before>
+  git -C <home>/<owner>/<repo> reset --hard <commit_before>
   ```
-  clone이 shallow라 이전 커밋이 없으므로 커밋 해시로 직접 받는다. 받기에 실패하면(upstream에서 커밋이 사라짐 등) 되돌릴 수 없다고 알리고 커밋하지 않은 상태로 둔다. 되돌린 경우에도 다음 최신화에서 같은 변경이 다시 나타난다고 알린다. 되돌린 뒤에는 2번의 3, 4단계로 다시 판정하고, 남은 변경을 이 표에 따라 처리한다.
+  clone이 shallow라 이전 커밋이 없으므로 커밋 해시로 직접 받는다. 받기에 실패하면(upstream에서 커밋이 사라짐 등) 되돌릴 수 없다고 알리고 커밋하지 않은 상태로 둔다. 되돌린 경우에도 다음 최신화에서 같은 변경이 다시 나타난다고 알린다. 다시 판정한 결과의 남은 변경을 이 표에 따라 처리한다.
 - **source 제거**: 사용자 모드에서는 사용자 목록의 source만 대상이다. `references/remove.md`의 "3. 확인 자료 수집", "4. 확인 (한 번)"으로 제거를 한 번 확인받는다. 승인되면 항목을 지우고 `--offline`으로 다시 만든 뒤, 제거 절차의 검증 중 해시 비교만 하고(최신화 변경이 섞여 있어 추가 줄 0 검사는 할 수 없다) clone을 지우고 문서를 고친다. 이 경우 제거는 최신화 커밋 하나에 함께 넣고, 본문에 제거한 id를 `제거: <owner>/<repo>`로 적는다. 생성 파일에 최신화 변경이 이미 있어 별도 커밋으로 나눌 수 없기 때문이다.
+
+**다시 판정**
+
+결과를 바꾼 뒤(`exclude` 수정, source 되돌리기) 내려받지 않고 다시 만들면서, 처음 보고와 같은 기준으로 판정한다. 비교 기준은 1단계의 최신화 전 인덱스, 경고 기준선은 2단계의 보고다.
+
+```bash
+rep2=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-report.XXXXXX") && uv run <skill>/../../scripts/sync.py --home <home> --offline --report --against <old 경로> --baseline <report 경로> >"$rep2"; echo "exit=$? report=$rep2"
+```
+
+새 보고의 `new_warnings`, `sources`, `deterministic`으로 이 표를 다시 적용한다.
 
 ## fetch 실패
 
-sync는 fetch에 실패하면 stderr에 `error: <id>: git fetch 실패 (<clone 경로>): <git 오류 원문>` 한 줄을 내고 종료 코드 1로 끝나며, 생성 파일을 쓰지 않는다(`<skill>/../../docs/contracts.md`의 "CLI: sync.py"). 실패한 source와 오류 원문은 2단계의 stderr 파일에서 이 줄로 확인한다.
+sync는 fetch에 실패하면 stderr에 `error: <id>: git fetch 실패 (<clone 경로>): <git 오류 원문>` 한 줄을 내고 종료 코드 1로 끝나며, 생성 파일을 쓰지 않는다(`<skill>/../../docs/contracts.md`의 "CLI: sync.py"). 실패한 source와 오류 원문은 2번 2단계의 stderr 파일에서 이 줄로 확인한다.
 
 ```bash
 rg --color=never '^error:' <err 경로>
@@ -140,7 +125,7 @@ rg --color=never '^error:' <err 경로>
 
 - **재시도**: 2번부터 다시 실행한다.
 - **실패한 source 제거**: 위 "source 제거"와 같게 확인받고 항목을 지운 뒤, 옵션 없는 sync부터 다시 실행해 최신화를 이어 간다. 제거와 최신화는 커밋 하나에 넣는다.
-- **중단**: 커밋하지 않고 끝낸다. 경고 기준선을 구한 실행이 생성 파일을 다시 기록했을 수 있으므로 `git -C <home> restore -- index.yaml routes.yaml`로 마지막 커밋 상태로 돌리고, 그렇게 했다고 보고한다. 어긋난 clone이 남으므로 다음 추가와 제거는 최신화를 먼저 요구한다고 알린다.
+- **중단**: 커밋하지 않고 끝낸다. 실패한 실행은 생성 파일을 쓰지 않았으므로 되돌릴 것이 없다. 어긋난 clone이 남으므로 다음 추가와 제거는 최신화를 먼저 요구한다고 알린다.
 
 ## 등록되지 않은 clone (사용자 모드)
 

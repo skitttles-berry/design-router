@@ -151,7 +151,7 @@ uv run <skill>/../../scripts/data_home.py refresh-dist --home <home> --json
    ```
    되돌릴 때는 `cp <기억한 경로> <home>/meta.yaml`을 실행한다.
 
-   동작이 끝나면(커밋, 거절, 실패, 변경 없음 모두) 이 파일과 최신화의 경고 기준선, stderr 파일 등 이번 실행에서 `mktemp`로 만든 파일을 `rm -f <경로...>`로 지운다.
+   동작이 끝나면(커밋, 거절, 실패, 변경 없음 모두) 이 파일과 최신화의 비교 기준 인덱스, 보고, stderr 파일 등 이번 실행에서 `mktemp`로 만든 파일을 `rm -f <경로...>`로 지운다.
 
 `<home>/meta.yaml`의 커밋하지 않은 변경은 허용한다. 사람이 직접 적어 둔 요청으로 본다. `git -C <home> diff -- meta.yaml`로 내용을 확인하고, source 항목의 추가와 삭제가 아닌 편집(주석, `category_groups`, 기존 항목의 필드 변경 등)은 확인 단계에서 "이번 커밋에 함께 들어가는 변경"으로 보여 준다. source 항목의 추가와 삭제는 미처리 항목이며 `references/status.md`의 순서로 처리한다.
 

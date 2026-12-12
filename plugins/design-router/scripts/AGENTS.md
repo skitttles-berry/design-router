@@ -20,6 +20,7 @@
 - SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
 - stderr 경고
+- 최신화 보고(`--report`): 비교 기준과의 source별 변화, 경고 기준선과 새 경고, 다시 인덱싱한 결정성 확인
 
 `data_home.py`가 하는 일:
 - 데이터 폴더 결정과 모드 판정 (`status`)
@@ -60,7 +61,7 @@
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`)는 모듈 상단에 둔다.
 - `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 종료 코드를 담은 `Fail` 예외로 `main()`까지 올린다. 네트워크, 권한, git 오류(종료 코드 4)의 `Fail`은 `fail()` 하나로 만든다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
-- sync.py의 YAML 쓰기는 `dump()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
+- sync.py의 YAML 쓰기는 `render()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
 
 ## 테스트 기준
 

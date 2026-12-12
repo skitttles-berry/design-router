@@ -168,17 +168,18 @@ skills:
 |---|---|
 | `uv run <플러그인>/scripts/sync.py [--home <데이터 폴더>]` | 모든 source를 clone 또는 fetch한 뒤 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --offline [--home <데이터 폴더>]` | 네트워크 접근 없이 기존 clone으로 두 인덱스를 다시 쓴다. |
+| `uv run <플러그인>/scripts/sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고>] [--home <데이터 폴더>]` | 위와 같이 두 인덱스를 다시 쓰고, 최신화 판정 자료(아래 "최신화 보고")를 stdout에 JSON으로 낸다. |
 
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 읽는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다.
-- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`
+- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
-| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
-| 2 | 사용법 오류(모르는 옵션이나 인자). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했거나, `--against`나 `--baseline`으로 준 파일을 읽을 수 없다. 생성 파일을 쓰지 않았다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
 
 - stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
 
@@ -190,6 +191,8 @@ skills:
 | `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | `id`, `url`, `include` 중 하나가 없거나 값이 null이다. `<n>`은 1부터 센다. 인덱싱을 시작하기 전에 확인한다. |
 | `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
 | `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+| `비교할 인덱스를 읽을 수 없음 (<경로>): <원인>`, `비교할 인덱스의 최상위가 매핑이 아님 (<경로>)` | `--against`로 준 파일을 읽을 수 없다. |
+| `앞선 보고를 읽을 수 없음 (<경로>): <원인>` | `--baseline`으로 준 파일이 JSON이 아니거나 `baseline_warnings` 목록이 없다. |
 
 - stderr 경고 (모두 `warn:`으로 시작):
 
@@ -204,6 +207,22 @@ skills:
 | `스킬 id 중복 <id> (<경로1>, <경로2>)` | 같은 id가 두 번 나왔다. |
 | `스킬 이름 중복 <name> (<source1>, <source2>)` | 서로 다른 source에 같은 name이 있다. |
 | `meta.yaml 에 없는 clone <경로>` | 데이터 폴더의 `<owner>/<repo>/` 폴더가 meta.yaml에 없다. 점으로 시작하는 폴더(`.git`, `.distributed`)는 clone으로 보지 않는다. 사용자 모드에서는 배포 사본에 있는 source id의 clone도 경고하지 않는다. |
+
+### 최신화 보고
+
+`--report`의 stdout JSON이다. managing-design-skills의 최신화가 판정에 쓴다.
+
+| 키 | 값 |
+|---|---|
+| `total` | 고유 스킬 id 수 |
+| `deterministic` | 두 인덱스를 쓴 뒤 내려받지 않고 한 번 더 인덱싱한 결과가 쓴 내용과 같으면 `true` |
+| `baseline_warnings` | 경고 기준선. `--baseline`이 있으면 그 보고의 `baseline_warnings`이고, 없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 `warn:` 줄이다(clone이 없어 인덱싱할 수 없으면 빈 목록). 정렬한 목록이다. |
+| `new_warnings` | 이번 실행의 `warn:` 줄 가운데 기준선에 없는 것. 정렬한 목록이다. |
+| `sources` | 비교 기준과 스킬 id 집합이나 커밋이 다른 source만, id(대소문자 무시) 순서로. 항목은 `id`, `before`, `after`(스킬 수, 한쪽에 없으면 `null`), `commit_before`, `commit_after`(없으면 `null`), `added`(새 스킬의 `id`, `category`, `group`, `description`, id 순서), `removed`(사라진 스킬 id, 정렬)다. |
+
+- 비교 기준은 `--against`로 준 `index.yaml`이고, 없으면 실행 전의 데이터 폴더 `index.yaml`(없으면 빈 인덱스)이다.
+- `warn:`, `error:` 줄은 보통 실행과 같이 stderr로 나온다. 기준선과 결정성 확인을 위한 인덱싱의 경고는 내지 않는다.
+- 생성 파일을 쓰기 전의 실패는 보통 실행과 같이 종료 코드 1이다. 쓴 뒤의 다시 인덱싱이 실패하면 종료 코드 0과 `deterministic: false`다.
 
 ## CLI: data_home.py
 
