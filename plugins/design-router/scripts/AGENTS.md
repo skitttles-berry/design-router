@@ -87,5 +87,5 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 형식 version이 다르면 종료 코드 5다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록하며 그 밖에는 바뀐 것이 없다.
 
 공통:
-- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 플러그인 스크립트를 import하지 않고 하위 프로세스로 실행한다.
+- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 테스트 프로세스에서 플러그인 스크립트를 import하지 않는다. 명령은 하위 프로세스로 실행하고, 순수 함수(`common.load_registry`, `data_home.edit_meta_text` 등)는 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다.
 - 다른 코드에서 스크립트를 import해 확인했다면 이 디렉토리의 `__pycache__/`를 지운다.
