@@ -22,6 +22,7 @@ import argparse
 import errno
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -524,6 +525,27 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
 # ---------------------------------------------------------------- ensure
 
 
+REF_RE = re.compile(r"\]\((\.\./[^)\s#?]+)|`(\.\./[^`\s]+)`")
+
+
+def skill_refs(home: Path, source: str, path: str) -> list[str]:
+    """SKILL.md가 링크나 코드 표기로 가리키는 스킬 폴더 밖 파일을 저장소 최상위 기준 경로로 돌려준다.
+
+    확장자가 있는 파일만 따르고 폴더와 저장소 밖을 가리키는 참조는 버린다. 따라간 파일 속의 참조는 따르지 않는다.
+    """
+    try:
+        text = (home / path / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    rel_dir = os.path.relpath(path, source)
+    refs = set()
+    for match in REF_RE.finditer(text):
+        target = os.path.normpath(os.path.join(rel_dir, match.group(1) or match.group(2)))
+        if target != ".." and not target.startswith("../") and os.path.splitext(target)[1]:
+            refs.add(Path(target).as_posix())
+    return sorted(refs)
+
+
 def parse_extras(values: list[str]) -> dict[str, list[str]]:
     extras: dict[str, list[str]] = {}
     for value in values:
@@ -627,6 +649,27 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
         reason = prepare_clone(home, source, url, commit, paths)
         if reason:
             failed[source] = reason
+    # 스킬 폴더를 받은 뒤 SKILL.md가 가리키는 폴더 밖 파일을 한 번 더 받는다. 이 단계의 실패는 스킬을 건너뛰지 않는다.
+    follow: dict[str, dict[str, list[str]]] = {}
+    for sid in ids:
+        if sid.lower() not in skills:
+            continue
+        registry, source, _, path = skills[sid.lower()]
+        if m == "user" and registry == "distributed" and source not in failed:
+            refs = [r for r in skill_refs(home, source, path) if not (home / source / r).exists()]
+            if refs:
+                follow.setdefault(source, {})[sid] = refs
+    for source, by_skill in follow.items():
+        commit = next(c for r, s, c, _ in skills.values() if s == source)
+        prepare_clone(home, source, urls[source], commit, sorted({r for refs in by_skill.values() for r in refs}))
+    followed: dict[str, list[str]] = {}
+    for by_skill in follow.values():
+        for sid, refs in by_skill.items():
+            source = skills[sid.lower()][1]
+            followed[sid] = [r for r in refs if (home / source / r).is_file()]
+            for r in refs:
+                if r not in followed[sid]:
+                    warn(f"{sid}: SKILL.md가 가리키는 {r} 을 받지 못했습니다")
     for sid in ids:
         if sid.lower() not in skills:
             continue
@@ -635,7 +678,10 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
         if source in failed:
             reason = failed[source]
         elif (skill_dir / "SKILL.md").is_file():
-            ready.append({"id": sid, "skill_dir": str(skill_dir), "skill_md": str(skill_dir / "SKILL.md")})
+            item = {"id": sid, "skill_dir": str(skill_dir), "skill_md": str(skill_dir / "SKILL.md")}
+            if followed.get(sid):
+                item["followed"] = [str(home / source / r) for r in followed[sid]]
+            ready.append(item)
             continue
         elif m == "author":
             reason = "author_mode_missing"
