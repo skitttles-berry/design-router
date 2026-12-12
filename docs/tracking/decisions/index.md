@@ -16,3 +16,4 @@
 | 0012 | [스크립트는 공용 모듈을 함께 쓰고 자동 테스트로 동작을 지킨다](0012-common-module-and-tests.md) |
 | 0013 | [라우터는 안내형 요청에 답하고 시안 비교와 정리를 돕는다](0013-guidance-requests-and-draft-cleanup.md) |
 | 0014 | [등록 관리 스킬의 이름을 managing-design-skills로 바꾼다](0014-rename-managing-design-skills.md) |
+| 0015 | [라우터는 요청마다 등록 스킬 여러 개를 연계한다](0015-skill-chaining.md) |
