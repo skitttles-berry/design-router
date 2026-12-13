@@ -2,7 +2,8 @@
 
 import shutil
 
-from tests.helpers import FIND_SKILLS, ScriptTestCase, copy_tree, init_repo, make_home, skill_md, sync, write_yaml
+from tests.helpers import (FIND_SKILLS, ScriptTestCase, copy_tree, init_repo, load_yaml, make_home, skill_md, sync,
+                           write_yaml)
 
 GROUPS = {"ui": ["ui", "web"], "motion": ["motion"], "general": ["general"]}
 TABLE = ("| Command | Description |\n|---|---|\n| `polish` | Polish the UI. |\n"
@@ -14,7 +15,9 @@ SOURCES = {
         "skills/card/SKILL.md": skill_md("card", "Card layouts with Button slots."),
         "skills/polisher/SKILL.md": skill_md("polisher", "Polisher.", body=TABLE),
         "skills/quiet/SKILL.md": skill_md("quiet", "Quiet manual skill.", "disable-model-invocation: true"),
-        "skills/shared/SKILL.md": skill_md("shared", "Alpha shared."),
+        # 요약은 첫 문장뿐이라 뒤 문장의 추천 관계는 search 결과를 바꾸지 않는다.
+        "skills/shared/SKILL.md": skill_md("shared", "Alpha shared. Pair with `quiet` and `polisher`.",
+                                           body="Set ALPHA_API_KEY first.\n"),
     },
     "beta/tools": {
         "skills/helper/SKILL.md": skill_md("helper", "General button helper."),
@@ -182,6 +185,32 @@ class ShowTest(FindSkillsCase):
         self.assertEqual([(c["name"], c["routable"]) for c in s["subcommands"]],
                          [("polish", True), ("craft", False), ("audit", True)])
         self.assertEqual(s["subcommands"][1]["description"], "Deprecated alias.")
+
+    def test_see_also(self):
+        data = self.find("show", "acme/alpha/shared", "acme/alpha/button").json()
+        self.assertEqual([s["see_also"] for s in data["skills"]], [["acme/alpha/quiet", "acme/alpha/polisher"], []])
+        lines = self.find("show", "acme/alpha/shared", json=False).out.splitlines()
+        at = lines.index("mentions_keys: ALPHA_API_KEY")
+        self.assertEqual(lines[at + 1], "see_also: acme/alpha/quiet, acme/alpha/polisher")
+        self.assertNotIn("see_also", self.find("show", "acme/alpha/button", json=False).out)
+        # 추천 관계는 show에만 나온다.
+        for args in (["groups"], ["search"], ["search", "--keyword", "shared"]):
+            for as_json in (True, False):
+                self.assertNotIn("see_also", self.find(*args, json=as_json).out)
+
+    def test_see_also_missing_in_old_index(self):
+        home = copy_tree(self.home, self.tmp / "home")
+        index = load_yaml(home / "index.yaml")
+        for src in index["sources"]:
+            for sk in src["skills"]:
+                sk.pop("see_also", None)
+        write_yaml(home / "index.yaml", index)
+        r = self.find("show", "acme/alpha/shared", home=home)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.json()["skills"][0]["see_also"], [])
+        out = self.find("show", "acme/alpha/shared", home=home, json=False).out
+        self.assertIn("mentions_keys: ALPHA_API_KEY", out)
+        self.assertNotIn("see_also", out)
 
     def test_clone_missing(self):
         home = copy_tree(self.home, self.tmp / "home")

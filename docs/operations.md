@@ -70,6 +70,8 @@ $design-router:using-design-skills <요청>     (Codex)
 
 - 라우터는 요청마다 등록 스킬 여러 개의 조합을 정해 연계한다. 규칙은 `plugins/design-router/docs/business-rules.md`의 "스킬 연계"에 있다.
 - 제작 요청은 시안(기본 3개, 대표 부분만)을 대상 프로젝트의 `design-drafts/<작업 이름>/`에 만들고 선택을 받은 뒤 최종 디자인을 만든다. 시안은 보여 주기 전에, 최종 디자인은 만든 뒤에 점검 스킬로 검사하고 고친다. 검토, 점검, 조사, 작은 수정은 바로 실행한다. 검토와 점검은 점검 스킬 여럿의 결과를 합쳐 보고만 한다.
+- 새 대화에서 기존 시안을 가리키는 요청("`design-drafts/<작업 이름>`의 a로 진행해줘")은 이어 하기 요청이다. 새 시안을 만들지 않고 시안 폴더의 `README.md`를 읽어 최종 디자인으로 이어 간다. 절차는 `plugins/design-router/skills/using-design-skills/references/resume.md`에 있다.
+- 등록 스킬의 외부 동작(프로젝트 밖 쓰기, 프로그램 내려받기, 사용 통계 전송)은 실행 전 알림과 결과 보고의 "외부 동작" 줄로 알리고, 사용 통계는 끌 수 있으면 끈다. 규칙은 `plugins/design-router/docs/security.md`의 "등록 스킬의 실행 (using-design-skills)"에 있다.
 - 시안이 둘 이상이면 시안을 나란히 보는 비교 페이지 `design-drafts/<작업 이름>/index.html`을 함께 만든다. 틀은 `plugins/design-router/skills/using-design-skills/assets/compare.html`이다.
 - 커밋하지 않는다. 선택되지 않은 시안은 지우지 않는다. 요청에 시안 정리 지시가 있으면 최종 디자인을 만든 뒤 이번 실행의 시안 폴더를 지운다. 결과 보고의 "시안 정리" 줄에 남은 시안 폴더나 지운 폴더를 적는다.
 - 요청 없이 부르거나 "어떤 스킬이 있어?", "추천만 해줘"처럼 묻는 요청(안내형)은 등록 스킬을 실행하지 않고 안내, 그룹 목록, 추천 조합을 보여 준다.
@@ -115,4 +117,4 @@ $design-router:using-design-skills <요청>     (Codex)
 
 ## 배포
 
-변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-design-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 인덱스 형식을 바꾸면 version 값을 올린다. 옛 플러그인은 새 형식의 배포 목록을 받지 않고 플러그인 업데이트를 안내한다.
+변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-design-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 version 값을 올린다. 옛 플러그인은 version이 올라간 배포 목록을 받지 않고 플러그인 업데이트를 안내한다. 선택 필드를 더할 때는 version 값을 올리지 않는다.

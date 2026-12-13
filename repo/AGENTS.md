@@ -25,7 +25,7 @@
 - 인덱싱되는 모든 분야는 `category_groups`의 그룹 하나에만 들어 있다. 빠진 분야의 스킬은 그룹 없이 인덱싱되어 라우터의 그룹 필터에서 빠진다.
 - `index.yaml`과 `routes.yaml`의 스킬 수와 id 집합이 같다.
 - 두 생성 파일은 같은 sync 실행의 결과로 함께 커밋한다.
-- 세 파일의 위치, 이름, 형식을 바꾸지 않는다. 설치자는 배포 저장소 main 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 받는다. 인덱스 형식을 바꾸면 version 값을 올린다.
+- 세 파일의 위치, 이름, 형식을 바꾸지 않는다. 설치자는 배포 저장소 main 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 받는다. 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 version 값을 올리고, 선택 필드를 더할 때는 올리지 않는다.
 
 ## meta.yaml 편집 패턴
 

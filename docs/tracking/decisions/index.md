@@ -22,3 +22,6 @@
 | 0018 | [ensure는 SKILL.md가 직접 가리키는 폴더 밖 파일을 함께 받는다](0018-ensure-follows-references.md) |
 | 0019 | [순수 함수는 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다](0019-pure-function-tests.md) |
 | 0020 | [data_home.py의 임시 폴더 교체 절차는 하나로 모으지 않는다](0020-no-shared-staging-helper.md) |
+| 0021 | [시안 고르기는 새 대화에서 이어 할 수 있다](0021-resume-draft-selection.md) |
+| 0022 | [스킬의 추천 관계를 인덱스에 모으고, 선택 필드 추가는 형식 번호를 올리지 않는다](0022-see-also-and-version-rule.md) |
+| 0023 | [등록 스킬의 외부 동작을 알리고 사용 통계는 끌 수 있으면 끈다](0023-disclose-external-behavior.md) |

@@ -2126,3 +2126,33 @@ skills:
     summary: 'Visual variant mode: pick elements in the browser, iterate on alternatives'
   - name: generate
     summary: Variants, versions, or alternatives of a named element to choose from in the live browser; no manual picking
+- id: oniani1/design-ref-skill/design-ref
+  category: design-research
+  group: ux
+  summary: Find visual design references for a new project.
+  invocation: auto
+  priority: 0
+- id: animalzinc/claude-plugins/design-reference
+  category: design-reference
+  group: ux
+  summary: 'Iterative design research: brief → references → feedback → principles → prototype → approve.'
+  invocation: auto
+  priority: 0
+- id: animalzinc/claude-plugins/image-prompt
+  category: image-prompt-creator
+  group: visual
+  summary: Create production-quality image generation prompts for Nano Banana (Google's AI image generator).
+  invocation: auto
+  priority: 0
+- id: Saad-ISAA/saad-claude-skills/moodboard-research
+  category: design-research
+  group: ux
+  summary: Build a visual moodboard for any creative brief by gathering ~50-80 curated reference images from 9 image sources (Pinterest, ArchDaily, ArtStation, Unsplash, Pexels, Are.na, Dezeen, Houzz, Dwell, Re…
+  invocation: auto
+  priority: 0
+- id: filipwojda/regards-skill/regards-art-direction
+  category: web-design
+  group: ui
+  summary: Art direction for websites from live research on regards.design, a hand-picked index of real website sections searchable by look.
+  invocation: auto
+  priority: 0
