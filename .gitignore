@@ -1,7 +1,18 @@
-# 외부 스킬 저장소 clone (meta.yaml 만 추적)
+# 작성자 데이터 폴더의 clone. repo/에서는 목록 파일과 AGENTS.md만 추적한다
 /repo/*/
 
-# 에이전트 도구
-.serena
-# dryforge 작업 문서
+# Python 바이트코드
+__pycache__/
+
+# 비밀 값
+.env
+.env.*
+
+# 운영체제
+.DS_Store
+
+# 에이전트 도구의 로컬 파일
+.serena/
 .dryforge/
+.playwright-mcp/
+.claude/settings.local.json
