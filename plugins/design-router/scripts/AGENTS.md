@@ -18,6 +18,7 @@
 - 데이터 폴더 meta.yaml 읽기
 - clone 최신화 (git CLI)
 - SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
+- 설명이 가리키는 같은 source의 다른 스킬(추천 관계 `see_also`) 추출. 상세 인덱스에만 기록한다.
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
 - stderr 경고
 - 최신화 보고(`--report`): 비교 기준과의 source별 변화, 경고 기준선과 새 경고, 다시 인덱싱한 결정성 확인
@@ -55,7 +56,7 @@
 ## 구현 패턴
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`로만 읽는다.
-- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다.
+- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
 - 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
 - sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`)는 모듈 상단에 둔다.
@@ -69,7 +70,7 @@
 
 sync.py를 바꾼 뒤 확인할 사항:
 - 작성자 데이터 폴더에서 `uv run <플러그인>/scripts/sync.py --offline --home <작성자 데이터 폴더>`의 종료 코드가 0이고, 연속 2회 실행 결과의 해시가 같다.
-- 수치를 직전 커밋의 생성 파일과 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(2026-12-05 기준 index 24, routes 23).
+- 수치를 직전 커밋의 생성 파일과 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(2026-12-05 기준 index 24, routes 23), `see_also`가 있는 스킬 수와 가리킴 수(2026-12-13 기준 122개, 165건).
 - `sources: []`인 meta.yaml로 실행하면 종료 코드 0과 source 없는 인덱스 두 개가 나온다.
 - 추출 함수를 바꿀 때 확인할 경계 사례:
   - 문자열 `"false"`인 `disable-model-invocation`은 `auto`
@@ -78,6 +79,7 @@ sync.py를 바꾼 뒤 확인할 사항:
   - 200자 경계 (200자는 그대로, 201자 이상은 199자에 `…`)
   - `test`, `tests` 디렉토리와 중첩 SKILL.md 디렉토리 건너뛰기
   - `category_from_path` 범위 밖이면 분야 없음
+  - 추천 관계: 세 경우(백틱, 동사 뒤, 하이픈이 든 독립 토큰), 대소문자 무시, `the`, 토큰 끝의 마침표, 처음 나온 순서와 중복 제거, 자기 자신 제외, 같은 source의 같은 `name`은 먼저 나온 스킬, 다른 source와 등록되지 않은 스킬과 하위 명령의 이름은 무시, 없으면 키 생략, `mentions_keys` 다음 위치, routes.yaml에 없음, 새 경고 없음
 
 data_home.py를 바꾼 뒤 확인할 사항:
 - 모든 시험은 임시 폴더에서 한다. `DESIGN_ROUTER_HOME`에 임시 데이터 폴더를, `DESIGN_ROUTER_DIST`에 배포 저장소의 임시 복사본(로컬 git 경로)을 지정한다. 기본 경로 `~/.design-router`와 작성자 데이터 폴더를 시험 대상으로 쓰지 않는다.

@@ -60,7 +60,7 @@ design-router/
 ## 작업 전 확인
 
 - 모든 작업: `docs/standards.md`, `plugins/design-router/docs/engineering-notes.md`, 수정할 디렉토리의 `AGENTS.md`
-- `sync.py`의 추출 규칙을 바꿀 때: `plugins/design-router/docs/business-rules.md`의 해당 규칙, `plugins/design-router/docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다. 인덱스 형식을 바꾸면 version 값을 올린다.
+- `sync.py`의 추출 규칙을 바꿀 때: `plugins/design-router/docs/business-rules.md`의 해당 규칙, `plugins/design-router/docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다. 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 version 값을 올리고, 선택 필드를 더할 때는 올리지 않는다.
 - `data_home.py`나 데이터 폴더 구성을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "데이터 폴더", "CLI: data_home.py", `plugins/design-router/docs/business-rules.md`의 데이터 폴더 모드 규칙
 - source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-design-skills` 스킬을 쓴다. 손으로 고칠 때는 `plugins/design-router/docs/engineering-notes.md`의 배포용 사본 함정, `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴, `docs/operations.md`를 본다.
 - 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 `common.py`에 두며, import 전에 `__pycache__`를 막는 순서를 지킨다.

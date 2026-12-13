@@ -54,6 +54,12 @@ ROUTES_HEADER = """\
 SUMMARY_MAX = 200
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
 KEY_EXTS = {".md", ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".yaml", ".yml", ".json", ".toml"}
+# 추천 관계의 세 경우: 백틱으로 감싼 토큰, 동사 바로 뒤의 토큰, 하이픈이 든 독립 토큰.
+SEE_ALSO_RES = (
+    re.compile(r"`([A-Za-z0-9._-]+)`"),
+    re.compile(r"\b(?:use|see|run|invoke|try|prefer)\s+(?:the\s+)?([A-Za-z0-9._-]+)", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9_-])([A-Za-z0-9._-]*-[A-Za-z0-9._-]*)(?![A-Za-z0-9_-])"),
+)
 REQUIRED = ("id", "url", "include")
 
 
@@ -152,6 +158,12 @@ def mentions_keys(skill_dir: Path) -> list[str]:
     return sorted(keys)
 
 
+def see_also(desc: str, name: str, ids: dict[str, str]) -> list[str]:
+    """desc가 가리키는 스킬의 id를 처음 나온 순서대로 중복 없이 돌려준다. ids는 한 source의 소문자 name별 id다."""
+    found = sorted((m.start(1), m.group(1).rstrip(".").lower()) for rx in SEE_ALSO_RES for m in rx.finditer(desc))
+    return list(dict.fromkeys(ids[n] for _, n in found if n in ids and n != name.lower()))
+
+
 def truncate(text: str) -> str:
     return text if len(text) <= SUMMARY_MAX else text[: SUMMARY_MAX - 1] + "…"
 
@@ -195,7 +207,7 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
     if not cat:
         warn(f"{f.relative_to(home)}: 분야 없음")
     iface, policy = openai_meta(f.parent)
-    skill = {
+    return {
         "id": f"{src['id']}/{name}",
         "name": name,
         "path": str(f.parent.relative_to(home)),
@@ -208,17 +220,23 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
         "argument_hint": optional(fm.get("argument-hint")),
         "subcommands": subcommands(text),
         "mentions_keys": mentions_keys(f.parent),
+        "see_also": [],  # source의 스킬 이름을 모두 알아야 하므로 index()가 채운다.
         "preview": demo_file(home, f.parent, "preview.jpg"),
         "demo_prompt": demo_file(home, f.parent, "PROMPT.md"),
     }
-    return {k: v for k, v in skill.items() if v not in (None, [])}
 
 
 def index(home: Path, src: dict, groups: dict[str, str]) -> list[dict]:
     files, problems = select_skill_files(home / src["id"], src["include"], src.get("exclude") or [])
     for problem in problems:
         warn(f"{src['id']}: {problem}")
-    return [skill_entry(home, src, f, groups) for f in files]
+    skills = [skill_entry(home, src, f, groups) for f in files]
+    ids: dict[str, str] = {}
+    for s in skills:
+        ids.setdefault(s["name"].lower(), s["id"])  # 같은 name이 여럿이면 먼저 나온 스킬을 가리킨다.
+    for s in skills:
+        s["see_also"] = see_also(s["description"], s["name"], ids)
+    return [{k: v for k, v in s.items() if v not in (None, [])} for s in skills]
 
 
 def route(skill: dict, priority: int) -> dict:

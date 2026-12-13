@@ -1,5 +1,6 @@
 """sync.py: 추출 규칙 경계 사례, 실행 결과, 경고 계약."""
 
+import json
 import re
 
 from tests.helpers import (
@@ -53,7 +54,7 @@ KIT = {
     "skills/demo/PROMPT.md": "prompt\n",
     "skills/nodesc/SKILL.md": skill_md("nodesc"),
     "skills/noname/SKILL.md": skill_md(description="Name from folder."),
-    "skills/full/SKILL.md": skill_md("full", "Full skill. More text.", 'argument-hint: "[target]"',
+    "skills/full/SKILL.md": skill_md("full", "Full skill. More text; see demo.", 'argument-hint: "[target]"',
                                      body="| Command | Description |\n|---|---|\n| `go` | Go now. |\n\nDELTA_API_KEY\n"),
     "skills/full/agents/openai.yaml": "interface:\n  short_description: Short full\n  default_prompt: Use full\n",
     "skills/full/demo/preview.jpg": b"jpg",
@@ -195,6 +196,7 @@ class SyncExtractionTest(ScriptTestCase):
         self.assertEqual(list(self.route["acme/kit/full"]), ROUTE_KEYS)
         self.assertEqual(s["argument_hint"], "[target]")
         self.assertEqual(s["default_prompt"], "Use full")
+        self.assertEqual(s["see_also"], ["acme/kit/demo"])
         self.assertEqual(self.route["acme/kit/full"]["priority"], 3)
         text = (self.home / "index.yaml").read_text(encoding="utf-8")
         block = text[text.index("- id: acme/kit/full"):]
@@ -225,6 +227,138 @@ class SyncExtractionTest(ScriptTestCase):
 
     def test_meta_not_written(self):
         self.assertEqual(load_yaml(self.home / "meta.yaml"), META)
+
+
+def rel(name, description, body=""):
+    # 백틱, 콜론, 세미콜론이 든 설명도 YAML이 그대로 읽도록 따옴표 문자열로 쓴다.
+    return skill_md(name, json.dumps(description), body=body)
+
+
+REL_TARGETS = {
+    "animate": "Motion design. Decide whether it should animate at all.",
+    "animate-expo": "Use animate-expo for React Native; otherwise prefer animate.",
+    "heuristic-evaluation": "Expert review.",
+    "improve-animations": "Improve motion.",
+    "review-animations": "Review motion.",
+    "audit": "Audit.", "bolder": "Bolder.", "clarify": "Clarify.", "distill": "Distill.", "extract": "Extract.",
+    "harden": "Harden.",
+    "excluded-skill": "Excluded from the index.",
+}
+REL_POINTERS = {
+    "p-backtick": "For a solo expert review, use `heuristic-evaluation` (prototyping-testing).",
+    "p-backtick-only": "Pairs with `animate`, not `polish [target]` or `/polish`.",
+    "p-verb": "For motion itself use animate; for React Native use animate-expo.",
+    "p-hyphen": "use improve-animations or review-animations instead",
+    "p-plain": "Decide: should it animate at all",
+    "p-verbs": "Use audit, see bolder, run clarify, invoke distill, try extract, prefer harden.",
+    "p-nonverb": "Reuse audit. Choose bolder. We clarify things; distill. Use the the extract.",
+    "p-case": "USE The Animate skill, then SEE `POLISH` or Review-Animations.",
+    "p-period": "Then try animate. Or see the review-animations.",
+    "p-order": "See review-animations. Then use animate, `animate`, and review-animations again; "
+               "run improve-animations before Animate.",
+    "p-ignored": "Try other-skill, `ghost-skill`, or invoke excluded-skill; run craft.",
+    "p-embedded": "Not pre-review-animations, review-animations-extra, review-animations_x, or animate_expo.",
+    "p-dup": "Prefer same, or use twin.",
+}
+REL = {
+    **{f"skills/{name}/SKILL.md": rel(name, desc) for name, desc in {**REL_TARGETS, **REL_POINTERS}.items()},
+    "skills/polish/SKILL.md": rel("polish", "Final pass.",
+                                  "| Command | Description |\n|---|---|\n| `craft` | Craft it. |\n"),
+    "skills/a-twin/SKILL.md": rel("Twin", "First twin."),
+    "skills/b-twin/SKILL.md": rel("twin", "Second twin."),
+    "skills/dup-a/SKILL.md": rel("same", "Dup one."),
+    "skills/dup-b/SKILL.md": rel("same", "Dup two; prefer same."),
+}
+REL_OTHER = {"skills/other-skill/SKILL.md": rel("other-skill", "Other. Use animate-expo or `heuristic-evaluation`.")}
+REL_META = {
+    "version": 1,
+    "category_groups": {"ui": ["ui"]},
+    "sources": [
+        {"id": "rel/kit", "url": "u", "include": ["skills/*/SKILL.md"],
+         "exclude": ["skills/excluded-skill/SKILL.md"], "category": "ui"},
+        {"id": "rel/other", "url": "u", "include": ["skills/*/SKILL.md"], "category": "ui"},
+    ],
+}
+
+
+class SyncSeeAlsoTest(ScriptTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.home = cls.ctmp / "home"
+        make_home(cls.home, REL_META, {"rel/kit": REL, "rel/other": REL_OTHER}, cls.cenv)
+        cls.result = sync(cls.home, cls.cenv)
+        cls.index = load_yaml(cls.home / "index.yaml")
+        cls.skills = {s["path"]: s for src in cls.index["sources"] for s in src["skills"]}
+
+    def see_also(self, folder, source="rel/kit"):
+        return self.skills[f"{source}/skills/{folder}"].get("see_also")
+
+    def ids(self, *names):
+        return [f"rel/kit/{n}" for n in names]
+
+    def test_backtick_token(self):
+        self.assertEqual(self.see_also("p-backtick"), self.ids("heuristic-evaluation"))
+        self.assertEqual(self.see_also("p-backtick-only"), self.ids("animate"))
+
+    def test_token_after_verb(self):
+        self.assertEqual(self.see_also("p-verb"), self.ids("animate", "animate-expo"))
+        self.assertEqual(self.see_also("p-verbs"),
+                         self.ids("audit", "bolder", "clarify", "distill", "extract", "harden"))
+        # 동사는 독립된 단어여야 하고, 사이에 둘 수 있는 the는 하나뿐이다.
+        self.assertIsNone(self.see_also("p-nonverb"))
+
+    def test_hyphenated_token_alone(self):
+        self.assertEqual(self.see_also("p-hyphen"), self.ids("improve-animations", "review-animations"))
+        self.assertIsNone(self.see_also("p-embedded"))
+
+    def test_plain_word_is_not_a_reference(self):
+        self.assertIsNone(self.see_also("p-plain"))
+
+    def test_case_insensitive_the_and_trailing_period(self):
+        self.assertEqual(self.see_also("p-case"), self.ids("animate", "polish", "review-animations"))
+        self.assertEqual(self.see_also("p-period"), self.ids("animate", "review-animations"))
+
+    def test_first_appearance_order_without_duplicates(self):
+        self.assertEqual(self.see_also("p-order"), self.ids("review-animations", "animate", "improve-animations"))
+
+    def test_self_excluded(self):
+        self.assertEqual(self.see_also("animate-expo"), self.ids("animate"))
+        self.assertIsNone(self.see_also("animate"))
+        self.assertIsNone(self.see_also("dup-b"))
+
+    def test_other_source_unregistered_and_subcommand_ignored(self):
+        self.assertIsNone(self.see_also("p-ignored"))
+        self.assertIsNone(self.see_also("other-skill", "rel/other"))
+        self.assertNotIn("rel/kit/skills/excluded-skill", self.skills)
+        for src in self.index["sources"]:
+            known = {s["id"] for s in src["skills"]}
+            for s in src["skills"]:
+                self.assertLessEqual(set(s.get("see_also", [])), known - {s["id"]}, s["id"])
+
+    def test_duplicate_name_points_to_first_in_index_order(self):
+        self.assertEqual(self.see_also("p-dup"), ["rel/kit/same", "rel/kit/Twin"])
+
+    def test_omitted_when_empty(self):
+        self.assertEqual(list(self.skills["rel/kit/skills/p-plain"]),
+                         ["id", "name", "path", "category", "group", "invocation", "description"])
+        self.assertNotRegex((self.home / "index.yaml").read_text(encoding="utf-8"), r"see_also: (null|\[\])")
+
+    def test_key_position(self):
+        self.assertEqual(list(self.skills["rel/kit/skills/p-verb"]),
+                         ["id", "name", "path", "category", "group", "invocation", "description", "see_also"])
+
+    def test_routes_have_no_see_also(self):
+        routes = load_yaml(self.home / "routes.yaml")
+        self.assertEqual(len(routes["skills"]), len(self.skills))
+        for r in routes["skills"]:
+            self.assertLessEqual(set(r), set(ROUTE_KEYS), r["id"])
+        self.assertNotIn("see_also", (self.home / "routes.yaml").read_text(encoding="utf-8"))
+
+    def test_no_new_warnings(self):
+        self.assertEqual(self.result.code, 0, self.result.err)
+        self.assertEqual(self.result.err.splitlines(),
+                         ["warn: 스킬 id 중복 rel/kit/same (rel/kit/skills/dup-a, rel/kit/skills/dup-b)"])
 
 
 class SyncRunTest(ScriptTestCase):

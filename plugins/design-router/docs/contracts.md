@@ -75,7 +75,7 @@
 
 ### 형식 호환
 
-플러그인이 읽을 수 있는 형식은 `index.yaml`의 `version: 2`, `routes.yaml`의 `version: 1`이다. 받은 배포 목록의 version이 다르면 배포 사본을 바꾸지 않고 플러그인 업데이트를 안내한다(`data_home.py` 종료 코드 5). 인덱스 형식을 바꾸는 쪽은 version 값을 올린다.
+플러그인이 읽을 수 있는 형식은 `index.yaml`의 `version: 2`, `routes.yaml`의 `version: 1`이다. 받은 배포 목록의 version이 다르면 배포 사본을 바꾸지 않고 플러그인 업데이트를 안내한다(`data_home.py` 종료 코드 5). 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하는 쪽은 version 값을 올린다. 선택 필드를 더할 때는 올리지 않으며, 그 필드가 없는 목록(옛 배포 사본, 옛 사용자 목록)도 그대로 읽는다.
 
 ## meta.yaml (입력)
 
@@ -132,11 +132,13 @@ sources:
     - name: <문자열>
       description: <문자열>
     mentions_keys: [<KEY_NAME>, ...]   # 선택. 언급된 API 키 이름. 필수 키가 아니다.
+    see_also: [<skill id>, ...]        # 선택. 설명이 가리키는 같은 source의 다른 스킬
     preview: <경로>/demo/preview.jpg    # 선택. demo/에 없으면 <경로>/preview.jpg
     demo_prompt: <경로>/demo/PROMPT.md  # 선택. demo/에 없으면 <경로>/PROMPT.md
 ```
 
 - 사용자 모드에서 필요 시 내려받기는 `sources[].commit`의 커밋을 받는다.
+- `see_also`의 추출 규칙은 `business-rules.md`의 "추천 관계"에 있다. routes.yaml에는 이 필드가 없다.
 
 ## routes.yaml (라우팅 인덱스, version 1)
 

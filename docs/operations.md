@@ -115,4 +115,4 @@ $design-router:using-design-skills <요청>     (Codex)
 
 ## 배포
 
-변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-design-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 인덱스 형식을 바꾸면 version 값을 올린다. 옛 플러그인은 새 형식의 배포 목록을 받지 않고 플러그인 업데이트를 안내한다.
+변경은 원격 `origin`(GitHub)에 push한다. main에 push하면 설치자의 배포 사본은 다음 갱신(라우터는 24시간마다, managing-design-skills 최신화는 매번)에 바뀌고, 플러그인 코드는 설치자가 업데이트 명령을 실행할 때 바뀐다. 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 version 값을 올린다. 옛 플러그인은 version이 올라간 배포 목록을 받지 않고 플러그인 업데이트를 안내한다. 선택 필드를 더할 때는 version 값을 올리지 않는다.

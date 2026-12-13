@@ -5,7 +5,7 @@
 - `repo/index.yaml`과 `repo/routes.yaml`은 `plugins/design-router/scripts/sync.py`만 기록한다. 손으로 고친 내용은 다음 sync에서 사라진다.
 - sync.py는 데이터 폴더의 `meta.yaml`을 읽기만 한다. meta.yaml을 쓰는 코드를 넣지 않는다.
 - 추출 규칙을 바꾸면 같은 커밋에 `uv run plugins/design-router/scripts/sync.py --offline --home repo`로 다시 만든 두 생성 파일을 포함한다. 코드와 생성 파일이 어긋난 상태로 커밋하지 않는다.
-- 인덱스 형식을 바꾸면 `index.yaml` 또는 `routes.yaml`의 version 값을 올리고, `data_home.py`가 읽을 수 있는 version도 함께 고친다.
+- 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 `index.yaml` 또는 `routes.yaml`의 version 값을 올리고, `data_home.py`가 읽을 수 있는 version도 함께 고친다. 선택 필드를 더할 때는 version 값을 올리지 않는다.
 
 ## 결정성
 
@@ -15,7 +15,7 @@
 
 ## 출력 계약
 
-- index.yaml의 `skills[]` 필드 순서는 `id, name, path, category, group, invocation, description, short_description, default_prompt, argument_hint, subcommands, mentions_keys, preview, demo_prompt`이다.
+- index.yaml의 `skills[]` 필드 순서는 `id, name, path, category, group, invocation, description, short_description, default_prompt, argument_hint, subcommands, mentions_keys, see_also, preview, demo_prompt`이다.
 - routes.yaml의 `skills[]` 필드 순서는 `id, category, group, summary, invocation, priority, mentions_keys, subcommands`이다.
 - 값이 없는 선택 필드는 빈 값으로 쓰지 않고 키를 생략한다. `invocation`과 routes의 `priority`는 항상 기록한다.
 

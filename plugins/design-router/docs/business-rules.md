@@ -142,6 +142,27 @@
 - `test`, `tests`, `node_modules` 디렉토리와 자체 SKILL.md를 가진 하위 디렉토리(별도 스킬)는 건너뛴다.
 - 이 값은 필수 키 목록이 아니다. 선택 키(예: tastemaker의 `PIXABAY_API_KEY`는 키 없이도 동작)와 대체 키(예: ui-ux-pro-max `design`은 공급자별 키 5개 중 하나만 있으면 됨)가 섞여 있다. 라우터는 이 값으로 후보를 제외하지 않고, 스킬을 고른 뒤 키가 필요할 수 있다고 안내하는 데만 쓴다. managing-design-skills의 무료 사용 판정에서도 읽을 곳을 찾는 단서일 뿐 판정 근거가 아니다(위 "무료 사용 기준"). 라우터(using-design-skills)가 키가 필요한 호출을 하는 조건은 `security.md`의 "등록 스킬의 실행 (using-design-skills)"이 정한다.
 
+## 추천 관계
+
+한 스킬의 설명이 같은 source의 다른 스킬을 쓰라고 가리키는 관계다. 상세 인덱스의 `see_also`에 스킬 id 목록으로 담고, 라우팅 인덱스에는 담지 않는다.
+
+- sync가 스킬의 `description`(인덱스에 기록하는, 공백을 정규화한 값)에서 토큰을 찾는다. 토큰은 영문자, 숫자, `.`, `_`, `-`로 이루어지며, 끝의 마침표를 뗀 뒤 대소문자를 무시하고 같은 source의 다른 스킬 `name`과 같아야 한다.
+- 다음 가운데 하나에 해당하는 토큰만 본다.
+  1. 백틱으로 감싼 토큰
+  2. `use`, `see`, `run`, `invoke`, `try`, `prefer` 바로 뒤에 나온 토큰. 동사의 대소문자는 무시하고, 동사와 토큰 사이에 `the` 하나는 허용한다.
+  3. 하이픈이 든 토큰. 앞뒤가 영문자, 숫자, `_`, `-`가 아닌 독립된 토큰이어야 한다.
+- 찾은 이름을 그 스킬의 id로 바꿔, 설명에 처음 나온 순서대로 중복 없이 담는다. 가리키는 스킬이 없으면 필드를 생략한다.
+- 자기 자신은 넣지 않는다.
+- 한 source에 같은 `name`의 스킬이 둘 이상이면 인덱스 순서에서 먼저 나온 스킬을 가리킨다.
+- 다른 source의 스킬, 등록되지 않은(수집에서 빠진) 스킬, 하위 명령의 이름은 넣지 않는다. 경고도 내지 않는다.
+- 정규식으로 하는 규칙이며 같은 입력이면 같은 결과가 나온다. 추출에 AI를 쓰지 않는다.
+
+예:
+- "For a solo expert review, use \`heuristic-evaluation\` (prototyping-testing)."는 같은 source에 `heuristic-evaluation`이 있으면 그 id를 담는다(1번).
+- "For motion itself use animate; for React Native use animate-expo."는 `animate`(2번)와 `animate-expo`(2번, 3번)를 순서대로 담는다.
+- "use improve-animations or review-animations instead"의 `review-animations`는 동사 바로 뒤가 아니어도 담는다(3번).
+- "should it animate at all"의 `animate`는 담지 않는다.
+
 ## 우선순위
 
 - source 단위 정수이며 생략하면 0이다. 값이 클수록 우선한다.
