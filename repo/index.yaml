@@ -3333,3 +3333,14 @@ sources:
     group: ux
     invocation: auto
     description: Build a visual moodboard for any creative brief by gathering ~50-80 curated reference images from 9 image sources (Pinterest, ArchDaily, ArtStation, Unsplash, Pexels, Are.na, Dezeen, Houzz, Dwell, Reddit) in parallel, then producing a self-contained HTML contact sheet. Use when the user asks for inspiration images, references, moodboard, visual research, or to "gather pictures" for a theme, mood, or design brief.
+- id: filipwojda/regards-skill
+  commit: 26f1b34ba201a9cce9bf5bcfdee90323a0d3336d
+  priority: 0
+  skills:
+  - id: filipwojda/regards-skill/regards-art-direction
+    name: regards-art-direction
+    path: filipwojda/regards-skill/skills/regards-art-direction
+    category: web-design
+    group: ui
+    invocation: auto
+    description: Art direction for websites from live research on regards.design, a hand-picked index of real website sections searchable by look. A fork of tasteskill v2 (MIT, Leonxlnx) that keeps its inventory, idea test, open-collection pictures, real-browser inspector and look-and-fix loop, and replaces the deal of 20 fixed directions with a search of real sections for this one brief. Use it whenever you design, redesign, restyle, polish or review a landing page, marketing site, portfolio, product page, one-pager, hero or any public-facing web page, in any stack, and when the user says a page looks generic, templated, "AI-made" or like every other site. Needs the regards.design MCP server for the research step. Not for dashboards or app screens.

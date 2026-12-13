@@ -2150,3 +2150,9 @@ skills:
   summary: Build a visual moodboard for any creative brief by gathering ~50-80 curated reference images from 9 image sources (Pinterest, ArchDaily, ArtStation, Unsplash, Pexels, Are.na, Dezeen, Houzz, Dwell, Re…
   invocation: auto
   priority: 0
+- id: filipwojda/regards-skill/regards-art-direction
+  category: web-design
+  group: ui
+  summary: Art direction for websites from live research on regards.design, a hand-picked index of real website sections searchable by look.
+  invocation: auto
+  priority: 0

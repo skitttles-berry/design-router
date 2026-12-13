@@ -158,3 +158,12 @@ sources:
   exclude:
   - miraclus-3d/SKILL.md  # 계정
   category: design-research
+
+# regards-art-direction 은 regards.design 계정 없이도 묶음 자료로 방향을 정하는 대체 절차가 있어 포함한다.
+- id: filipwojda/regards-skill
+  url: https://github.com/filipwojda/regards-skill.git
+  branch: main
+  include: [skills/*/SKILL.md]
+  exclude:
+  - skills/regards-interactions/SKILL.md  # 계정
+  category: web-design
