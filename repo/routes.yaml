@@ -2144,3 +2144,9 @@ skills:
   summary: Create production-quality image generation prompts for Nano Banana (Google's AI image generator).
   invocation: auto
   priority: 0
+- id: Saad-ISAA/saad-claude-skills/moodboard-research
+  category: design-research
+  group: ux
+  summary: Build a visual moodboard for any creative brief by gathering ~50-80 curated reference images from 9 image sources (Pinterest, ArchDaily, ArtStation, Unsplash, Pexels, Are.na, Dezeen, Houzz, Dwell, Re…
+  invocation: auto
+  priority: 0

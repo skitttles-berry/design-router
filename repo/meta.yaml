@@ -147,3 +147,14 @@ sources:
   - plugins/design-reference/skills/*/SKILL.md
   - plugins/image-prompt-creator/skills/*/SKILL.md
   category_from_path: 1
+
+# 코드, 클라우드 구성도, 마케팅, 작업 추적 스킬은 디자인과 무관해 디자인 관련 스킬만 경로로 지정한다.
+- id: Saad-ISAA/saad-claude-skills
+  url: https://github.com/Saad-ISAA/saad-claude-skills.git
+  branch: main
+  include:
+  - moodboard-research/SKILL.md
+  - miraclus-3d/SKILL.md
+  exclude:
+  - miraclus-3d/SKILL.md  # 계정
+  category: design-research

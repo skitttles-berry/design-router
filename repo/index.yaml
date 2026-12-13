@@ -3322,3 +3322,14 @@ sources:
     group: visual
     invocation: auto
     description: Create production-quality image generation prompts for Nano Banana (Google's AI image generator). Guides through brand selection, concept exploration, prompt crafting, and iterative revision. Use when asked to 'create an image prompt', 'make a featured image', 'generate image for blog', or similar.
+- id: Saad-ISAA/saad-claude-skills
+  commit: 95e8992110450a5cf1c13c4ec34bf113bf875670
+  priority: 0
+  skills:
+  - id: Saad-ISAA/saad-claude-skills/moodboard-research
+    name: moodboard-research
+    path: Saad-ISAA/saad-claude-skills/moodboard-research
+    category: design-research
+    group: ux
+    invocation: auto
+    description: Build a visual moodboard for any creative brief by gathering ~50-80 curated reference images from 9 image sources (Pinterest, ArchDaily, ArtStation, Unsplash, Pexels, Are.na, Dezeen, Houzz, Dwell, Reddit) in parallel, then producing a self-contained HTML contact sheet. Use when the user asks for inspiration images, references, moodboard, visual research, or to "gather pictures" for a theme, mood, or design brief.
