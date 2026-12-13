@@ -32,7 +32,8 @@
    2. clone의 `HEAD` 커밋을 기록한다.
    3. `include` glob 결과에서 `exclude` glob 결과를 빼고 정렬해 SKILL.md 목록을 만든다.
    4. SKILL.md마다 frontmatter, 본문 명령표, `agents/openai.yaml`, 스킬 디렉토리 아래 텍스트 파일, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래)을 읽어 스킬 항목 하나를 만든다.
-   5. 같은 스킬 항목에서 routes 항목 하나를 파생한다.
+   5. source의 스킬 항목을 모두 만든 뒤, 각 설명이 가리키는 같은 source의 스킬을 `see_also`로 채운다.
+   6. 같은 스킬 항목에서 routes 항목 하나를 파생한다.
 3. 데이터 폴더의 clone 중 meta.yaml에 없는 디렉토리를 찾아 경고한다. 점으로 시작하는 폴더는 건너뛰고, 사용자 모드에서는 배포 사본에 있는 source의 clone도 경고하지 않는다.
 4. 데이터 폴더의 `index.yaml`(version 2)과 `routes.yaml`(version 1)을 쓴다.
 

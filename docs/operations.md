@@ -70,6 +70,8 @@ $design-router:using-design-skills <요청>     (Codex)
 
 - 라우터는 요청마다 등록 스킬 여러 개의 조합을 정해 연계한다. 규칙은 `plugins/design-router/docs/business-rules.md`의 "스킬 연계"에 있다.
 - 제작 요청은 시안(기본 3개, 대표 부분만)을 대상 프로젝트의 `design-drafts/<작업 이름>/`에 만들고 선택을 받은 뒤 최종 디자인을 만든다. 시안은 보여 주기 전에, 최종 디자인은 만든 뒤에 점검 스킬로 검사하고 고친다. 검토, 점검, 조사, 작은 수정은 바로 실행한다. 검토와 점검은 점검 스킬 여럿의 결과를 합쳐 보고만 한다.
+- 새 대화에서 기존 시안을 가리키는 요청("`design-drafts/<작업 이름>`의 a로 진행해줘")은 이어 하기 요청이다. 새 시안을 만들지 않고 시안 폴더의 `README.md`를 읽어 최종 디자인으로 이어 간다. 절차는 `plugins/design-router/skills/using-design-skills/references/resume.md`에 있다.
+- 등록 스킬의 외부 동작(프로젝트 밖 쓰기, 프로그램 내려받기, 사용 통계 전송)은 실행 전 알림과 결과 보고의 "외부 동작" 줄로 알리고, 사용 통계는 끌 수 있으면 끈다. 규칙은 `plugins/design-router/docs/security.md`의 "등록 스킬의 실행 (using-design-skills)"에 있다.
 - 시안이 둘 이상이면 시안을 나란히 보는 비교 페이지 `design-drafts/<작업 이름>/index.html`을 함께 만든다. 틀은 `plugins/design-router/skills/using-design-skills/assets/compare.html`이다.
 - 커밋하지 않는다. 선택되지 않은 시안은 지우지 않는다. 요청에 시안 정리 지시가 있으면 최종 디자인을 만든 뒤 이번 실행의 시안 폴더를 지운다. 결과 보고의 "시안 정리" 줄에 남은 시안 폴더나 지운 폴더를 적는다.
 - 요청 없이 부르거나 "어떤 스킬이 있어?", "추천만 해줘"처럼 묻는 요청(안내형)은 등록 스킬을 실행하지 않고 안내, 그룹 목록, 추천 조합을 보여 준다.
