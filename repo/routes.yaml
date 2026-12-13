@@ -2126,3 +2126,9 @@ skills:
     summary: 'Visual variant mode: pick elements in the browser, iterate on alternatives'
   - name: generate
     summary: Variants, versions, or alternatives of a named element to choose from in the live browser; no manual picking
+- id: oniani1/design-ref-skill/design-ref
+  category: design-research
+  group: ux
+  summary: Find visual design references for a new project.
+  invocation: auto
+  priority: 0

@@ -131,3 +131,10 @@ sources:
   branch: main
   include: [plugin/skills/*/SKILL.md]
   category: ui-design
+
+# 검색을 맡기는 하위 작업자 정의(agents/design-scout.md)는 스킬 폴더 밖이라 수집하지 않는다.
+- id: oniani1/design-ref-skill
+  url: https://github.com/oniani1/design-ref-skill.git
+  branch: master
+  include: [skills/*/SKILL.md]
+  category: design-research

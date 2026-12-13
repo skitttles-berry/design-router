@@ -3292,3 +3292,15 @@ sources:
       description: 'Visual variant mode: pick elements in the browser, iterate on alternatives'
     - name: generate
       description: Variants, versions, or alternatives of a named element to choose from in the live browser; no manual picking
+- id: oniani1/design-ref-skill
+  commit: e4455ffac102449c176875fe00a846a966d40d10
+  priority: 0
+  skills:
+  - id: oniani1/design-ref-skill/design-ref
+    name: design-ref
+    path: oniani1/design-ref-skill/skills/design-ref
+    category: design-research
+    group: ux
+    invocation: auto
+    description: Find visual design references for a new project. Use when the user wants to find real-world design inspiration, establish a visual design direction, or create a design brief based on existing apps or sites.
+    argument_hint: Describe your app/website concept, target audience, and desired aesthetic
