@@ -25,3 +25,4 @@
 | 0021 | [시안 고르기는 새 대화에서 이어 할 수 있다](0021-resume-draft-selection.md) |
 | 0022 | [스킬의 추천 관계를 인덱스에 모으고, 선택 필드 추가는 형식 번호를 올리지 않는다](0022-see-also-and-version-rule.md) |
 | 0023 | [등록 스킬의 외부 동작을 알리고 사용 통계는 끌 수 있으면 끈다](0023-disclose-external-behavior.md) |
+| 0024 | [새 기기 설치 시험에서 어긋난 동작을 규칙으로 막는다](0024-fresh-install-test-fixes.md) |
