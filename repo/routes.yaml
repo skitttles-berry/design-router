@@ -2132,3 +2132,15 @@ skills:
   summary: Find visual design references for a new project.
   invocation: auto
   priority: 0
+- id: animalzinc/claude-plugins/design-reference
+  category: design-reference
+  group: ux
+  summary: 'Iterative design research: brief → references → feedback → principles → prototype → approve.'
+  invocation: auto
+  priority: 0
+- id: animalzinc/claude-plugins/image-prompt
+  category: image-prompt-creator
+  group: visual
+  summary: Create production-quality image generation prompts for Nano Banana (Google's AI image generator).
+  invocation: auto
+  priority: 0

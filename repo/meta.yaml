@@ -20,8 +20,8 @@ version: 1
 category_groups:
   ui: [ui, ui-design, web-design, visual-style]
   motion: [motion]
-  visual: [3d, illustration, media, procedural-film, video-editing]
-  ux: [ux-strategy, design-research, interaction-design, prototyping-testing, visual-critique]
+  visual: [3d, illustration, media, procedural-film, video-editing, image-prompt-creator]
+  ux: [ux-strategy, design-research, interaction-design, prototyping-testing, visual-critique, design-reference]
   system: [design-systems, design-ops, designer-toolkit]
   general: [general]
 
@@ -138,3 +138,12 @@ sources:
   branch: master
   include: [skills/*/SKILL.md]
   category: design-research
+
+# 글 문체, 문서 보기, 세션 기록 플러그인은 디자인과 무관해 디자인 관련 플러그인 둘만 지정한다.
+- id: animalzinc/claude-plugins
+  url: https://github.com/animalzinc/claude-plugins.git
+  branch: main
+  include:
+  - plugins/design-reference/skills/*/SKILL.md
+  - plugins/image-prompt-creator/skills/*/SKILL.md
+  category_from_path: 1

@@ -3304,3 +3304,21 @@ sources:
     invocation: auto
     description: Find visual design references for a new project. Use when the user wants to find real-world design inspiration, establish a visual design direction, or create a design brief based on existing apps or sites.
     argument_hint: Describe your app/website concept, target audience, and desired aesthetic
+- id: animalzinc/claude-plugins
+  commit: bf0363915e409f097665d80d29618b47233bfa6c
+  priority: 0
+  skills:
+  - id: animalzinc/claude-plugins/design-reference
+    name: design-reference
+    path: animalzinc/claude-plugins/plugins/design-reference/skills/design-reference
+    category: design-reference
+    group: ux
+    invocation: auto
+    description: 'Iterative design research: brief → references → feedback → principles → prototype → approve. Use when starting a design phase for any frontend project, or when the user says things like ''design pass'', ''design phase'', ''collect references'', ''design research''.'
+  - id: animalzinc/claude-plugins/image-prompt
+    name: image-prompt
+    path: animalzinc/claude-plugins/plugins/image-prompt-creator/skills/image-prompt
+    category: image-prompt-creator
+    group: visual
+    invocation: auto
+    description: Create production-quality image generation prompts for Nano Banana (Google's AI image generator). Guides through brand selection, concept exploration, prompt crafting, and iterative revision. Use when asked to 'create an image prompt', 'make a featured image', 'generate image for blog', or similar.
