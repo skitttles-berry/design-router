@@ -199,6 +199,7 @@ def cmd_show(home: Path, mode: str, sources: list, routes: list, args) -> int:
             "priority": src.get("priority", 0), "description": sk.get("description", ""),
             "short_description": sk.get("short_description"), "default_prompt": sk.get("default_prompt"),
             "argument_hint": sk.get("argument_hint"), "mentions_keys": list(sk.get("mentions_keys") or []),
+            "see_also": list(sk.get("see_also") or []),
             "subcommands": [{"name": c.get("name"), "description": c.get("description", ""),
                              "routable": c.get("name") in names} for c in sk.get("subcommands") or []],
             "skill_dir": str(skill_dir), "skill_md": str(skill_md), "skill_md_exists": skill_md.is_file(),
@@ -221,6 +222,8 @@ def cmd_show(home: Path, mode: str, sources: list, routes: list, args) -> int:
                     print(f"{k}: {s[k]}")
             if s["mentions_keys"]:
                 print(f"mentions_keys: {', '.join(s['mentions_keys'])}")
+            if s["see_also"]:
+                print(f"see_also: {', '.join(s['see_also'])}")
             for c in s["subcommands"]:
                 print(f"  - {c['name']}{'' if c['routable'] else ' (라우팅 제외)'}: {c['description']}")
             print(f"skill_md: {s['skill_md']}{'' if s['skill_md_exists'] else ' (없음)'}")
