@@ -5,27 +5,12 @@
 
 **Claude Code나 Codex로 디자인 작업을 할 때, 요청에 맞는 디자인 스킬을 골라 연결해 실행하고 고른 시안으로 최종 디자인까지 만드는 플러그인이다.**
 
-![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)
-![Codex plugin](https://img.shields.io/badge/Codex-plugin-412991)
-![platform: macOS, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
-![requires git and uv](https://img.shields.io/badge/requires-git%20%2B%20uv-blue)
+![Claude Code 플러그인](https://img.shields.io/badge/Claude%20Code-%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8-D97757)
+![Codex 플러그인](https://img.shields.io/badge/Codex-%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8-412991)
+![지원 환경: macOS, Linux](https://img.shields.io/badge/%EC%A7%80%EC%9B%90-macOS%20%7C%20Linux-lightgrey)
+![필요한 도구: git, uv](https://img.shields.io/badge/%ED%95%84%EC%9A%94-git%20%2B%20uv-blue)
 
-[English](#english) | [빠른 시작](#빠른-시작) | [설치](#설치) | [사용법](#사용법) | [외부 동작과 신뢰](#외부-동작과-신뢰) | [업데이트](#업데이트) | [문제 해결](#문제-해결) | [제거](#제거)
-
-## English
-
-design-router is a plugin for Claude Code and Codex. It indexes registered GitHub design skill repositories and routes a design request to the matching skills. For a new design it makes several drafts with a comparison page, lets you pick one, and then builds the final design.
-
-```bash
-# Claude Code
-claude plugin marketplace add skitttles-berry/design-router
-claude plugin install design-router@design-router
-# Codex
-codex plugin marketplace add skitttles-berry/design-router
-codex plugin add design-router@design-router
-```
-
-Example: `/design-router:using-design-skills Design a landing page for a cafe` (in Codex, `$design-router:using-design-skills ...`). The skill answers in your language. git and [uv](https://docs.astral.sh/uv/) are required. Codex needs a permission profile before the first run; see [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md). The rest of this README and the project documents are in Korean.
+[빠른 시작](#빠른-시작) | [설치](#설치) | [사용법](#사용법) | [외부 동작과 신뢰](#외부-동작과-신뢰) | [업데이트](#업데이트) | [문제 해결](#문제-해결) | [제거](#제거)
 
 ## 소개
 
@@ -124,7 +109,7 @@ codex plugin add design-router@design-router
 
 ### 저장소 관리: managing-design-skills
 
-이름으로 부를 때만 동작한다. 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. push는 하지 않는다.
+이름으로 부를 때만 동작한다. 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. 원격 저장소로 보내지는 않는다.
 
 | 하려는 일 | 호출 |
 |---|---|
@@ -201,8 +186,7 @@ codex plugin remove design-router@design-router       # Codex 플러그인
 codex plugin marketplace remove design-router         # Codex 마켓플레이스
 ```
 
-> [!WARNING]
-> 데이터 폴더가 링크이면 링크만 지운다(`rm ~/.design-router`).
+> **주의**: 데이터 폴더가 링크이면 링크만 지운다(`rm ~/.design-router`).
 
 플러그인을 지운 뒤 다음도 정리한다.
 
