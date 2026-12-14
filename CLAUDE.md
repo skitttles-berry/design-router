@@ -13,6 +13,7 @@ design-router/
 ├── AGENTS.md                     ← Codex 진입 문서 (CLAUDE.md와 동일)
 ├── .claude-plugin/marketplace.json  ← Claude Code 마켓플레이스 (Codex도 읽음)
 ├── .agents/plugins/marketplace.json ← Codex 마켓플레이스
+├── .github/assets/               ← README 대표 이미지
 ├── docs/                         ← 개발용 문서
 │   ├── architecture.md           ← 구성 요소, sync 실행 흐름
 │   ├── standards.md              ← 반드시 지킬 규칙, 커밋 규칙, 검증 기준
