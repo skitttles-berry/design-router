@@ -29,6 +29,7 @@ design-router/
 │   ├── skills/managing-design-skills/   ← source 추가, 제거, 최신화, 현황 스킬
 │   ├── skills/using-design-skills/ ← 디자인 요청을 등록 스킬로 라우팅해 실행하는 스킬
 │   ├── skills/using-design-skills/assets/compare.html ← 시안 비교 페이지 틀
+│   ├── skills/using-design-skills/scripts/render_compare.py ← JSON으로 시안 비교 페이지 생성
 │   ├── scripts/
 │   │   ├── sync.py               ← 인덱스 생성
 │   │   ├── data_home.py          ← 데이터 폴더 준비, 배포 사본 갱신, 필요 시 내려받기

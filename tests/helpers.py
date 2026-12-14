@@ -81,11 +81,12 @@ def make_env(tmp: Path, **overrides) -> dict:
     return env
 
 
-def run_script(script: Path, *args, env: dict, cwd: Path | None = None, timeout: int = 120) -> Result:
+def run_script(script: Path, *args, env: dict, cwd: Path | None = None, timeout: int = 120,
+               input_text: str | None = None) -> Result:
     p = subprocess.run(
         ["uv", "run", "--quiet", str(script), *map(str, args)],
         env=env, cwd=cwd or tempfile.gettempdir(),
-        capture_output=True, text=True, timeout=timeout,
+        capture_output=True, text=True, timeout=timeout, input=input_text,
     )
     return Result(p.returncode, p.stdout, p.stderr)
 

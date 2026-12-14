@@ -66,18 +66,21 @@ codex plugin marketplace add skitttles-berry/design-router
 codex plugin add design-router@design-router
 ```
 
-Codex의 기본 샌드박스는 현재 폴더 밖 쓰기와 네트워크 접근을 막고, 쓰기를 허용한 폴더 안에서도 `.git`은 읽기 전용으로 둔다. 데이터 폴더 준비, 배포 목록 갱신, 스킬 내려받기는 데이터 폴더에 쓰고 그 안의 git 저장소에 커밋하며 네트워크를 쓴다. 보조 스크립트를 실행하는 `uv`도 캐시 폴더에 쓴다. 그래서 `~/.codex/config.toml`에 데이터 폴더와 uv 캐시 폴더 쓰기, 네트워크를 허용하는 권한 프로필을 넣는다.
+스킬을 처음 부르기 전에 `~/.codex/config.toml`에 데이터 폴더와 uv 캐시 폴더 쓰기, 네트워크를 허용하는 권한 프로필을 넣고 새 세션을 연다. 데이터 폴더 준비와 갱신은 Git 커밋을 만들고, 스킬 내려받기는 네트워크가 필요하다. uv 캐시가 비었으면 첫 상태 확인에도 PyYAML을 받아야 한다. 플러그인 설치만으로 이 권한이 바뀌지는 않는다.
 
-경로는 절대 경로로 적는다. 설정 예시와 방법 전체(링크인 데이터 폴더, 이미 다른 프로필을 쓰는 경우, 그 세션에서만 적용하는 방법, 네트워크를 허용 도메인으로 제한하는 방법)는 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "Codex 권한 설정"에 있다.
+절대 경로를 적은 설정 예시와 처음 준비 전 점검 명령은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "Codex 권한 설정"에 있다. 그 세션에서만 프로필을 쓰거나 네트워크를 허용 도메인으로 제한하는 방법도 안내한다.
 
 이 설정이 없으면 스크립트보다 uv가 먼저 실패할 수 있다(캐시 폴더 쓰기 실패나 pyyaml 받기 실패). 그때는 스킬이 위 문서를 읽어 원인을 알리고, 데이터 폴더와 uv 캐시 폴더의 실제 경로를 채운 설정 예시를 보여 준다.
 
 ### 업데이트
 
 ```bash
-claude plugin update design-router@design-router     # Claude Code (적용하려면 다시 시작)
-codex plugin marketplace upgrade design-router       # Codex
+claude plugin marketplace update design-router       # Claude Code: 마켓플레이스 사본을 먼저 갱신
+claude plugin update design-router@design-router     # Claude Code: 설치본 갱신 (적용하려면 다시 시작)
+codex plugin marketplace upgrade design-router       # Codex: 마켓플레이스와 설치본을 함께 갱신
 ```
+
+Claude Code에서 `claude plugin update`만 실행하면 이전에 받은 마켓플레이스 사본을 기준으로 판단하므로 "이미 최신"이라고 나오고 새 커밋을 받지 않는다. Codex는 세션을 시작할 때 GitHub 마켓플레이스를 자동으로 갱신하므로, 명령을 실행하지 않아도 새 커밋이 설치본에 반영된다. 갱신은 세션 시작 직후 백그라운드에서 진행되므로 바로 반영하려면 위 명령을 실행한 뒤 새 세션을 연다(Claude Code 2.1.346, Codex CLI 0.177.4에서 확인).
 
 플러그인에는 `version`을 적지 않는다. 커밋이 곧 버전이다.
 

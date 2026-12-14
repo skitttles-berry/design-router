@@ -30,7 +30,7 @@
 
 `meta.yaml`이 있는 폴더다. 등록 목록, 인덱스, clone을 담는다. 플러그인 폴더는 설치와 업데이트 때 새로 복사되므로 상태를 쓰지 않고, 모든 상태는 데이터 폴더에 둔다.
 
-모든 스크립트는 같은 순서로 데이터 폴더를 정하고, 링크를 따라간 실제 경로를 쓴다.
+데이터 폴더를 사용하는 스크립트는 같은 순서로 폴더를 정하고, 링크를 따라간 실제 경로를 쓴다.
 
 1. 스크립트 인자 `--home <경로>`
 2. 환경 변수 `DESIGN_ROUTER_HOME`
@@ -288,6 +288,10 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 | 3 | 데이터 폴더가 없거나, 데이터 폴더의 `meta.yaml`, `index.yaml`, `routes.yaml`(사용자 모드에서는 `.distributed/`의 세 파일 포함) 가운데 하나라도 없거나 읽을 수 없다. stderr 안내는 모드에 맞춘다(작성자 모드: sync 실행, 사용자 모드: managing-design-skills 최신화). |
 
 라우터는 처음 준비 여부를 종료 코드 3이 아니라 `data_home.py status`로 정한다. JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
+
+## CLI: render_compare.py
+
+`uv run <스킬 폴더>/scripts/render_compare.py <시안 폴더>`는 표준 입력에서 `../skills/using-design-skills/references/draft-flow.md`의 "비교 페이지"에 정의된 JSON을 읽는다. 시안이 둘 이상이고 각 경로가 시안 폴더 안의 실제 파일을 가리켜야 한다. 틀에서 JSON만 바꾸어 시안 폴더에 `index.html`을 만들고 그 절대 경로를 stdout으로 알린다. 기존 `index.html`은 덮어쓰지 않는다. 입력, 틀, 경로, 쓰기 오류는 stderr로 알리고 종료 코드 1, 인자 오류는 종료 코드 2다. 등록 목록과 데이터 폴더는 읽거나 쓰지 않는다.
 
 ## CLI: managing-design-skills 보조 스크립트
 

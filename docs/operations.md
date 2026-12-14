@@ -96,7 +96,7 @@ $design-router:using-design-skills <요청>     (Codex)
    claude plugin update design-router@design-router   # 적용하려면 Claude Code를 다시 시작
    codex plugin add design-router@design-router       # 로컬 마켓플레이스의 설치본 다시 복사
    ```
-   `codex plugin marketplace upgrade design-router`는 Git 마켓플레이스만 새로 받으므로, GitHub에서 설치한 경우에 쓴다.
+   `codex plugin marketplace upgrade design-router`는 Git 마켓플레이스만 새로 받으므로, GitHub에서 설치한 경우에 쓴다. 이 명령은 설치본도 새 커밋으로 다시 복사한다. Codex는 세션을 시작할 때도 Git 마켓플레이스를 자동으로 갱신한다. Claude Code에서 GitHub로 설치한 경우에도 `claude plugin update` 전에 `claude plugin marketplace update design-router`를 실행해야 새 커밋을 받는다(Claude Code 2.1.346, Codex CLI 0.177.4에서 확인).
 3. **사용자 모드 시험**: 기본 데이터 폴더(`~/.design-router`, 작성자 환경에서는 `repo/`)를 쓰지 않는다. 임시 데이터 폴더와 로컬 배포 원본을 지정한다.
    ```bash
    export DESIGN_ROUTER_HOME="$(mktemp -d)/home"
@@ -104,13 +104,15 @@ $design-router:using-design-skills <요청>     (Codex)
    uv run plugins/design-router/scripts/data_home.py setup --json
    ```
    배포 목록은 커밋된 main 브랜치에서 받으므로, 작업 중인 변경을 시험하려면 임시 복사본에 커밋한 뒤 그 경로를 `DESIGN_ROUTER_DIST`로 지정한다. 시험이 끝나면 임시 폴더를 지운다.
-4. 형식 검사: `claude plugin validate plugins/design-router`와 저장소 최상위 마켓플레이스 검사가 통과해야 한다.
+4. **GitHub 설치 시험**: push 전의 변경을 GitHub 설치와 같은 명령으로 시험하려면 임시 복사본에 커밋하고 bare 저장소로 옮긴다. 그다음 임시 `GIT_CONFIG_GLOBAL`에 `url."file://<bare 저장소>".insteadOf = https://github.com/skitttles-berry/design-router.git`을 적고, 격리한 `CODEX_HOME`, `CLAUDE_CONFIG_DIR`에서 README의 설치 명령을 실행한다. Codex는 세션을 시작할 때 Git 마켓플레이스를 자동으로 갱신하므로, 모델 시험에도 같은 `GIT_CONFIG_GLOBAL`을 지정해야 한다. 지정하지 않으면 실제 GitHub main으로 되돌아간다.
+5. **Codex 비대화 시험**: 짧은 검증에는 `codex exec -c model_reasoning_effort=low`에 스킬 이름과 좁은 요청을 넘긴다. Codex CLI 0.177.4에서 `--ephemeral`로 시안을 시험하는 경우 하위 작업자에 세션 기록을 넘기지 못할 수 있다. 병렬 제작이 시험 대상이 아니면 `--disable multi_agent_v2 --disable multi_agent`로 끈다. 시안 시험은 선택을 기다리는 최종 응답과 파일을 각각 확인한다. 시간을 제한한 시험에서 응답이 끝나지 않았으면 파일이 생겨도 완료로 판정하지 않는다. 이 옵션은 시험 세션에만 적용한다.
+6. 형식 검사: `claude plugin validate plugins/design-router`와 저장소 최상위 마켓플레이스 검사가 통과해야 한다.
 
 ## 환경 변수
 
 | 변수 | 쓰는 곳 | 뜻 |
 |---|---|---|
-| `DESIGN_ROUTER_HOME` | 모든 스크립트 | 데이터 폴더. `--home` 인자가 우선한다. 없으면 `~/.design-router` |
+| `DESIGN_ROUTER_HOME` | 데이터 폴더를 사용하는 스크립트 | 데이터 폴더. `--home` 인자가 우선한다. 없으면 `~/.design-router` |
 | `DESIGN_ROUTER_DIST` | `data_home.py` | 배포 목록 git 주소(로컬 경로 포함). 없으면 데이터 폴더 `.distributed/source.yaml`의 `url`, 그다음 `https://github.com/skitttles-berry/design-router.git` |
 
 인덱스의 `mentions_keys`는 스킬이 언급하는 키 이름일 뿐이며, 이 도구 실행에 필요한 키는 없다.
