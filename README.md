@@ -3,7 +3,7 @@
   <img alt="design-router 대표 이미지. 디자인 요청 하나가 여러 디자인 스킬을 거쳐 시안 A, B, C로 나뉘는 장면" src=".github/assets/readme-hero-light.webp" width="100%">
 </picture>
 
-**Claude Code나 Codex로 디자인 작업을 하는 사람을 위해, 요청에 맞는 디자인 스킬을 골라 연결해 실행하고 고른 시안으로 최종 디자인까지 만드는 플러그인이다.**
+**Claude Code나 Codex로 디자인 작업을 할 때, 요청에 맞는 디자인 스킬을 골라 연결해 실행하고 고른 시안으로 최종 디자인까지 만드는 플러그인이다.**
 
 ![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)
 ![Codex plugin](https://img.shields.io/badge/Codex-plugin-412991)
@@ -120,7 +120,7 @@ codex plugin add design-router@design-router
 | 어떤 스킬이 있는지 묻는 요청(예: "어떤 스킬이 있어?") | 그룹 목록과 예시 요청을 보여 준다. |
 | 요청 없이 부름 | 이 스킬이 하는 일과 예시 요청을 보여 준다. |
 
-스킬 선택, 레퍼런스 조사, 시안 제작은 묻지 않고 진행한다. 제작 요청에서 멈추는 곳은 시안 선택 한 곳이다.
+스킬 선택, 레퍼런스 조사, 시안 제작은 묻지 않고 진행한다. 제작 요청에서 기본으로 멈추는 곳은 시안 선택 한 곳이다.
 
 ### 저장소 관리: managing-design-skills
 
@@ -142,7 +142,7 @@ codex plugin add design-router@design-router
 - 등록된 스킬이 요구하면 그 스킬의 스크립트 실행과 프로그램 설치를 묻지 않고 진행한다.
 - 등록된 스킬은 데이터 폴더와 대상 프로젝트 밖(예: 홈 폴더의 설정 파일)에 파일을 쓰거나, 프로그램 내려받기와 사용 통계 전송처럼 외부와 통신할 수 있다.
 
-처음 부를 때 받는 데이터 폴더 준비 확인에서도 이 두 가지를 알린다.
+처음 부를 때 받는 데이터 폴더 준비 확인에서도 이 두 가지를 알린다. 설치한 사람의 배포 목록은 묻지 않고 갱신되므로, 작성자가 새로 등록하거나 최신화한 스킬도 같은 신뢰를 받는다.
 
 라우터는 이런 동작을 다음처럼 다룬다.
 
@@ -201,14 +201,14 @@ codex plugin remove design-router@design-router       # Codex 플러그인
 codex plugin marketplace remove design-router         # Codex 마켓플레이스
 ```
 
+> [!WARNING]
+> 데이터 폴더가 링크이면 링크만 지운다(`rm ~/.design-router`).
+
 플러그인을 지운 뒤 다음도 정리한다.
 
 - 데이터 폴더(기본 `~/.design-router`)를 지운다.
 - Codex 설정(`~/.codex/config.toml`)에 넣은 `design-router` 권한 프로필과 `default_permissions` 줄을 지운다.
 - 대상 프로젝트에 남은 `design-drafts/`는 라우터가 시안을 남겨 두는 폴더다. 필요 없으면 지운다.
-
-> [!WARNING]
-> 데이터 폴더가 링크이면 링크만 지운다(`rm ~/.design-router`).
 
 ## 개발
 
