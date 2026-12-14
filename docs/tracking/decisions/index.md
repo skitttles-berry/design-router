@@ -26,3 +26,4 @@
 | 0022 | [스킬의 추천 관계를 인덱스에 모으고, 선택 필드 추가는 형식 번호를 올리지 않는다](0022-see-also-and-version-rule.md) |
 | 0023 | [등록 스킬의 외부 동작을 알리고 사용 통계는 끌 수 있으면 끈다](0023-disclose-external-behavior.md) |
 | 0024 | [새 기기 설치 시험에서 어긋난 동작을 규칙으로 막는다](0024-fresh-install-test-fixes.md) |
+| 0025 | [README에는 처음 쓰는 사람에게 필요한 내용만 두고 대표 이미지를 더한다](0025-readme-for-first-time-users.md) |
