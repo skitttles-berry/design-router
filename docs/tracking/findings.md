@@ -44,6 +44,6 @@ Codex CLI 0.177.4의 비대화 실행에서 환경 변수로 모의 사용 통�
 
 ## 배포 목록을 받을 때 저장소의 최신 파일 전체를 받음
 
-처음 준비(`setup`)와 배포 사본 갱신(`refresh-dist`)은 `plugins/design-router/scripts/data_home.py`의 `download_dist`로 배포 목록을 받는다. `download_dist`는 임시 bare 저장소에서 `git fetch --depth 1`을 blob 필터 없이 실행한다. 쓰는 것은 `repo/` 아래 목록 파일 세 개(meta.yaml, index.yaml, routes.yaml)뿐인데, main의 최신 커밋에 든 파일 전체를 받는다. 받는 양은 지금 압축해서 약 250KB이고, README 이미지가 더해지면 최대 약 200KB 늘어난다. 같은 파일의 필요 시 내려받기(`ensure`)는 `--filter=blob:none`을 쓴다.
+처음 준비(`setup`)와 배포 사본 갱신(`refresh-dist`)은 `plugins/design-router/scripts/data_home.py`의 `download_dist`로 배포 목록을 받는다. `download_dist`는 임시 bare 저장소에서 `git fetch --depth 1`을 blob 필터 없이 실행한다. 쓰는 것은 `repo/` 아래 목록 파일 세 개(meta.yaml, index.yaml, routes.yaml)뿐인데, main의 최신 커밋에 든 파일 전체를 받는다. 받는 양은 README 이미지를 더하기 전 약 290KB, 더한 뒤 약 460KB다(2026-12-14, 같은 방식의 `git fetch --depth 1`로 측정). 같은 파일의 필요 시 내려받기(`ensure`)는 `--filter=blob:none`을 쓴다.
 
 처음 준비의 확인 문구(`plugins/design-router/docs/first-setup.md`의 "확인")에 적은 "수십 KB"는 목록 파일 세 개에 붙은 크기이며, 실제로 받는 양은 이보다 크다. 목록 파일 세 개만 해도 2026-12-14 기준으로 압축하면 약 80KB, 저장하면 약 330KB다. 고치는 방법은 정하지 않았다.
