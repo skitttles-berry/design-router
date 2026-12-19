@@ -18,7 +18,7 @@
 version: 1
 
 category_groups:
-  ui: [ui, ui-design, web-design, visual-style]
+  ui: [ui, ui-design, web-design, visual-style, product-design]
   motion: [motion]
   visual: [3d, illustration, media, procedural-film, video-editing, image-prompt-creator, data-visualization]
   ux: [ux-strategy, design-research, interaction-design, prototyping-testing, visual-critique, design-reference]
@@ -173,3 +173,16 @@ sources:
   branch: main
   include: [skills/*/SKILL.md]
   category: data-visualization
+
+# 디자인 시스템과 제품 디자인 스킬만 수집한다.
+- id: bradfrost/skills
+  url: https://github.com/bradfrost/skills.git
+  branch: main
+  include:
+  - skills/design-systems/*/SKILL.md
+  - skills/product-design/*/SKILL.md
+  exclude:
+  - skills/design-systems/ds-ascii/SKILL.md  # 한글 등 전각 문자의 표시 너비를 계산하지 않음
+  - skills/design-systems/ds-token-architecture/SKILL.md  # 계정
+  - skills/product-design/storybook-to-product/SKILL.md  # 계정
+  category_from_path: 1

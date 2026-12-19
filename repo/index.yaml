@@ -3355,3 +3355,61 @@ sources:
     group: visual
     invocation: auto
     description: 'Data visualization using Plotly with Atlassian''s internal design principles. Generates clean, publication-quality charts with a consistent colour palette, a single editable style preamble, and a creation date annotation. Use when: charts, plots, visualizations, graphs, bar chart, line chart, scatter plot, heatmap, area chart, pie chart, histogram, boxplot, bubble chart, violin plot, funnel chart, waterfall, Sankey, treemap, Plotly, or styling an existing chart.'
+- id: bradfrost/skills
+  commit: 7bf3dcf2225e9bce6c70011cf8c330f06687902a
+  priority: 0
+  skills:
+  - id: bradfrost/skills/ds-adoption-plan
+    name: ds-adoption-plan
+    path: bradfrost/skills/skills/design-systems/ds-adoption-plan
+    category: design-systems
+    group: system
+    invocation: auto
+    description: Produce a design-system adoption plan for a product — tear down its bespoke UI, map every custom pattern to its design-system replacement, estimate the effort, and hand back a prioritized, phased build schedule. Use when the user wants to adopt, migrate to, or fully embrace a design system in an existing product, asks "what would it take to move this to our design system?", wants custom CSS replaced with system components, or asks for an adoption/migration plan or estimate. Companion to ds-inspection and product-inspection — the inspections find the warning lights; this produces the restoration estimate and build schedule.
+    see_also:
+    - bradfrost/skills/ds-inspection
+    - bradfrost/skills/product-inspection
+  - id: bradfrost/skills/ds-ai-rails
+    name: ds-ai-rails
+    path: bradfrost/skills/skills/design-systems/ds-ai-rails
+    category: design-systems
+    group: system
+    invocation: auto
+    description: Assess, set up, and verify how an AI development environment uses an organization's actual design system. Use when someone wants to keep AI on their system's rails, connect system knowledge and tools to coding agents, establish reuse and gap policies, or check whether those guardrails work. Focuses on the workflow and its evidence; ordinary page building or a full system inspection alone does not require this skill.
+    short_description: Ground AI workflows in your actual design system
+    default_prompt: Use $ds-ai-rails to assess how reliably this project’s AI setup uses our design system and route uncovered needs.
+  - id: bradfrost/skills/ds-inspection
+    name: ds-inspection
+    path: bradfrost/skills/skills/design-systems/ds-inspection
+    category: design-systems
+    group: system
+    invocation: auto
+    description: Run a design system multi-point inspection — assess a design system across 10 stations (coverage, best practices, accessibility, shared language, testing, orchestration, governance, feedback, machine-readable docs, agent access) and produce a red/yellow/green inspection report with a prioritized work order. Use when the user asks to inspect, assess, audit, or health-check their design system, run the inspection or a specific station, or asks "why is my design system's check engine light on?"
+  - id: bradfrost/skills/product-inspection
+    name: product-inspection
+    path: bradfrost/skills/skills/product-design/product-inspection
+    category: product-design
+    group: ui
+    invocation: auto
+    description: Run a product multi-point inspection — assess a shipping product (app, website, or feature) as-built across 10 stations and produce a red/yellow/green inspection report with a prioritized work order. Use when the user asks to inspect, assess, audit, or health-check a product or experience, run the inspection or a specific station, or asks "why is my product's check engine light on?" Companion to ds-inspection — that one inspects the design system; this one inspects the products built with it.
+    see_also:
+    - bradfrost/skills/ds-inspection
+  - id: bradfrost/skills/product-to-storybook
+    name: product-to-storybook
+    path: bradfrost/skills/skills/product-design/product-to-storybook
+    category: product-design
+    group: ui
+    invocation: auto
+    description: 'Backfill an existing product''s screens into your design system''s Storybook as representative page templates, rebuilt from the LOCAL design system wherever the product already uses it, with every region that isn''t from the system flagged in plain sight. Use when the user says "get this product into Storybook", "backfill our screens", "represent this product in the design system", "I want to see how a component change ripples across products", "relocate these pages into Storybook", or names a product (a site, an app, a repo, a URL) and a Storybook. Relocation, not translation: it moves screens in and flags what isn''t from the system; it never converts bespoke UI onto the system (that''s vibe-killer) and never plans a migration (that''s ds-adoption-plan). Also runs a refresh that reports how far the product has drifted from its Storybook copy since the last capture.'
+    see_also:
+    - bradfrost/skills/vibe-killer
+    - bradfrost/skills/ds-adoption-plan
+  - id: bradfrost/skills/vibe-killer
+    name: vibe-killer
+    path: bradfrost/skills/skills/product-design/vibe-killer
+    category: product-design
+    group: ui
+    invocation: auto
+    description: Convert a vibe-coded webpage into a page built entirely from YOUR design system. Takes an AI-generated artifact, a landing page, a prototype, or any page carrying bespoke CSS, works out what each region is trying to do, and rebuilds it from real components and real tokens. Use when the user says "rebuild this with our design system", "convert this page", "make this use our components", "de-vibe this", "kill the vibes", "turn this artifact into something real", pastes an HTML file or a URL and names their design system, or wants a before/after demo of a page moving onto the system. Builds a one-time profile of the design system's runtime and component vocabulary, then converts against it. Companion to ds-adoption-plan, which plans a whole product's migration; this one converts a single page and hands back working code.
+    see_also:
+    - bradfrost/skills/ds-adoption-plan
