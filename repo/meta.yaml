@@ -20,7 +20,7 @@ version: 1
 category_groups:
   ui: [ui, ui-design, web-design, visual-style]
   motion: [motion]
-  visual: [3d, illustration, media, procedural-film, video-editing, image-prompt-creator]
+  visual: [3d, illustration, media, procedural-film, video-editing, image-prompt-creator, data-visualization]
   ux: [ux-strategy, design-research, interaction-design, prototyping-testing, visual-critique, design-reference]
   system: [design-systems, design-ops, designer-toolkit]
   general: [general]
@@ -167,3 +167,9 @@ sources:
   exclude:
   - skills/regards-interactions/SKILL.md  # 계정
   category: web-design
+
+- id: atlassian-labs/data-visualization-skill
+  url: https://github.com/atlassian-labs/data-visualization-skill.git
+  branch: main
+  include: [skills/*/SKILL.md]
+  category: data-visualization

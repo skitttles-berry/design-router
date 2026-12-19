@@ -2156,3 +2156,9 @@ skills:
   summary: Art direction for websites from live research on regards.design, a hand-picked index of real website sections searchable by look.
   invocation: auto
   priority: 0
+- id: atlassian-labs/data-visualization-skill/visualization
+  category: data-visualization
+  group: visual
+  summary: Data visualization using Plotly with Atlassian's internal design principles.
+  invocation: auto
+  priority: 0
