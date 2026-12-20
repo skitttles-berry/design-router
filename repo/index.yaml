@@ -3425,3 +3425,21 @@ sources:
     invocation: auto
     description: Design review grounded in Checklist Design's 100+ published checklists. Two modes — audit works through a matching checklist item by item and reports what's present, partially present or missing and whether each gap matters; critique gives quick, honest peer-style feedback on hierarchy, layout, typography, colour, accessibility, interaction and polish. Use when someone shares a UI screenshot, mockup, live URL or local build and wants a design review, feedback, an audit, a completeness check, or to know what's missing — phrasings like "does this look right," "roast my landing page," "is this accessible," "review my dashboard," "what's missing from this checkout," "does this cover everything," or "check this against the Login checklist." Covers websites, web apps, mobile apps, design system components and user flows.
     argument_hint: '[audit|critique] [target]'
+- id: vercel-labs/agent-skills
+  commit: 18e8440f8e9eebe072fe1617bf19af957e942a97
+  priority: 0
+  skills:
+  - id: vercel-labs/agent-skills/vercel-react-view-transitions
+    name: vercel-react-view-transitions
+    path: vercel-labs/agent-skills/skills/react-view-transitions
+    category: general
+    group: general
+    invocation: auto
+    description: Guide for implementing smooth, native-feeling animations using React's View Transition API (`<ViewTransition>` component, `addTransitionType`, and CSS view transition pseudo-elements). Use this skill whenever the user wants to add page transitions, animate route changes, create shared element animations, animate enter/exit of components, animate list reorder, implement directional (forward/back) navigation animations, or integrate view transitions in Next.js. Also use when the user mentions view transitions, `startViewTransition`, `ViewTransition`, transition types, or asks about animating between UI states in React without third-party animation libraries.
+  - id: vercel-labs/agent-skills/web-design-guidelines
+    name: web-design-guidelines
+    path: vercel-labs/agent-skills/skills/web-design-guidelines
+    category: general
+    group: general
+    invocation: auto
+    description: Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".

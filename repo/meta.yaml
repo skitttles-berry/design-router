@@ -193,3 +193,12 @@ sources:
   branch: main
   include: [skills/*/SKILL.md]
   category: visual-critique
+
+# 웹 디자인 점검과 화면 전환 모션 스킬만 수집한다.
+- id: vercel-labs/agent-skills
+  url: https://github.com/vercel-labs/agent-skills.git
+  branch: main
+  include:
+  - skills/react-view-transitions/SKILL.md
+  - skills/web-design-guidelines/SKILL.md
+  category: general

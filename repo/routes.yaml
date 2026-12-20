@@ -2204,3 +2204,15 @@ skills:
   summary: Design review grounded in Checklist Design's 100+ published checklists.
   invocation: auto
   priority: 0
+- id: vercel-labs/agent-skills/vercel-react-view-transitions
+  category: general
+  group: general
+  summary: Guide for implementing smooth, native-feeling animations using React's View Transition API (`<ViewTransition>` component, `addTransitionType`, and CSS view transition pseudo-elements).
+  invocation: auto
+  priority: 0
+- id: vercel-labs/agent-skills/web-design-guidelines
+  category: general
+  group: general
+  summary: Review UI code for Web Interface Guidelines compliance.
+  invocation: auto
+  priority: 0
