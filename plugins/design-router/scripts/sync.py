@@ -24,8 +24,11 @@ import io
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -64,7 +67,7 @@ REQUIRED = ("id", "url", "include")
 
 
 class SyncError(Exception):
-    """main()이 stderr의 error: 한 줄과 종료 코드 1로 바꾸는 실패. 생성 파일을 쓰기 전에만 낸다."""
+    """main()이 stderr의 error: 한 줄과 종료 코드 1로 바꾸는 실패."""
 
 
 def warn(message: str) -> None:
@@ -342,6 +345,73 @@ def outputs(sources: list[dict], routes: list[dict]) -> dict[str, str]:
     return {"index.yaml": render(HEADER, {"version": INDEX_VERSION, "sources": sources}),
             "routes.yaml": render(ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})}
 
+def write_outputs(home: Path, texts: dict[str, str]) -> None:
+    """두 생성 파일의 내용을 준비하고, 쓰기 실패 시 기존 내용을 복구한다."""
+    temp = None
+    keep_backup = False
+    current = home
+    try:
+        temp = Path(tempfile.mkdtemp(prefix=".tmp-sync-", dir=home))
+        entries, paths, inodes = [], set(), set()
+        for name, text in texts.items():
+            current = home / name
+            try:
+                target = current.resolve()
+            except RuntimeError as e:
+                raise OSError(str(e)) from e
+            if target in paths:
+                raise OSError(f"생성 파일이 같은 경로를 가리킴: {target}")
+            paths.add(target)
+            try:
+                info = target.stat()
+            except FileNotFoundError:
+                info = None
+            backup = None
+            if info is not None:
+                if not stat.S_ISREG(info.st_mode):
+                    raise OSError(f"생성 파일이 일반 파일이 아님: {target}")
+                inode = (info.st_dev, info.st_ino)
+                if inode in inodes:
+                    raise OSError(f"생성 파일이 같은 파일을 가리킴: {target}")
+                inodes.add(inode)
+                backup = temp / f"{name}.bak"
+                shutil.copyfile(target, backup)
+                fd = os.open(target, os.O_WRONLY)
+                os.close(fd)
+            staged = temp / name
+            staged.write_text(text, encoding="utf-8")
+            entries.append((target, staged, backup))
+        attempted = []
+        try:
+            # shortcut: 강제 종료나 동시 실행의 쌍 일관성은 보장하지 않음, 잠금과 세대별 파일이 필요할 때 개선한다.
+            for target, staged, backup in entries:
+                current = target
+                attempted.append((target, backup))
+                shutil.copyfile(staged, target)
+        except OSError as e:
+            failures = []
+            for target, backup in reversed(attempted):
+                try:
+                    if backup is None:
+                        target.unlink(missing_ok=True)
+                    else:
+                        shutil.copyfile(backup, target)
+                except OSError as restore_error:
+                    failures.append(f"{target}: {' '.join(str(restore_error).split())}")
+            message = f"인덱스 기록 실패 ({current}): {' '.join(str(e).split())}"
+            if failures:
+                keep_backup = True
+                message += f"; 복구 실패 ({'; '.join(failures)}), 이전 파일 사본: {temp}"
+            raise SyncError(message) from None
+    except OSError as e:
+        raise SyncError(f"인덱스 기록 준비 실패 ({current}): {' '.join(str(e).split())}") from None
+    finally:
+        if temp is not None and not keep_backup:
+            try:
+                shutil.rmtree(temp)
+            except OSError as e:
+                warn(f"임시 파일을 지우지 못함 ({temp}): {' '.join(str(e).split())}")
+
 
 def index_pass(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
     result = index_sources(home, meta, offline)
@@ -427,8 +497,7 @@ def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline
     (sources, routes, total), err = captured(home, meta, offline)
     sys.stderr.write(err)
     texts = outputs(sources, routes)
-    for name, text in texts.items():
-        (home / name).write_text(text, encoding="utf-8")
+    write_outputs(home, texts)
     try:
         (again_sources, again_routes, _), _ = captured(home, meta, True)
         deterministic = outputs(again_sources, again_routes) == texts
@@ -462,11 +531,10 @@ def main() -> None:
             print(json.dumps(report(home, meta, args.offline, against, baseline), ensure_ascii=False, indent=2))
             return
         sources, routes, total = index_pass(home, meta, args.offline)
+        write_outputs(home, outputs(sources, routes))
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
-    for name, text in outputs(sources, routes).items():
-        (home / name).write_text(text, encoding="utf-8")
     print(f"total: {total} skills")
 
 
