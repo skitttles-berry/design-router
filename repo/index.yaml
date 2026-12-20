@@ -3443,3 +3443,77 @@ sources:
     group: general
     invocation: auto
     description: Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".
+- id: cuellarfr/design-skills
+  commit: 7e25e66e87f64f9d3dea22198f9e29937e7c48f5
+  priority: 0
+  skills:
+  - id: cuellarfr/design-skills/accessibility-audit
+    name: accessibility-audit
+    path: cuellarfr/design-skills/skills/accessibility-audit
+    category: general
+    group: general
+    invocation: auto
+    description: Conduct accessibility audits against WCAG 2.2 guidelines. Evaluate pages, components, and flows for conformance at A, AA, and AAA levels. Identify issues, assess severity, provide code fixes, and generate audit reports. Covers automated testing, manual testing, keyboard navigation, screen reader compatibility, color contrast, and semantic HTML.
+  - id: cuellarfr/design-skills/design-critique
+    name: design-critique
+    path: cuellarfr/design-skills/skills/design-critique
+    category: general
+    group: general
+    invocation: auto
+    description: Evaluate UI designs against usability heuristics, UX laws, interaction patterns, interaction design principles, information architecture, and content quality. Conduct heuristic evaluations, structured design critiques, pattern-based reviews, posture analysis, excise audits, IA evaluations, and UX writing reviews. Provides specific, actionable feedback grounded in established principles rather than subjective opinion.
+  - id: cuellarfr/design-skills/design-elevation
+    name: design-elevation
+    path: cuellarfr/design-skills/skills/design-elevation
+    category: general
+    group: general
+    invocation: auto
+    description: Comprehensive design elevation system that automatically transforms functional visual outputs into polished, professional designs. Use when creating ANY visual output including presentations (pptx), spreadsheets (xlsx), dashboards, reports, HTML artifacts, PDFs, web pages, or data visualizations. Applies systematic design thinking grounded in Tailwind CSS as the canonical design token system. Structures decisions through functional patterns (what users interact with) and perceptual patterns (how the design feels), following Alla Kholmatova's design systems framework. Triggers on ALL requests for visual content creation, ensuring outputs look hand-crafted rather than template-based.
+  - id: cuellarfr/design-skills/design-ops
+    name: design-ops
+    path: cuellarfr/design-skills/skills/design-ops
+    category: general
+    group: general
+    invocation: auto
+    description: Run design sprints, manage handoff, establish team rituals, documentation standards, and design QA processes. Covers the operational side of design — how teams organize work, collaborate with engineering, and ship quality.
+  - id: cuellarfr/design-skills/design-systems
+    name: design-systems
+    path: cuellarfr/design-skills/skills/design-systems
+    category: general
+    group: general
+    invocation: auto
+    description: Build, document, and maintain design systems with design tokens, component specifications, pattern libraries, naming conventions, and governance processes. Conduct system audits, define component hierarchies, and establish shared design languages.
+  - id: cuellarfr/design-skills/interaction-design
+    name: interaction-design
+    path: cuellarfr/design-skills/skills/interaction-design
+    category: general
+    group: general
+    invocation: auto
+    description: Design meaningful interactions, microinteractions, animations, state machines, gesture patterns, error prevention, and product behavior. Specify how products respond to user input across all states and contexts using established interaction design principles.
+  - id: cuellarfr/design-skills/journey-mapping
+    name: journey-mapping
+    path: cuellarfr/design-skills/skills/journey-mapping
+    category: general
+    group: general
+    invocation: auto
+    description: Create customer journey maps, service blueprints, experience maps, empathy maps, and other alignment diagrams. Guides diagram type selection, content structure, illustration syntax, and alignment workshops.
+  - id: cuellarfr/design-skills/ux-research
+    name: ux-research
+    path: cuellarfr/design-skills/skills/ux-research
+    category: general
+    group: general
+    invocation: auto
+    description: Plan, conduct, and analyze UX research using proven methodologies. Use when planning user research, writing interview scripts, creating test plans, recruiting participants, analyzing qualitative data, or synthesizing findings into actionable insights. Covers generative, evaluative, and continuous discovery research with specific frameworks, scoring rubrics, and templates.
+  - id: cuellarfr/design-skills/ux-strategy
+    name: ux-strategy
+    path: cuellarfr/design-skills/skills/ux-strategy
+    category: general
+    group: general
+    invocation: auto
+    description: Connect design decisions to business outcomes through competitive analysis, opportunity mapping, Jobs to Be Done, outcome-driven discovery, value proposition design, and UX metrics. Shape product direction with strategic frameworks grounded in evidence.
+  - id: cuellarfr/design-skills/ux-writing
+    name: ux-writing
+    path: cuellarfr/design-skills/skills/ux-writing
+    category: general
+    group: general
+    invocation: auto
+    description: Create user-centered, accessible interface copy (microcopy) for digital products including buttons, labels, error messages, notifications, forms, onboarding, empty states, success messages, and help text. Use when writing or editing any text that appears in apps, websites, or software interfaces, designing conversational flows, establishing voice and tone guidelines, auditing product content for consistency and usability, reviewing UI strings, or improving existing interface copy. Applies UX writing best practices based on four quality standards — purposeful, concise, conversational, and clear. Includes accessibility guidelines, research-backed benchmarks (sentence length, comprehension rates, reading levels), expanded error patterns, tone adaptation frameworks, and comprehensive reference materials.

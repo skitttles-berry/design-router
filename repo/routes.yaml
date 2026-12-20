@@ -2216,3 +2216,63 @@ skills:
   summary: Review UI code for Web Interface Guidelines compliance.
   invocation: auto
   priority: 0
+- id: cuellarfr/design-skills/accessibility-audit
+  category: general
+  group: general
+  summary: Conduct accessibility audits against WCAG 2.2 guidelines.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/design-critique
+  category: general
+  group: general
+  summary: Evaluate UI designs against usability heuristics, UX laws, interaction patterns, interaction design principles, information architecture, and content quality.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/design-elevation
+  category: general
+  group: general
+  summary: Comprehensive design elevation system that automatically transforms functional visual outputs into polished, professional designs.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/design-ops
+  category: general
+  group: general
+  summary: Run design sprints, manage handoff, establish team rituals, documentation standards, and design QA processes.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/design-systems
+  category: general
+  group: general
+  summary: Build, document, and maintain design systems with design tokens, component specifications, pattern libraries, naming conventions, and governance processes.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/interaction-design
+  category: general
+  group: general
+  summary: Design meaningful interactions, microinteractions, animations, state machines, gesture patterns, error prevention, and product behavior.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/journey-mapping
+  category: general
+  group: general
+  summary: Create customer journey maps, service blueprints, experience maps, empathy maps, and other alignment diagrams.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/ux-research
+  category: general
+  group: general
+  summary: Plan, conduct, and analyze UX research using proven methodologies.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/ux-strategy
+  category: general
+  group: general
+  summary: Connect design decisions to business outcomes through competitive analysis, opportunity mapping, Jobs to Be Done, outcome-driven discovery, value proposition design, and UX metrics.
+  invocation: auto
+  priority: 0
+- id: cuellarfr/design-skills/ux-writing
+  category: general
+  group: general
+  summary: Create user-centered, accessible interface copy (microcopy) for digital products including buttons, labels, error messages, notifications, forms, onboarding, empty states, success messages, and help …
+  invocation: auto
+  priority: 0

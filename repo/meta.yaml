@@ -202,3 +202,10 @@ sources:
   - skills/react-view-transitions/SKILL.md
   - skills/web-design-guidelines/SKILL.md
   category: general
+
+# 사용자 조사, 디자인 시스템, 상호작용 등 여러 분야의 스킬을 수집한다.
+- id: cuellarfr/design-skills
+  url: https://github.com/cuellarfr/design-skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+  category: general
