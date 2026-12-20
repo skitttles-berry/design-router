@@ -60,30 +60,38 @@ def read_list(folder: Path, mode: str) -> tuple[dict, dict, dict]:
 def load_registry(home: Path) -> Registry:
     """데이터 폴더의 목록을 모드에 맞게 합쳐 돌려준다.
 
-    사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source id가 다시 나오면 앞의 것이 이긴다.
-    GitHub의 owner/repo는 대소문자를 구분하지 않으므로 id 비교도 대소문자를 무시한다.
-    사용자 목록의 routes 항목은 남은 source의 스킬만 남긴다.
+    사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source나 스킬 id는 앞의 것만 남긴다.
+    id는 대소문자를 무시하고 비교한다. routes 항목은 남은 source의 스킬만 남긴다.
     """
     user = is_user_mode(home)
     mode = "user" if user else "author"
     lists = [("distributed", home / ".distributed"), ("local", home)] if user else [("distributed", home)]
     meta, sources, routes = {}, [], []
-    seen: set[str] = set()
+    seen_sources, seen_skills, seen_routes = set(), set(), set()
     for registry, folder in lists:
         list_meta, index, list_routes = read_list(folder, mode)
         if registry == "distributed":
             meta = list_meta
         kept = []
         for src in index.get("sources") or []:
-            if str(src.get("id")).lower() not in seen:
-                seen.add(str(src.get("id")).lower())
-                kept.append(src)
+            source_id = str(src.get("id")).lower()
+            if source_id in seen_sources:
+                continue
+            seen_sources.add(source_id)
+            skills = []
+            for sk in src.get("skills") or []:
+                skill_id = str(sk.get("id")).lower()
+                if skill_id not in seen_skills:
+                    seen_skills.add(skill_id)
+                    skills.append(sk)
+            kept.append({**src, "skills": skills})
         sources += [(registry, s) for s in kept]
-        if registry == "distributed":
-            routes += [(registry, r) for r in list_routes.get("skills") or []]
-        else:
-            ids = {str(sk.get("id")).lower() for s in kept for sk in s.get("skills") or []}
-            routes += [(registry, r) for r in list_routes.get("skills") or [] if str(r.get("id")).lower() in ids]
+        ids = {str(sk.get("id")).lower() for s in kept for sk in s.get("skills") or []}
+        for route in list_routes.get("skills") or []:
+            route_id = str(route.get("id")).lower()
+            if route_id not in seen_routes and route_id in ids:
+                seen_routes.add(route_id)
+                routes.append((registry, route))
     return Registry(mode, meta, sources, routes)
 
 

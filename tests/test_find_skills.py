@@ -2,7 +2,7 @@
 
 import shutil
 
-from tests.helpers import (FIND_SKILLS, ScriptTestCase, copy_tree, init_repo, load_yaml, make_home, skill_md, sync,
+from tests.helpers import (DATA_HOME, FIND_SKILLS, ScriptTestCase, copy_tree, init_repo, load_yaml, make_home, skill_md, sync,
                            write_yaml)
 
 GROUPS = {"ui": ["ui", "web"], "motion": ["motion"], "general": ["general"]}
@@ -149,6 +149,44 @@ class SearchTest(FindSkillsCase):
 
 
 class ShowTest(FindSkillsCase):
+    def test_duplicate_ids_use_first_skill_for_search_show_and_ensure(self):
+        for template, sid, name, total in (
+            (self.home, "acme/alpha/button", "button", 8),
+            (self.user, "local/own/mine", "mine", 9),
+        ):
+            with self.subTest(sid=sid):
+                home = copy_tree(template, self.tmp / name)
+                index = load_yaml(home / "index.yaml")
+                src = next(s for s in index["sources"] if s["id"] == sid.rsplit("/", 1)[0])
+                original = next(s for s in src["skills"] if s["id"] == sid)
+                original["subcommands"] = [{"name": "first", "description": "First command."}]
+                duplicate = {**original, "id": sid.upper(), "path": "wrong/path",
+                             "description": "Second skill.",
+                             "subcommands": [{"name": "second", "description": "Second command."}]}
+                src["skills"].append(duplicate)
+                write_yaml(home / "index.yaml", index)
+                routes = load_yaml(home / "routes.yaml")
+                route = next(s for s in routes["skills"] if s["id"] == sid)
+                route["subcommands"] = [{"name": "first", "summary": "First command."}]
+                routes["skills"].append({**route, "id": sid.upper(), "summary": "superseded-only",
+                                          "subcommands": [{"name": "second", "summary": "Second command."}]})
+                write_yaml(home / "routes.yaml", routes)
+
+                shown = self.find("show", name, home=home)
+                self.assertEqual(shown.code, 0, shown.err)
+                skill = shown.json()["skills"][0]
+                self.assertEqual(skill["id"], sid)
+                self.assertEqual(skill["subcommands"][0]["routable"], True)
+                self.assertEqual(skill["skill_dir"], str(home / original["path"]))
+                by_id = self.find("show", sid.upper(), home=home)
+                self.assertEqual(by_id.code, 0, by_id.err)
+                self.assertEqual(by_id.json()["skills"][0]["skill_dir"], skill["skill_dir"])
+                ensured = self.run_script(DATA_HOME, "ensure", sid, "--home", home, "--json")
+                self.assertEqual(ensured.code, 0, ensured.err)
+                self.assertEqual(ensured.json()["ready"][0]["skill_dir"], skill["skill_dir"])
+                self.assertEqual(self.find("search", "--keyword", "superseded-only", home=home).json()["matched"], 0)
+                self.assertEqual(self.find("groups", home=home).json()["total"], total)
+
     def test_by_id_case_insensitive(self):
         r = self.find("show", "ACME/Alpha/BUTTON")
         self.assertEqual(r.code, 0, r.err)

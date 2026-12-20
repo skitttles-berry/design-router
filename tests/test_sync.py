@@ -358,7 +358,8 @@ class SyncSeeAlsoTest(ScriptTestCase):
     def test_no_new_warnings(self):
         self.assertEqual(self.result.code, 0, self.result.err)
         self.assertEqual(self.result.err.splitlines(),
-                         ["warn: 스킬 id 중복 rel/kit/same (rel/kit/skills/dup-a, rel/kit/skills/dup-b)"])
+                         ["warn: 스킬 id 중복 rel/kit/twin (rel/kit/skills/a-twin, rel/kit/skills/b-twin)",
+                          "warn: 스킬 id 중복 rel/kit/same (rel/kit/skills/dup-a, rel/kit/skills/dup-b)"])
 
 
 class SyncRunTest(ScriptTestCase):
@@ -454,6 +455,18 @@ class SyncWarningsTest(ScriptTestCase):
 
     def test_duplicate_id(self):
         self.assertIn("warn: 스킬 id 중복 w/one/same (w/one/skills/a, w/one/skills/b)", self.warns)
+
+    def test_duplicate_id_ignores_case(self):
+        home = self.tmp / "home"
+        meta = {"sources": [{"id": "w/one", "url": "u", "include": ["skills/*/SKILL.md"]}]}
+        make_home(home, meta, {"w/one": {
+            "skills/a/SKILL.md": skill_md("Same", "A."),
+            "skills/b/SKILL.md": skill_md("same", "B."),
+        }}, self.env)
+        result = sync(home, self.env)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn("warn: 스킬 id 중복 w/one/same (w/one/skills/a, w/one/skills/b)", result.warnings())
+        self.assertIn("total: 1 skills", result.out)
 
     def test_duplicate_name_across_sources(self):
         self.assertIn("warn: 스킬 이름 중복 dup (w/one, w/two)", self.warns)

@@ -50,7 +50,7 @@
 - 저장소가 배포용 사본(에이전트별 디렉토리 등)을 여러 벌 두면 정규 사본 한 벌만 `include`로 고른다. 같은 스킬이 두 번 인덱싱되면 안 된다.
 - MengTo/Skills에서 `game-development`, `game-combat`, `codex`, `workflow` 범주를 제외한다. 영상(`video-editing`, `procedural-film`, `media`), `3d`, `illustration`은 웹 3D 히어로나 일러스트 제작에 쓰일 수 있어 유지한다.
 - 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 수집 대상이 아니다.
-- skill id는 전역에서 유일해야 한다. `name`은 source가 달라도 겹칠 수 있으며(2026-12-05 기준으로 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
+- skill id는 대소문자를 구분하지 않고 전역에서 유일해야 한다. 중복되면 sync는 경고하고 인덱스에는 원본을 남긴다. 검색, 상세 조회, 그룹 집계와 스킬 준비는 인덱스 순서에서 처음 나온 항목만 쓴다. 사용자 모드에서는 배포 사본이 사용자 목록보다 앞선다. `name`은 source가 달라도 겹칠 수 있으며(2026-12-05 기준으로 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
 
 ## 무료 사용 기준
 

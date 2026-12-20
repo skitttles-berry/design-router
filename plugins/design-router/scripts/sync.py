@@ -289,9 +289,10 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
         for s in skills:
             if "category" in s and "group" not in s:
                 ungrouped.add(s["category"])
-            if s["id"] in seen:
-                warn(f"스킬 id 중복 {s['id']} ({seen[s['id']]}, {s['path']})")
-            seen[s["id"]] = s["path"]
+            key = s["id"].lower()
+            if key in seen:
+                warn(f"스킬 id 중복 {s['id']} ({seen[key]}, {s['path']})")
+            seen[key] = s["path"]
             if names.setdefault(s["name"], src["id"]) != src["id"]:
                 warn(f"스킬 이름 중복 {s['name']} ({names[s['name']]}, {src['id']})")
             routes.append(route(s, priority))

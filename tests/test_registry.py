@@ -61,7 +61,9 @@ class LoadRegistryTest(ScriptTestCase):
         write_list(home, {"version": 1}, {"a/b": ["a/b/x"]})
         index = home / "index.yaml"
         write_yaml(index, {"version": 2, "sources": [{"id": "a/b", "skills": []}, {"id": "A/B", "skills": []}]})
-        self.assertEqual(self.load(home)["sources"], [["distributed", "a/b"]])
+        reg = self.load(home)
+        self.assertEqual(reg["sources"], [["distributed", "a/b"]])
+        self.assertEqual(reg["routes"], [])
 
     def test_unreadable_list_reports_path_and_mode(self):
         home = self.tmp / "home"
