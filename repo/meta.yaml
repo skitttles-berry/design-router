@@ -186,3 +186,10 @@ sources:
   - skills/design-systems/ds-token-architecture/SKILL.md  # 계정
   - skills/product-design/storybook-to-product/SKILL.md  # 계정
   category_from_path: 1
+
+# 같은 스킬의 에이전트별 사본을 제외하고 skills 경로만 수집한다.
+- id: Checklist-Design/skills
+  url: https://github.com/Checklist-Design/skills.git
+  branch: main
+  include: [skills/*/SKILL.md]
+  category: visual-critique

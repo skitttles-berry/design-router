@@ -3413,3 +3413,15 @@ sources:
     description: Convert a vibe-coded webpage into a page built entirely from YOUR design system. Takes an AI-generated artifact, a landing page, a prototype, or any page carrying bespoke CSS, works out what each region is trying to do, and rebuilds it from real components and real tokens. Use when the user says "rebuild this with our design system", "convert this page", "make this use our components", "de-vibe this", "kill the vibes", "turn this artifact into something real", pastes an HTML file or a URL and names their design system, or wants a before/after demo of a page moving onto the system. Builds a one-time profile of the design system's runtime and component vocabulary, then converts against it. Companion to ds-adoption-plan, which plans a whole product's migration; this one converts a single page and hands back working code.
     see_also:
     - bradfrost/skills/ds-adoption-plan
+- id: Checklist-Design/skills
+  commit: bfae71e507b1b7c03c12e0756402b60eb80f5d14
+  priority: 0
+  skills:
+  - id: Checklist-Design/skills/checklist-design
+    name: checklist-design
+    path: Checklist-Design/skills/skills/checklist-design
+    category: visual-critique
+    group: ux
+    invocation: auto
+    description: Design review grounded in Checklist Design's 100+ published checklists. Two modes — audit works through a matching checklist item by item and reports what's present, partially present or missing and whether each gap matters; critique gives quick, honest peer-style feedback on hierarchy, layout, typography, colour, accessibility, interaction and polish. Use when someone shares a UI screenshot, mockup, live URL or local build and wants a design review, feedback, an audit, a completeness check, or to know what's missing — phrasings like "does this look right," "roast my landing page," "is this accessible," "review my dashboard," "what's missing from this checkout," "does this cover everything," or "check this against the Login checklist." Covers websites, web apps, mobile apps, design system components and user flows.
+    argument_hint: '[audit|critique] [target]'

@@ -2198,3 +2198,9 @@ skills:
   summary: Convert a vibe-coded webpage into a page built entirely from YOUR design system.
   invocation: auto
   priority: 0
+- id: Checklist-Design/skills/checklist-design
+  category: visual-critique
+  group: ux
+  summary: Design review grounded in Checklist Design's 100+ published checklists.
+  invocation: auto
+  priority: 0
