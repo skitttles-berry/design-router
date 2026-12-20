@@ -3517,3 +3517,70 @@ sources:
     group: general
     invocation: auto
     description: Create user-centered, accessible interface copy (microcopy) for digital products including buttons, labels, error messages, notifications, forms, onboarding, empty states, success messages, and help text. Use when writing or editing any text that appears in apps, websites, or software interfaces, designing conversational flows, establishing voice and tone guidelines, auditing product content for consistency and usability, reviewing UI strings, or improving existing interface copy. Applies UX writing best practices based on four quality standards — purposeful, concise, conversational, and clear. Includes accessibility guidelines, research-backed benchmarks (sentence length, comprehension rates, reading levels), expanded error patterns, tone adaptation frameworks, and comprehensive reference materials.
+- id: hueyexe/frontend-agent-skills
+  commit: 2841c079dd8a9c634882227194dc42e25227710d
+  priority: 0
+  skills:
+  - id: hueyexe/frontend-agent-skills/accessibility-inclusive-design
+    name: accessibility-inclusive-design
+    path: hueyexe/frontend-agent-skills/accessibility-inclusive-design
+    category: general
+    group: general
+    invocation: auto
+    description: Use when designing, critiquing, implementing, or revising UI/UX/frontend work for accessibility and inclusion.
+  - id: hueyexe/frontend-agent-skills/design-systems-frontend-architecture
+    name: design-systems-frontend-architecture
+    path: hueyexe/frontend-agent-skills/design-systems-frontend-architecture
+    category: general
+    group: general
+    invocation: auto
+    description: Use when building reusable frontend systems, design tokens, component contracts, responsive layouts, CSS strategy, or design-system documentation and governance.
+  - id: hueyexe/frontend-agent-skills/forms-inputs-checkout
+    name: forms-inputs-checkout
+    path: hueyexe/frontend-agent-skills/forms-inputs-checkout
+    category: general
+    group: general
+    invocation: auto
+    description: Use when designing, critiquing, or implementing forms, inputs, validation, checkout, registration, payment, or any data-entry flow.
+  - id: hueyexe/frontend-agent-skills/information-architecture-navigation
+    name: information-architecture-navigation
+    path: hueyexe/frontend-agent-skills/information-architecture-navigation
+    category: general
+    group: general
+    invocation: auto
+    description: Use when organizing, critiquing, or implementing navigation, labels, taxonomy, hierarchy, search, content grouping, or wayfinding for a digital product.
+  - id: hueyexe/frontend-agent-skills/interaction-patterns-components
+    name: interaction-patterns-components
+    path: hueyexe/frontend-agent-skills/interaction-patterns-components
+    category: general
+    group: general
+    invocation: auto
+    description: Use when choosing, critiquing, or designing UI interaction patterns and reusable components for web, mobile, SaaS, dashboards, or design systems.
+  - id: hueyexe/frontend-agent-skills/ui-visual-composition
+    name: ui-visual-composition
+    path: hueyexe/frontend-agent-skills/ui-visual-composition
+    category: general
+    group: general
+    invocation: auto
+    description: Use when creating, critiquing, or refining visual UI, including hierarchy, spacing, typography, color, depth, imagery, or visual states.
+  - id: hueyexe/frontend-agent-skills/ux-research-discovery-testing
+    name: ux-research-discovery-testing
+    path: hueyexe/frontend-agent-skills/ux-research-discovery-testing
+    category: general
+    group: general
+    invocation: auto
+    description: Use when planning UX research, discovery interviews, usability tests, synthesis, or evidence-backed product recommendations.
+  - id: hueyexe/frontend-agent-skills/ux-usability-foundations
+    name: ux-usability-foundations
+    path: hueyexe/frontend-agent-skills/ux-usability-foundations
+    category: general
+    group: general
+    invocation: auto
+    description: Use when designing, critiquing, or improving an interface for usability, including affordances, feedback, constraints, error prevention, navigation clarity, or task flow.
+  - id: hueyexe/frontend-agent-skills/ux-writing-content-design
+    name: ux-writing-content-design
+    path: hueyexe/frontend-agent-skills/ux-writing-content-design
+    category: general
+    group: general
+    invocation: auto
+    description: Use when writing, critiquing, or implementing product UX copy, microcopy, labels, CTAs, empty states, onboarding, errors, or notifications.

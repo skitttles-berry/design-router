@@ -209,3 +209,10 @@ sources:
   branch: main
   include: [skills/*/SKILL.md]
   category: general
+
+# 프런트엔드 시각 디자인과 UX 조사, 문구, 접근성 스킬을 함께 수집한다.
+- id: hueyexe/frontend-agent-skills
+  url: https://github.com/hueyexe/frontend-agent-skills.git
+  branch: main
+  include: ['*/SKILL.md']
+  category: general

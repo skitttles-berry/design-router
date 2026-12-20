@@ -2276,3 +2276,57 @@ skills:
   summary: Create user-centered, accessible interface copy (microcopy) for digital products including buttons, labels, error messages, notifications, forms, onboarding, empty states, success messages, and help …
   invocation: auto
   priority: 0
+- id: hueyexe/frontend-agent-skills/accessibility-inclusive-design
+  category: general
+  group: general
+  summary: Use when designing, critiquing, implementing, or revising UI/UX/frontend work for accessibility and inclusion.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/design-systems-frontend-architecture
+  category: general
+  group: general
+  summary: Use when building reusable frontend systems, design tokens, component contracts, responsive layouts, CSS strategy, or design-system documentation and governance.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/forms-inputs-checkout
+  category: general
+  group: general
+  summary: Use when designing, critiquing, or implementing forms, inputs, validation, checkout, registration, payment, or any data-entry flow.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/information-architecture-navigation
+  category: general
+  group: general
+  summary: Use when organizing, critiquing, or implementing navigation, labels, taxonomy, hierarchy, search, content grouping, or wayfinding for a digital product.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/interaction-patterns-components
+  category: general
+  group: general
+  summary: Use when choosing, critiquing, or designing UI interaction patterns and reusable components for web, mobile, SaaS, dashboards, or design systems.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/ui-visual-composition
+  category: general
+  group: general
+  summary: Use when creating, critiquing, or refining visual UI, including hierarchy, spacing, typography, color, depth, imagery, or visual states.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/ux-research-discovery-testing
+  category: general
+  group: general
+  summary: Use when planning UX research, discovery interviews, usability tests, synthesis, or evidence-backed product recommendations.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/ux-usability-foundations
+  category: general
+  group: general
+  summary: Use when designing, critiquing, or improving an interface for usability, including affordances, feedback, constraints, error prevention, navigation clarity, or task flow.
+  invocation: auto
+  priority: 0
+- id: hueyexe/frontend-agent-skills/ux-writing-content-design
+  category: general
+  group: general
+  summary: Use when writing, critiquing, or implementing product UX copy, microcopy, labels, CTAs, empty states, onboarding, errors, or notifications.
+  invocation: auto
+  priority: 0
