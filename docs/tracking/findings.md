@@ -70,6 +70,10 @@ Claude Code 2.1.353의 새 임시 프로젝트 실행은 권한 확인에서 막
 
 같은 실행에서는 첫 검색 명령이 `find_skills.py`의 위치를 잘못 지정해 실패했고, 공백이 포함된 검색어도 하나의 인수로 묶지 않아 실패했다. 둘 다 경로와 인수를 고쳐 복구했다. Impeccable은 실행 중 설치본 4.13.1보다 최신인 4.13.16이 있다고 알렸다. 이번 범위에서 외부 스킬을 업데이트하지 않았다.
 
+## Codex 비대화 실행의 첫 준비 승인 흐름 미검증
+
+2026-12-22 Codex CLI 0.179.0의 최초 준비 시험은 `codex exec --ephemeral`로 실행했다. 첫 `request_user_input_async` 호출은 스키마에 없는 `text` 필드를 보내 오류가 났다. 시험 프롬프트에 임시 데이터 폴더 준비를 미리 승인한다고 적었으므로 스크립트는 계속 실행됐고 `setup`과 상태 재확인이 끝났다. 따라서 이 결과는 대화형 Codex에서 사용자가 승인 요청을 보고 응답하는 흐름을 확인한 증거가 아니다. 별도 임시 데이터 폴더에서 대화형 CLI 또는 데스크톱 앱으로 질문, 거절, 승인 뒤 준비를 확인한다.
+
 ## 배포 목록을 받을 때 저장소의 최신 파일 전체를 받음
 
 처음 준비(`setup`)와 배포 사본 갱신(`refresh-dist`)은 `plugins/design-router/scripts/data_home.py`의 `download_dist`로 배포 목록을 받는다. `download_dist`는 임시 bare 저장소에서 `git fetch --depth 1`을 blob 필터 없이 실행한다. 쓰는 것은 `repo/` 아래 목록 파일 세 개(meta.yaml, index.yaml, routes.yaml)뿐인데, main의 최신 커밋에 든 파일 전체를 받는다. 받는 양은 README 이미지를 더하기 전 약 290KiB, 더한 뒤 약 460KiB다(2026-12-14, 같은 방식의 `git fetch --depth 1`로 측정). 같은 스크립트의 `ensure`(필요 시 내려받기)는 `--filter=blob:none`을 쓴다.
