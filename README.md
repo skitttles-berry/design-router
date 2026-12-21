@@ -193,7 +193,7 @@ claude plugin marketplace update design-router
 claude plugin update design-router@design-router --scope user
 ```
 
-마켓플레이스 목록을 먼저 갱신한 뒤 플러그인을 업데이트한다. `project` 또는 `local` 범위로 설치했다면 두 명령에 설치한 범위를 지정한다. 업데이트를 적용하려면 Claude Code를 다시 시작한다. 화면에서는 `/plugin`의 `Marketplaces`에서 design-router를 갱신한 뒤 `Installed`에서 플러그인을 업데이트한다.
+마켓플레이스 갱신 명령에는 `--scope`가 없으므로 이름으로 갱신한다. 플러그인을 `project` 또는 `local` 범위로 설치했다면 설치본 갱신 명령에만 그 범위를 지정한다. 업데이트를 적용하려면 Claude Code를 다시 시작한다. 화면에서는 `/plugin`의 `Marketplaces`에서 design-router를 갱신한 뒤 `Installed`에서 플러그인을 업데이트한다.
 
 #### Codex
 
