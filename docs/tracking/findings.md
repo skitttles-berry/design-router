@@ -28,9 +28,11 @@ sync는 기록 오류를 처리할 때 기존 생성 파일을 복구하지만, 
 
 ## Codex 권한 설정의 확인하지 못한 부분
 
-Codex CLI 0.177.4에서 `codex sandbox -P design-router`로 빈 uv 캐시에서 상태 확인, 처음 준비, 배포 사본 갱신, 스킬 하나 내려받기를 확인했다. 다음은 확인하지 못했다.
+2026-12-22에 Codex CLI 0.179.0의 격리된 `CODEX_HOME`에서 `codex sandbox -P design-router`를 실행했다. 권한 프로필을 설정하고 uv 캐시를 비운 상태에서 빈 데이터 폴더의 상태 확인, 처음 준비, 배포 사본 갱신, 스킬 하나 내려받기가 통과했다. 공식 문서는 권한 프로필을 베타로 안내하며, `sandbox_mode` 또는 `sandbox_workspace_write` 설정과 함께 쓰지 않도록 설명한다. 네트워크 허용 도메인도 네트워크 프록시를 켠 경우에만 적용된다.
 
-- 그 세션에서만 적용하는 방법(`codex -c default_permissions=design-router`)은 `codex debug prompt-input`으로 프로필이 선택되는 것까지 확인했다. Codex의 대화형 UI에서 `setup`, `refresh-dist`, `ensure`는 따로 확인하지 않았다.
+다음은 확인하지 못했다.
+
+- 그 세션에서만 적용하는 방법(`codex -c default_permissions=design-router`)은 `codex debug prompt-input`으로 프로필이 선택되는 것까지 확인했다. Codex 대화형 세션에서 `setup`, `refresh-dist`, `ensure`는 따로 확인하지 않았다.
 - 허용 도메인 목록은 uv가 이미 설치된 Python을 찾는 환경에서만 확인했다. uv가 Python을 내려받아야 하는 환경에 필요한 도메인은 확인하지 않았다. `codeload.github.com`, `objects.githubusercontent.com`이 필요한 경우가 있는지도 확인하지 않았다.
 - 예전 설정 `[sandbox_workspace_write]`의 `writable_roots`로는 데이터 폴더 커밋이 실패한다는 문장은 0.174.0에서 확인한 내용이며 0.175.0에서 다시 시험하지 않았다.
 - `ensure`의 `commit_unavailable`은 자동 테스트에서 로컬 저장소로만 재현했고, 원격 저장소에서 커밋이 사라진 실제 경우는 재현하지 않았다.
