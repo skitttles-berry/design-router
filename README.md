@@ -31,10 +31,11 @@ flowchart TD
 
 ## 빠른 시작
 
-1. 아래 [설치](#설치)에서 Claude Code 또는 Codex 설치 경로를 선택한다.
-2. 첫 스킬 실행 전에 `git --version`과 `uv --version`을 확인한다. 빠진 도구가 있으면 설치 출처와 명령, 권한과 시스템 영향을 먼저 알리고 승인을 받는다.
-3. Codex에서는 [Codex 권한 설정](#codex-권한-설정)을 마친 뒤 새 세션을 연다. 설정 파일을 고친 뒤에는 이미 열린 세션을 계속 쓰지 않는다.
-4. 디자인할 프로젝트에서 요청을 적어 스킬을 부른다. Codex에서는 `$design-router:using-design-skills`로 부른다. 데이터 폴더가 없으면 별도의 일회성 준비 동의를 받는다. 도구 설치 승인과 Codex 권한 설정은 이 동의에 포함되지 않는다.
+1. GitHub 마켓플레이스로 설치하려면 먼저 `git --version`을 실행한다. 이 설치 경로는 Git을 사용하므로 Git이 없으면 [공식 설치 안내](https://git-scm.com/install/)에 따라 설치하거나 아래의 Git 없는 설치 경로를 쓴다.
+2. 아래 [설치](#설치)에서 Claude Code 또는 Codex 설치 방법을 선택한다.
+3. 첫 스킬 실행 전에 `uv --version`도 확인한다. 플러그인을 Git 없는 로컬 경로에서 설치했다면 스킬이 Git과 uv를 확인한다. 빠진 도구는 설치 출처와 명령, 권한과 시스템 영향을 알리고 승인을 받은 뒤 설치한다.
+4. Codex에서는 [Codex 권한 설정](#codex-권한-설정)을 마친 뒤 새 세션을 연다. 설정 파일을 고친 뒤에는 이미 열린 세션을 계속 쓰지 않는다.
+5. 디자인할 프로젝트에서 요청을 적어 스킬을 부른다. Codex에서는 `$design-router:using-design-skills`로 부른다. 데이터 폴더가 없으면 별도의 일회성 준비 동의를 받는다. 도구 설치 승인과 Codex 권한 설정은 이 동의에 포함되지 않는다.
 
    ```text
    /design-router:using-design-skills 카페 랜딩 페이지를 따뜻한 분위기로 만들어줘
@@ -46,7 +47,31 @@ flowchart TD
 
 ## 설치
 
-git과 [uv](https://docs.astral.sh/uv/)가 필요하다. 첫 스킬 실행 전에 둘 다 확인한다. 빠진 도구는 이미 설치된 패키지 관리자를 먼저 쓰고, 없으면 공식 설치 방법을 제시한다. 실행할 명령과 권한, 네트워크, PATH나 셸 설정, 운영체제 확인 창의 영향을 알린 뒤 현재 실행의 승인을 받는다. 거절이나 설치 실패 때는 멈춘다. 자세한 절차는 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "도구 사전 점검"에 있다. Python과 PyYAML은 uv가 PEP 723 인라인 의존성으로 설치한다.
+GitHub 마켓플레이스에서 플러그인을 설치할 때는 Git이 먼저 필요하다. 플러그인 안의 스킬은 설치 뒤에만 실행되므로, 스킬이 아직 설치되지 않은 Git을 대신 설치할 수는 없다. GitHub 경로를 쓰려면 [Git 공식 설치 안내](https://git-scm.com/install/)를 따르고, Git을 설치하기 전에는 아래의 로컬 압축 파일 경로를 쓴다. 설치된 스킬은 Git과 [uv](https://docs.astral.sh/uv/)를 확인하고, 빠진 도구마다 설치 출처와 명령, 권한, 네트워크와 시스템 영향을 알린 뒤 현재 실행의 승인을 받는다. 거절하거나 설치에 실패하면 멈춘다. 자세한 설치 방법은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "도구 사전 점검"에 있다. Python과 PyYAML은 uv가 PEP 723 인라인 의존성으로 설치한다.
+
+### Git 없이 설치하기
+
+GitHub에서 [main 브랜치 압축 파일](https://github.com/skitttles-berry/design-router/archive/refs/heads/main.zip)을 내려받아 `Downloads`에 압축을 푼다. 기본 폴더 이름은 `design-router-main`이다. 압축을 푼 폴더를 마켓플레이스로 등록하면 Git 없이 플러그인을 설치할 수 있다.
+
+```bash
+DR_SOURCE="$HOME/Downloads/design-router-main"
+```
+
+Claude Code를 쓰면 다음 명령을 실행한다.
+
+```bash
+claude plugin marketplace add "$DR_SOURCE" --scope user
+claude plugin install design-router@design-router --scope user
+```
+
+Codex CLI를 쓰면 다음 명령을 실행한다.
+
+```bash
+codex plugin marketplace add "$DR_SOURCE"
+codex plugin add design-router@design-router
+```
+
+압축을 푼 폴더를 플러그인 업데이트 때까지 보존한다. 이 설치 경로는 GitHub 저장소를 자동으로 가져오지 않는다. 이후 업데이트하려면 GitHub 마켓플레이스를 다시 등록하거나 새 압축 파일로 로컬 폴더를 갱신한 뒤 플러그인을 업데이트한다.
 
 ### Claude Code
 
@@ -105,7 +130,7 @@ enabled = true
 
 스킬을 처음 부르기 전에 `~/.codex/config.toml`에 권한 프로필을 넣고 새 세션을 연다. 이 프로필은 데이터 폴더와 uv 캐시 폴더 쓰기, 네트워크 접속을 허용해야 한다. 플러그인 설치만으로는 이 권한이 바뀌지 않는다.
 
-절대 경로를 적은 설정 예시와 처음 준비 전 점검 명령은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "Codex 권한 설정"에 있다. 그 세션에서만 프로필을 쓰는 방법과 네트워크를 허용 도메인으로 제한하는 방법도 이 문서가 안내한다.
+기본 프로필은 모든 Codex 세션에 적용된다. `sandbox_mode` 같은 이전 샌드박스 설정이 이미 있으면 새 프로필이 적용되지 않을 수 있다. 전역 설정을 바꾸지 않고 한 세션에만 프로필을 적용하는 방법, 이전 설정과의 충돌, 네트워크 범위는 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "Codex 권한 설정"에서 확인한다. Codex 권한 프로필은 공식 문서에서 베타로 안내하므로, 설정을 추가한 뒤 아래의 점검 명령을 실행한다.
 
 <details>
 <summary>권한이 필요한 이유와 설정이 없을 때 일어나는 일</summary>
