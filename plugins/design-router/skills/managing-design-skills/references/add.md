@@ -6,6 +6,8 @@ GitHub 주소나 `<owner>/<repo>`를 받아 저장소를 분석하고, 사용자
 
 여러 저장소는 요청 순서대로 처리한다. 각 source의 절차를 시작하기 전에 `<home>/meta.yaml`을 source별 임시 파일에 복사해 기준점으로 기억한다. 앞선 source가 끝난 뒤 현재 source의 승인, 수정 요청, 거절을 처리하기 전에 기준점을 갱신한다. 승인한 source는 7번을 시작하기 직전에 다시 기록한다. 이렇게 기록한 최신 기준점에는 앞서 승인한 source의 커밋이 포함된다. 거절이나 실패 때는 최신 source별 기준점만 복원한다. 입력이 하나면 `SKILL.md`의 "시작 조건" 5에서 보관한 기준점을 그대로 쓴다.
 
+기준점을 갱신할 때는 `cp "<home>/meta.yaml" "$source_backup"`을 실행한다. 복사에 실패하면 현재 source의 승인 처리나 등록을 진행하지 않는다.
+
 ```bash
 source_backup=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-source-meta.XXXXXX") && cp <home>/meta.yaml "$source_backup" && echo "$source_backup"
 ```
