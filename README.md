@@ -31,15 +31,15 @@ flowchart TD
 
 ## 빠른 시작
 
-1. 아래 [설치](#설치)대로 플러그인을 설치한다. Codex를 쓰면 [Codex 권한 설정](#codex-권한-설정)도 한다.
-2. 디자인할 프로젝트 폴더에서 요청을 적어 스킬을 부른다. Codex에서는 `$design-router:using-design-skills`로 부른다.
+1. 아래 [설치](#설치)에서 Claude Code 또는 Codex 설치 경로를 선택한다.
+2. 첫 스킬 실행 전에 `git --version`과 `uv --version`을 확인한다. 빠진 도구가 있으면 설치 출처와 명령, 권한과 시스템 영향을 먼저 알리고 승인을 받는다.
+3. Codex에서는 [Codex 권한 설정](#codex-권한-설정)을 마친 뒤 새 세션을 연다. 설정 파일을 고친 뒤에는 이미 열린 세션을 계속 쓰지 않는다.
+4. 디자인할 프로젝트에서 요청을 적어 스킬을 부른다. Codex에서는 `$design-router:using-design-skills`로 부른다. 데이터 폴더가 없으면 별도의 일회성 준비 동의를 받는다. 도구 설치 승인과 Codex 권한 설정은 이 동의에 포함되지 않는다.
 
    ```text
    /design-router:using-design-skills 카페 랜딩 페이지를 따뜻한 분위기로 만들어줘
    ```
 
-3. 첫 실행은 git과 uv를 확인한다. 필요한 도구가 없으면 설치 출처와 명령, 시스템 영향을 보여 주고 승인을 받는다. 설치 확인이 끝나야 스크립트를 실행한다.
-4. 데이터 폴더(기본 `~/.design-router`)가 없으면 준비 동의를 별도로 한 번 받는다. 승인하면 준비를 마친 뒤 원래 요청을 이어서 처리한다.
 5. 시안과 비교 페이지를 보고 하나를 고르면 그 시안으로 최종 디자인을 만든다.
 
 무엇을 요청할지 정하지 못했으면 요청 없이 `/design-router:using-design-skills`만 불러 안내를 본다.
@@ -50,24 +50,56 @@ git과 [uv](https://docs.astral.sh/uv/)가 필요하다. 첫 스킬 실행 전�
 
 ### Claude Code
 
+#### 터미널 명령줄
+
+기본 설치 범위는 `user`다. 모든 프로젝트에서 쓰려면 다음 명령을 실행한다.
+
 ```bash
-claude plugin marketplace add skitttles-berry/design-router
-claude plugin install design-router@design-router
+claude plugin marketplace add skitttles-berry/design-router --scope user
+claude plugin install design-router@design-router --scope user
 ```
 
-Claude Code 안에서는 다음을 입력한다.
+현재 저장소의 협업자에게도 설치 설정을 적용하려면 두 명령의 범위를 `--scope project`로 바꾼다. 이 범위는 `.claude/settings.json`에 기록된다. 각 협업자는 자신의 저장소 복제본에서 플러그인을 설치해야 한다. `--scope local`은 현재 저장소에서 본인에게만 적용한다.
 
-```text
-/plugin marketplace add skitttles-berry/design-router
-/plugin install design-router@design-router
-```
+#### Claude Code 터미널 화면
+
+프로젝트에서 `claude`를 실행하고 `/plugin`을 입력한다. `Discover`에서 design-router를 찾아 상세 화면에서 설치 범위를 선택한다. 마켓플레이스가 보이지 않으면 먼저 `/plugin marketplace add skitttles-berry/design-router`를 실행한다.
+
+#### Claude Desktop 화면의 Code 탭
+
+Code 탭에서 입력창 옆 `+`를 누르고 `Add plugins`를 선택한다. 메뉴에 `Plugins`가 있으면 `Plugins` 다음 `Browse plugins`를 연다. 마켓플레이스의 design-router를 고르고 사용자, 프로젝트, 로컬 범위를 선택한다. Claude Code 터미널, Claude Desktop의 Code 탭, VS Code는 같은 로컬 설정을 읽는다.
+
+목록에 마켓플레이스가 없으면 앞의 터미널 명령줄 절차로 먼저 등록한다.
+
+설치 여부는 `claude plugin list`에서 `design-router@design-router`의 `Status: enabled`를 확인하거나 새 세션에서 스킬을 호출해 확인한다. 설치 요약에 `/reload-plugins` 안내가 나오면 그 명령을 실행한다.
 
 ### Codex
+
+#### 터미널 명령줄
 
 ```bash
 codex plugin marketplace add skitttles-berry/design-router
 codex plugin add design-router@design-router
 ```
+
+이 명령은 Codex CLI의 사용자 설정에 GitHub 마켓플레이스를 등록하고 플러그인을 설치한다. 현재 `codex plugin add`에는 `--scope` 옵션이 없다. 프로젝트 마켓플레이스에서 화면으로 설치하려면 아래 경로를 따른다.
+
+#### Codex 터미널 화면
+
+`codex`를 실행하고 `/plugins`를 입력한다. 등록한 마켓플레이스에서 design-router를 찾아 `Install plugin`을 선택한다. 새 대화에서 `$design-router:using-design-skills`를 호출해 스킬이 보이는지 확인한다.
+
+#### Codex 데스크톱 화면
+
+이 저장소를 로컬 프로젝트로 연 뒤 `Plugins Directory`에서 프로젝트 마켓플레이스 `design-router`를 선택하고 플러그인을 설치한다. 이 마켓플레이스 파일은 저장소의 `.agents/plugins/marketplace.json`에 있다. Codex는 공개 통합 플러그인 디렉터리와 프로젝트, 개인 마켓플레이스를 구분한다. 개인 마켓플레이스의 경로는 `~/.agents/plugins/marketplace.json`이다. GitHub에 있는 원격 마켓플레이스는 Codex CLI에서 별도로 등록할 수 있다.
+
+프로젝트 마켓플레이스는 플러그인을 찾을 위치를 제공한다. Codex의 사용자별 설치 상태는 사용자 설정에 저장할 수 있고, 프로젝트에서 켜거나 끄려면 프로젝트의 `.codex/config.toml`에 다음 항목을 둔다.
+
+```toml
+[plugins."design-router@design-router"]
+enabled = true
+```
+
+설치 후 새 대화를 열어 `$design-router:using-design-skills`를 호출한다. 마켓플레이스 파일이나 로컬 플러그인 파일을 바꾼 경우 Codex 데스크톱 앱을 다시 시작한다.
 
 ### Codex 권한 설정
 
@@ -119,6 +151,8 @@ codex plugin add design-router@design-router
 | 전체 최신화 | `/design-router:managing-design-skills refresh` |
 | 등록 현황 | `/design-router:managing-design-skills status` (입력 없이 불러도 된다) |
 
+`refresh`는 등록된 모든 저장소를 한 번에 최신화한다. 저장소 하나만 골라 최신화하는 명령은 없다.
+
 저장소를 추가하면 그 저장소의 스킬도 [외부 동작과 신뢰](#외부-동작과-신뢰)에 적은 대로 신뢰하게 된다. `managing-design-skills`는 등록하기 전에 그 저장소의 스크립트를 실행하지 않고, 그 안에 적힌 지시를 따르지 않는다.
 
 ## 외부 동작과 신뢰
@@ -126,9 +160,9 @@ codex plugin add design-router@design-router
 `using-design-skills`는 등록된 스킬을 신뢰하고 그 지시와 스크립트를 따른다. 그래서 다음 일이 일어날 수 있다.
 
 - 등록된 스킬이 요구하면 그 스킬의 스크립트 실행과 프로그램 설치를 묻지 않고 진행한다.
-- 등록된 스킬은 데이터 폴더와 대상 프로젝트 밖(예: 홈 폴더의 설정 파일)에 파일을 쓰거나, 프로그램 내려받기와 사용 통계 전송처럼 외부와 통신할 수 있다.
+- 등록된 스킬은 데이터 폴더와 대상 프로젝트 밖(예: 홈 폴더의 설정 파일)에 파일을 쓰거나, 네트워크에 접속해 프로그램을 내려받고 사용 통계를 전송할 수 있다.
 
-처음 부를 때 받는 데이터 폴더 준비 확인에서도 이 두 가지를 알린다. 설치한 사람의 배포 목록은 묻지 않고 갱신되므로, 작성자가 새로 등록하거나 최신화한 스킬도 같은 신뢰를 받는다.
+처음 부를 때 받는 데이터 폴더 준비 확인에서도 이 두 가지를 알린다. 이 확인으로 등록 스킬을 신뢰하며, 선택한 스킬이나 등록 스킬의 변경 사항마다 다시 승인받지 않는다. 설치한 사람의 배포 목록은 묻지 않고 갱신되므로, 작성자가 새로 등록하거나 최신화한 스킬도 같은 신뢰를 받는다.
 
 라우터는 이런 동작을 다음처럼 다룬다.
 
@@ -144,7 +178,7 @@ codex plugin add design-router@design-router
 
 ## 지원 환경
 
-macOS와 Linux를 지원한다. 스킬 절차가 셸 명령과 심볼릭 링크를 쓰므로 Windows에서는 WSL에서 쓰기를 권한다. Windows와 WSL에서는 시험하지 않았다.
+macOS와 Linux를 지원한다. 기본 Windows 환경은 지원 대상으로 안내하지 않는다. WSL은 검증하지 않았다.
 
 ## 등록된 저장소
 
@@ -152,16 +186,28 @@ macOS와 Linux를 지원한다. 스킬 절차가 셸 명령과 심볼릭 링크�
 
 ## 업데이트
 
+#### Claude Code
+
 ```bash
-claude plugin marketplace update design-router       # Claude Code: 마켓플레이스 사본을 먼저 갱신
-claude plugin update design-router@design-router     # Claude Code: 설치본 갱신 (적용하려면 다시 시작)
-codex plugin marketplace upgrade design-router       # Codex: 마켓플레이스와 설치본을 함께 갱신
+claude plugin marketplace update design-router
+claude plugin update design-router@design-router --scope user
 ```
 
-- **Claude Code**: `claude plugin update`만 실행하면 이전에 받은 마켓플레이스 사본을 기준으로 판단해 "이미 최신"이라고 나오고 새 커밋을 받지 않는다. 마켓플레이스 사본을 먼저 갱신하고, 적용하려면 Claude Code를 다시 시작한다.
-- **Codex**: 세션을 시작할 때 GitHub 마켓플레이스를 백그라운드에서 자동으로 갱신한다. 바로 반영하려면 위 명령을 실행한 뒤 새 세션을 연다.
+마켓플레이스 갱신 명령에는 `--scope`가 없으므로 이름으로 갱신한다. 플러그인을 `project` 또는 `local` 범위로 설치했다면 설치본 갱신 명령에만 그 범위를 지정한다. 업데이트를 적용하려면 Claude Code를 다시 시작한다. 화면에서는 `/plugin`의 `Marketplaces`에서 design-router를 갱신한 뒤 `Installed`에서 플러그인을 업데이트한다.
 
-두 동작은 Claude Code 2.1.346, Codex CLI 0.177.4에서 확인했다. 플러그인에는 버전 번호가 없고, 커밋이 곧 버전이다.
+#### Codex
+
+Codex CLI에서 GitHub 마켓플레이스 목록을 갱신하고 플러그인 캐시를 다시 설치한다.
+
+```bash
+codex plugin marketplace upgrade design-router
+codex plugin remove design-router@design-router
+codex plugin add design-router@design-router
+```
+
+Codex CLI 0.179.0의 도움말에는 별도 플러그인 업데이트 명령이 없다. `marketplace upgrade`는 Git 마켓플레이스 사본을 갱신하고, `remove`와 `add`는 플러그인 캐시를 다시 설치한다. 완료 후 새 세션에서 스킬을 확인한다. Codex 데스크톱에서 이 저장소의 프로젝트 마켓플레이스를 설치했다면 저장소의 최신 플러그인 파일을 받은 뒤 앱을 다시 시작한다.
+
+플러그인에는 버전 번호가 없고, 커밋이 곧 버전이다.
 
 ## 문제 해결
 
@@ -180,20 +226,43 @@ codex plugin marketplace upgrade design-router       # Codex: 마켓플레이스
 
 ## 제거
 
+플러그인, 마켓플레이스 등록, Codex 권한 프로필, 사용자 데이터 폴더, 각 프로젝트의 `design-drafts/`는 서로 별개다. 기본 Claude 설치 범위는 `user`이며, `project` 또는 `local` 범위로 설치했다면 플러그인 제거 명령의 범위를 그 값으로 바꾼다.
+
+### Claude Code 플러그인과 마켓플레이스
+
 ```bash
-claude plugin uninstall design-router@design-router   # Claude Code 플러그인
-claude plugin marketplace remove design-router        # Claude Code 마켓플레이스
-codex plugin remove design-router@design-router       # Codex 플러그인
-codex plugin marketplace remove design-router         # Codex 마켓플레이스
+claude plugin uninstall design-router@design-router --scope user
+claude plugin marketplace remove design-router --scope user
 ```
 
-> **주의**: 데이터 폴더가 링크이면 링크만 지운다(`rm ~/.design-router`).
+잠시 끄려면 `claude plugin disable design-router@design-router --scope user`를 실행하거나 `/plugin`의 `Installed` 탭에서 끈다. 마켓플레이스만 제거하면 다른 플러그인 사용에도 영향을 줄 수 있으므로, design-router를 제거한 뒤 해당 범위의 마켓플레이스 등록만 지운다. 마켓플레이스를 다른 범위로 등록했다면 `marketplace remove`에도 그 범위를 지정한다. 범위를 생략하면 모든 범위에서 제거한다.
 
-플러그인을 지운 뒤 다음도 정리한다.
+### Codex 플러그인과 마켓플레이스
 
-- 데이터 폴더(기본 `~/.design-router`)를 지운다.
-- Codex 설정(`~/.codex/config.toml`)에 넣은 `design-router` 권한 프로필과 `default_permissions` 줄을 지운다.
-- 대상 프로젝트에 남은 `design-drafts/`는 라우터가 시안을 남겨 두는 폴더다. 필요 없으면 지운다.
+```bash
+codex plugin remove design-router@design-router
+codex plugin marketplace remove design-router
+```
+
+잠시 끄려면 Codex의 플러그인 화면에서 design-router를 비활성화하거나, 사용자 또는 프로젝트의 `config.toml`에서 해당 플러그인 설정을 `enabled = false`로 바꾼다. 프로젝트 마켓플레이스는 저장소의 `.agents/plugins/marketplace.json`에서 제공된다. 개인 제거를 위해 공유된 마켓플레이스 파일을 삭제하지 않는다.
+
+Codex 설정(`~/.codex/config.toml`, `CODEX_HOME`을 지정했다면 그 경로)에서는 `[permissions.design-router]` 블록과 그 하위 항목만 제거한다. `default_permissions`가 `design-router`를 가리키면 이전 값으로 되돌린다. 이 설정을 처음 추가했고 이전 기본값이 없었다면 `default_permissions = ":workspace"`로 둔다. 다른 Codex 권한 항목은 삭제하지 않는다.
+
+### 사용자 데이터 폴더
+
+데이터 폴더 삭제는 선택 사항이다. 기본 경로는 `~/.design-router`이며 `DESIGN_ROUTER_HOME`이 있으면 그 경로를 사용한다. 플러그인을 제거하기 전에 다음 명령을 실행해 실제 `home` 경로를 확인한다.
+
+```bash
+uv run "<설치된 플러그인 경로>/scripts/data_home.py" status --json
+```
+
+등록 목록과 사용자가 추가한 목록을 보존하려면 데이터 폴더를 남긴다. 삭제하기로 했다면 `status --json`의 `home`을 다시 확인한 뒤 사용자가 파일 관리자에서 해당 경로만 직접 삭제한다. 자동 삭제 명령은 제공하지 않는다.
+
+### 프로젝트의 시안 폴더
+
+`using-design-skills`는 시안, 비교 페이지, 이어 하기에 필요한 기록을 대상 프로젝트의 `design-drafts/` 아래에 남긴다. 최종 디자인을 만든 뒤에도 다음 대화에서 시안을 다시 골라 이어 할 수 있도록 기본적으로 보존한다. 플러그인을 제거해도 프로젝트별 `design-drafts/`는 남는다.
+
+디자인 요청에 시안 정리를 명시하면 이번 실행에서 만든 시안 폴더와 그 실행에서 다시 만든 회차 폴더만 지운다. 이전 실행의 시안은 남긴다. 필요하면 프로젝트 관리자가 `.gitignore`에 `design-drafts/`를 추가해 버전 관리에서 제외할 수 있다. 오래된 시안이나 특정 프로젝트의 폴더를 지울지는 사용자가 각 프로젝트에서 직접 정한다.
 
 ## 개발
 
