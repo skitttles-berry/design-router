@@ -56,6 +56,8 @@ Codex CLI 0.177.4의 비대화 실행에서 환경 변수로 모의 사용 통�
 
 앞선 시험에서는 Claude Code 2.1.346 대화형 실행 한 번에서도 계획 알림이 생략됐다. 0024의 문구 보강 뒤 비대화 실행 세 번과 함께 재현됐다. 계획 알림은 사용자 경험 요구로 유지하지만, 문서 지침만으로 도구 실행 순서를 강제하지 못했다. 현재 Claude Code 대화형 실행과 Codex에서 같은 순서를 확인하고, 두 제품에서 쓸 수 있는 강제 방법을 찾기 전에는 계획 알림을 통과로 기록하지 않는다.
 
+강제 방법을 검토하면서 [Claude Code의 PreToolUse 훅](https://code.claude.com/docs/en/hooks)은 쓰기 도구 호출을 차단할 수 있음을 확인했다. [Codex 플러그인 훅 안내](https://developers.openai.com/plugins/build/plugins)는 플러그인 훅을 기본 신뢰하지 않으며 사용자가 먼저 검토하고 신뢰해야 한다고 설명한다. 현재 안내는 lifecycle hooks를 Codex 데스크톱에 수동 설치한 플러그인에서 지원한다고 적으며, 훅이 든 플러그인은 공개 플러그인 디렉터리에 제출할 수 없다. 훅을 추가하면 별도 신뢰 확인이 생기고 두 CLI 설치 경로에 같은 보장을 제공한다고 확인하지 못했으므로 이번에는 넣지 않았다.
+
 ## 배포 목록을 받을 때 저장소의 최신 파일 전체를 받음
 
 처음 준비(`setup`)와 배포 사본 갱신(`refresh-dist`)은 `plugins/design-router/scripts/data_home.py`의 `download_dist`로 배포 목록을 받는다. `download_dist`는 임시 bare 저장소에서 `git fetch --depth 1`을 blob 필터 없이 실행한다. 쓰는 것은 `repo/` 아래 목록 파일 세 개(meta.yaml, index.yaml, routes.yaml)뿐인데, main의 최신 커밋에 든 파일 전체를 받는다. 받는 양은 README 이미지를 더하기 전 약 290KiB, 더한 뒤 약 460KiB다(2026-12-14, 같은 방식의 `git fetch --depth 1`로 측정). 같은 스크립트의 `ensure`(필요 시 내려받기)는 `--filter=blob:none`을 쓴다.
