@@ -31,21 +31,22 @@ flowchart TD
 
 ## 빠른 시작
 
-1. git과 [uv](https://docs.astral.sh/uv/)를 설치하고, 아래 [설치](#설치)대로 플러그인을 설치한다. Codex를 쓰면 [Codex 권한 설정](#codex-권한-설정)도 한다.
+1. 아래 [설치](#설치)대로 플러그인을 설치한다. Codex를 쓰면 [Codex 권한 설정](#codex-권한-설정)도 한다.
 2. 디자인할 프로젝트 폴더에서 요청을 적어 스킬을 부른다. Codex에서는 `$design-router:using-design-skills`로 부른다.
 
    ```text
    /design-router:using-design-skills 카페 랜딩 페이지를 따뜻한 분위기로 만들어줘
    ```
 
-3. 처음 부를 때는 데이터 폴더(기본 `~/.design-router`) 준비를 한 번 확인받는다. 승인하면 준비를 마친 뒤 원래 요청을 이어서 처리한다.
-4. 시안과 비교 페이지를 보고 하나를 고르면 그 시안으로 최종 디자인을 만든다.
+3. 첫 실행은 git과 uv를 확인한다. 필요한 도구가 없으면 설치 출처와 명령, 시스템 영향을 보여 주고 승인을 받는다. 설치 확인이 끝나야 스크립트를 실행한다.
+4. 데이터 폴더(기본 `~/.design-router`)가 없으면 준비 동의를 별도로 한 번 받는다. 승인하면 준비를 마친 뒤 원래 요청을 이어서 처리한다.
+5. 시안과 비교 페이지를 보고 하나를 고르면 그 시안으로 최종 디자인을 만든다.
 
 무엇을 요청할지 정하지 못했으면 요청 없이 `/design-router:using-design-skills`만 불러 안내를 본다.
 
 ## 설치
 
-git과 [uv](https://docs.astral.sh/uv/)가 필요하다. Python과 PyYAML은 uv가 PEP 723 인라인 의존성으로 설치한다.
+git과 [uv](https://docs.astral.sh/uv/)가 필요하다. 첫 스킬 실행 전에 둘 다 확인한다. 빠진 도구는 이미 설치된 패키지 관리자를 먼저 쓰고, 없으면 공식 설치 방법을 제시한다. 실행할 명령과 권한, 네트워크, PATH나 셸 설정, 운영체제 확인 창의 영향을 알린 뒤 현재 실행의 승인을 받는다. 거절이나 설치 실패 때는 멈춘다. 자세한 절차는 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "도구 사전 점검"에 있다. Python과 PyYAML은 uv가 PEP 723 인라인 의존성으로 설치한다.
 
 ### Claude Code
 

@@ -28,3 +28,4 @@
 | 0024 | [새 기기 설치 시험에서 어긋난 동작을 규칙으로 막는다](0024-fresh-install-test-fixes.md) |
 | 0025 | [README에는 처음 쓰는 사람에게 필요한 내용만 두고 대표 이미지를 더한다](0025-readme-for-first-time-users.md) |
 | 0026 | [README를 한국어로만 쓴다](0026-korean-only-readme.md) |
+| 0027 | [필수 도구를 확인하고 빠진 도구만 승인받아 설치한다](0027-approved-tool-install.md) |
