@@ -2,10 +2,30 @@
 
 보조 스크립트(`scripts/data_home.py`, 각 스킬의 `scripts/` 아래 스크립트)는 `uv run <스크립트>`로 실행하며, 데이터 폴더를 다룰 때 git을 쓴다. 이 문서는 필요한 도구, 실행이 실패했을 때의 증상과 해결, Codex에서 필요한 권한 설정을 다룬다. 사람과 에이전트가 함께 읽는다.
 
+## 도구 사전 점검
+
+두 진입 스킬은 첫 보조 스크립트를 실행하기 전에 이 절을 읽고 따른다. `uv run`을 실행하지 않은 상태에서 PATH에 있는 실행 파일을 확인하고 `git --version`, `uv --version`을 각각 실행한다. 두 명령이 모두 성공하면 설치 안내를 하지 않고 스킬 절차를 이어 간다. 실행 파일은 있지만 버전 확인이 실패하면 설치를 시도하지 않고, 오류를 알린 뒤 보조 스크립트 실행 전에 멈춘다.
+
+git 또는 uv 실행 파일이 없으면 운영체제와 이미 설치된 패키지 관리자만 확인한다. 설치 전에 빠진 도구마다 공식 출처, 실행할 정확한 명령, 관리자 권한과 네트워크 사용, PATH 또는 셸 설정 변경, 운영체제 확인 창이나 패키지 관리자 확인 여부를 사용자에게 알리고 승인을 요청한다. 승인하지 않으면 설치하지 않고 멈춘다. 승인 뒤에는 표시한 명령만 실행하며 빠진 도구만 설치한다. 설치 실패 때 다른 방법으로 바꾸지 않는다. 설치 후 `git --version`, `uv --version`을 다시 실행해 둘 다 성공해야 보조 스크립트를 실행한다. 하나라도 실패하면 멈춘다.
+
+| 환경과 도구 | 사용할 설치 방법 |
+|---|---|
+| macOS 또는 Linux, 이미 설치된 Homebrew | 빠진 도구마다 `HOMEBREW_NO_AUTO_UPDATE=1 brew install git` 또는 `HOMEBREW_NO_AUTO_UPDATE=1 brew install uv` 중 필요한 명령만 제시한다. |
+| macOS, 이미 설치된 MacPorts | 빠진 도구마다 `sudo port install git` 또는 `sudo port install uv` 중 필요한 명령만 제시한다. |
+| macOS의 git, 위 패키지 관리자가 없을 때 | Apple Command Line Tools 설치를 요청하는 `xcode-select --install`만 사용한다. 설치 창에서 사용자 확인이 필요하다. |
+| Linux의 git, 배포판 패키지 관리자 | Git 공식 설치 안내에 해당 배포판의 명령이 있고 관리자가 이미 설치된 경우에만 사용한다. 예: Debian 또는 Ubuntu는 `sudo apt-get install git`, Fedora는 `sudo dnf install git`, Arch Linux는 `sudo pacman -S git`, openSUSE는 `sudo zypper install git`, Alpine은 `sudo apk add git`. |
+| macOS 또는 Linux의 uv, 위 패키지 관리자가 없을 때 | 이미 있는 `curl`로 `curl -LsSf https://astral.sh/uv/install.sh | sh`를 사용한다. `curl`이 없고 `wget`이 있으면 `wget -qO- https://astral.sh/uv/install.sh | sh`를 사용한다. 둘 다 없으면 내려받기 도구를 설치하지 말고 수동 설치 안내 후 멈춘다. |
+
+패키지 관리자 명령은 인터넷을 사용한다. Homebrew는 기존 Homebrew 폴더에 설치하고 자동 갱신을 하지 않으며, 명령 자체는 셸 설정 파일을 바꾸지 않는다. 자동 갱신을 끄는 `HOMEBREW_NO_AUTO_UPDATE=1`의 설명은 `https://docs.brew.sh/Manpage`에 있다. MacPorts와 Linux 패키지 관리자는 관리자 권한을 요청할 수 있고, 패키지 확인 창이 나오면 기존 프로그램을 업그레이드하지 않는지 확인한다. 설치 요약에 업그레이드나 저장소 변경이 있으면 확인을 취소하고 멈춘다. 두 방식은 기존 패키지 관리자와 PATH 설정을 사용하며 셸 설정 파일을 고치지 않는다. `xcode-select --install`은 Apple 서버에서 Command Line Tools를 내려받으며 운영체제 설치 확인 창을 열고 관리자 권한을 요청할 수 있다. 시스템 개발 도구 경로에 영향을 주지만 셸 설정 파일을 직접 고치지 않는다. uv 설치 스크립트는 astral.sh에서 내려받고 사용자 실행 파일 폴더에 설치하며 보통 관리자 권한은 필요하지 않다. PATH 설정 파일을 바꿀 수 있으므로 승인 전에 이를 알리고, 설치 도중 필요한 운영체제 확인만 승인된 범위에서 진행한다.
+
+승인은 이번 git 또는 uv 설치에만 적용하며 데이터 폴더 준비 동의와 분리하고 저장하지 않는다. 이 절은 등록 스킬의 프로그램 설치 정책을 바꾸지 않는다. 등록 스킬이 제공한 설치 명령이나 등록 clone의 파일은 도구 설치에 사용하지 않는다.
+
+이 절은 macOS와 Linux를 대상으로 한다. Windows에서는 WSL 사용을 권장하지만 시험하지 않았다. 기본 Windows 환경은 지원한다고 안내하지 않는다. 공식 자동 설치 방법이 없거나 필요한 `curl` 또는 `wget`이 없으면 수동 설치 방법만 안내하고 보조 스크립트 실행 전에 멈춘다.
+
 ## 필요한 도구
 
-- **uv**: 스크립트를 실행하고, 스크립트 머리말(PEP 723)에 적힌 의존성 `pyyaml>=6`을 받아 캐시 폴더에 둔다. 캐시 폴더의 위치는 `uv cache dir`로 확인한다. 캐시가 비어 있으면 첫 실행 때 PyPI에서 pyyaml을 받으므로 네트워크가 필요하고, 그 뒤에는 캐시만으로 실행된다. 설치 방법은 uv 공식 문서 `https://docs.astral.sh/uv/`의 설치 안내를 따른다. Python 3.10 이상이 필요하며, uv가 찾거나 받는다.
-- **git**: 데이터 폴더의 저장소 관리와 커밋, 배포 목록 받기, 등록 저장소 내려받기에 쓴다. 운영체제의 패키지 관리자로 설치한다(macOS는 `xcode-select --install`로도 설치된다).
+- **uv**: 스크립트를 실행하고, 스크립트 머리말(PEP 723)에 적힌 의존성 `pyyaml>=6`을 받아 캐시 폴더에 둔다. 캐시 폴더의 위치는 `uv cache dir`로 확인한다. 캐시가 비어 있으면 첫 실행 때 PyPI에서 pyyaml을 받으므로 네트워크가 필요하고, 그 뒤에는 캐시만으로 실행된다. 공식 설치 안내는 `https://docs.astral.sh/uv/getting-started/installation/`이다. Python 3.10 이상이 필요하며, uv가 찾거나 받는다.
+- **git**: 데이터 폴더의 저장소 관리와 커밋, 배포 목록 받기, 등록 저장소 내려받기에 쓴다. 공식 설치 안내는 `https://git-scm.com/install/`이다.
 
 두 명령이 설치되어 있는지는 `uv --version`, `git --version`으로 확인한다.
 
@@ -20,8 +40,8 @@ uv의 오류 문구는 버전마다 달라질 수 있으므로, 아래 표의 �
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| 셸이 명령을 찾지 못했다는 오류만 낸다(확인한 문구: `uv: command not found`, 종료 코드 127). | `uv`가 설치되지 않았거나 `PATH`에 없다. | "필요한 도구"에 따라 uv를 설치하고, 새 셸에서 `uv --version`이 되는지 확인한다. |
-| 스크립트가 종료 코드 4로 끝나고 원인에 `'git'`이 나온다(확인한 문구: `No such file or directory: 'git'`). | `git`이 설치되지 않았거나 `PATH`에 없다. uv는 실행되므로 스크립트까지는 실행된다. | git을 설치하고 `git --version`이 되는지 확인한다. |
+| 셸이 명령을 찾지 못했다는 오류만 낸다(확인한 문구: `uv: command not found`, 종료 코드 127). | `uv`가 설치되지 않았거나 `PATH`에 없다. | "도구 사전 점검"의 승인과 설치 절차를 따른다. |
+| 스크립트가 종료 코드 4로 끝나고 원인에 `'git'`이 나온다(확인한 문구: `No such file or directory: 'git'`). | `git`이 설치되지 않았거나 `PATH`에 없다. uv는 실행되므로 스크립트까지는 실행된다. | "도구 사전 점검"의 승인과 설치 절차를 따른다. |
 | 스크립트 출력 없이 uv가 캐시 폴더를 만들거나 쓰지 못했다는 오류만 낸다(확인한 문구: `Failed to initialize cache at`, `Operation not permitted`, 종료 코드 2). | uv 캐시 폴더에 쓸 수 없다. Codex의 기본 샌드박스는 작업 폴더 밖 쓰기를 막으므로 이 증상이 난다. | Codex이면 "Codex 권한 설정"에 따라 `uv cache dir`의 경로에 쓰기를 허용한다. 그 밖에는 캐시 폴더의 권한을 확인하거나, 쓸 수 있는 폴더를 환경 변수 `UV_CACHE_DIR`로 지정한다. |
 | 스크립트 출력 없이 uv가 의존성 pyyaml을 받지 못했다는 오류만 낸다. 확인한 문구는 세 가지다. 네트워크가 막힌 경우 `Failed to fetch` 뒤에 `https://pypi.org/simple/pyyaml/`과 `dns error`(종료 코드 2), 허용 도메인 밖인 경우 같은 주소와 `tunnel error`(종료 코드 2), 오프라인으로 지정한 경우 `No solution found when resolving script dependencies`와 `pyyaml was not found in the cache`(종료 코드 1)다. | uv 캐시에 pyyaml이 없고 PyPI에 접속할 수 없다. Codex의 기본 샌드박스는 네트워크를 막는다. | Codex이면 "Codex 권한 설정"에 따라 네트워크를 허용한다. 허용 도메인으로 제한하면 `pypi.org`, `files.pythonhosted.org`를 넣는다. 그 밖에는 네트워크가 되는 곳에서 같은 캐시 폴더로 한 번 실행해 캐시를 채운다. 캐시가 차 있으면 네트워크 없이 실행된다. |
 | 스크립트가 종료 코드 4로 끝난다. stderr에 무엇을 하다 실패했는지와 git이나 운영체제의 원인이 나온다(확인한 문구: `unable to access`, `CONNECT tunnel failed, response 403`, `Could not resolve host`, `does not appear to be a git repository`). | 배포 목록 주소에 접속할 수 없거나(네트워크 차단, 허용 도메인 밖, 잘못된 주소), 데이터 폴더나 그 상위 폴더에 쓸 수 없거나, git 명령이 실패했다. 바뀐 것은 없다. | 원인 문장을 보고 고친다. 네트워크이면 접속을 허용하고(허용 도메인으로 제한하면 `github.com`), 쓰기이면 데이터 폴더에 쓰기를 허용한다. Codex이면 "Codex 권한 설정"을 따른다. 배포 목록 주소를 `DESIGN_ROUTER_DIST`로 바꿨다면 그 값을 확인한다. |
