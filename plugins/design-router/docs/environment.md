@@ -14,10 +14,11 @@ git 또는 uv 실행 파일이 없으면 운영체제와 이미 설치된 패키
 | macOS, 이미 설치된 MacPorts | 빠진 도구마다 `sudo port install git` 또는 `sudo port install uv` 중 필요한 명령만 제시한다. |
 | macOS의 git, 위 패키지 관리자가 없을 때 | Apple Command Line Tools 설치를 요청하는 `xcode-select --install`만 사용한다. 설치 창에서 사용자 확인이 필요하다. |
 | Linux의 git, 배포판 패키지 관리자 | Git 공식 설치 안내에 해당 배포판의 명령이 있고 관리자가 이미 설치된 경우에만 사용한다. 예: Debian 또는 Ubuntu는 `sudo apt-get install git`, Fedora는 `sudo dnf install git`, Arch Linux는 `sudo pacman -S git`, openSUSE는 `sudo zypper install git`, Alpine은 `sudo apk add git`. |
-| Linux의 uv, 배포판 패키지 관리자 | 설치된 관리자에 맞는 읽기 전용 조회로 기존 설정 메타데이터에 `uv` 후보가 있는지 확인한다. Debian 또는 Ubuntu는 `apt-cache policy uv`, Fedora는 `dnf --cacheonly list --available uv`, Arch Linux는 `pacman -Si uv`, openSUSE는 `zypper --no-refresh search --match-exact uv`, Alpine은 `apk search -x uv`를 쓴다. 후보가 있으면 해당 관리자 명령으로 `uv`만 설치한다: `sudo apt-get install uv`, `sudo dnf install uv`, `sudo pacman -S uv`, `sudo zypper install uv`, `sudo apk add uv`. 다른 배포판도 기존 기본 관리자의 로컬 메타데이터를 조회하고, 후보가 있으면 공식 문서의 정확한 설치 명령을 사용한다. 후보를 찾은 저장소와 버전, 정확한 설치 명령을 사용자에게 함께 보여 준다. |
+| Linux의 uv, 배포판 패키지 관리자 | 설치된 관리자에 맞는 읽기 전용 조회로 기존 로컬 메타데이터에 `uv` 후보가 있는지 확인한다. Debian 또는 Ubuntu는 `apt-cache policy uv`, Fedora는 `dnf --cacheonly list --available uv`, Arch Linux는 `pacman -Si uv`, Alpine은 `apk search -x uv`를 쓴다. 후보가 있으면 해당 관리자 명령으로 `uv`만 설치한다: `sudo apt-get install uv`, `sudo dnf install uv`, `sudo pacman -S uv`, `sudo apk add uv`. 다른 배포판도 기존 기본 관리자의 로컬 메타데이터를 조회하고, 후보가 있으면 공식 문서의 정확한 설치 명령을 사용한다. 후보를 찾은 저장소와 버전, 정확한 설치 명령을 사용자에게 함께 보여 준다. |
+| openSUSE의 uv, 이미 설치된 zypper | 사전 조회에는 `zypper --no-refresh search`를 쓰지 않는다. 저장소 메타데이터가 없으면 `--no-refresh`를 지정해도 zypper가 메타데이터를 받으려 할 수 있다. 기존 zypper 명령 `sudo zypper install uv`를 먼저 제시하고, 저장소 확인에 네트워크를 쓰거나 메타데이터를 갱신할 수 있음을 알린다. 패키지를 찾지 못하거나 명령이 실패하면 중단한다. 공식 설치 도구로 바꾸려면 새 승인을 받는다. ([zypper 설명서](https://github.com/openSUSE/zypper/blob/master/doc/zypper.8.txt)) |
 | macOS 또는 Linux의 uv, 적합한 기존 패키지 관리자나 패키지 후보가 없을 때 | 이미 있는 `curl`로 `curl -LsSf https://astral.sh/uv/install.sh | sh`를 사용한다. `curl`이 없고 `wget`이 있으면 `wget -qO- https://astral.sh/uv/install.sh | sh`를 사용한다. 둘 다 없으면 내려받기 도구를 설치하지 말고 수동 설치 안내 후 멈춘다. |
 
-배포판 패키지 후보 조회는 기존 로컬 메타데이터만 읽는다. 승인 전에 패키지 색인이나 저장소를 갱신하거나 새 저장소를 추가하지 않는다. 후보가 없거나 조회할 수 없으면 uv 공식 설치 스크립트를 쓴다. 패키지 관리자 설치 명령이 실행 중 색인을 갱신할 수 있으면 그 효과도 승인 요청에 알린다. 설치 요약에 업그레이드나 저장소 변경이 있으면 확인을 취소하고 멈춘다. 설치 전에 다음 권한과 확인 창을 빠짐없이 알린다.
+배포판 패키지 후보 조회는 기존 로컬 메타데이터만 읽는다. 승인 전에 패키지 색인이나 저장소를 갱신하거나 새 저장소를 추가하지 않는다. 후보가 없거나 조회할 수 없으면 uv 공식 설치 스크립트를 쓴다. openSUSE는 zypper가 설치 중 저장소 메타데이터를 갱신할 수 있으므로, 네트워크 접근을 승인 전에 알린다. 패키지 관리자 설치 명령이 실행 중 색인을 갱신할 수 있으면 그 효과도 승인 요청에 알린다. 설치 요약에 업그레이드나 저장소 변경이 있으면 확인을 취소하고 멈춘다. 설치 전에 다음 권한과 확인 창을 빠짐없이 알린다.
 
 | 방법 | 관리자 권한과 운영체제 확인 | 네트워크와 셸 영향 |
 |---|---|---|
