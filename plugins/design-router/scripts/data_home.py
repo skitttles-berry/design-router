@@ -624,13 +624,56 @@ def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str])
     return None
 
 
+def prepare_requested_sources(
+    home: Path, wanted: dict[str, list[tuple[str, str, str, list[str]]]], urls: dict
+) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """source별 clone과 요청 스킬의 외부 참조를 준비한다."""
+    failed = {}
+    for source, requests in wanted.items():
+        commit = requests[0][1]
+        url = urls.get(source)
+        if not url or not commit:
+            failed[source] = "commit_unavailable"
+            continue
+        paths = [path for _, _, skill_path, extra_paths in requests for path in (skill_path, *extra_paths)]
+        reason = prepare_clone(home, source, url, commit, paths)
+        if reason:
+            failed[source] = reason
+
+    follow = {}
+    for source, requests in wanted.items():
+        if source in failed:
+            continue
+        by_skill = {}
+        for sid, _, relative_path, _ in requests:
+            path = str(Path(source) / relative_path)
+            refs = [ref for ref in skill_refs(home, source, path) if not (home / source / ref).exists()]
+            if refs:
+                by_skill[sid] = refs
+        if by_skill:
+            follow[source] = by_skill
+
+    for source, by_skill in follow.items():
+        commit = wanted[source][0][1]
+        prepare_clone(home, source, urls[source], commit, sorted({ref for refs in by_skill.values() for ref in refs}))
+
+    followed = {}
+    for source, by_skill in follow.items():
+        for sid, refs in by_skill.items():
+            followed[sid] = [ref for ref in refs if (home / source / ref).is_file()]
+            for ref in refs:
+                if ref not in followed[sid]:
+                    warn(f"{sid}: SKILL.md가 가리키는 {ref} 을 받지 못했습니다")
+    return failed, followed
+
+
 def cmd_ensure(home: Path, args) -> tuple[dict, int]:
     m = require_mode(home)
     extras = parse_extras(args.extra or [])
     ids = list(dict.fromkeys([*args.ids, *extras]))
     skills, urls = skill_table(home)
     ready, skipped = [], []
-    wanted: dict[str, list[str]] = {}
+    wanted: dict[str, list[tuple[str, str, str, list[str]]]] = {}
     for sid in ids:
         if sid.lower() not in skills:
             skipped.append({"id": sid, "reason": "not_found"})
@@ -638,38 +681,8 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
         registry, source, commit, path = skills[sid.lower()]
         if m == "user" and registry == "distributed":
             rel = os.path.relpath(path, source)
-            wanted.setdefault(source, []).extend([rel, *extras.get(sid, [])])
-    failed: dict[str, str] = {}
-    for source, paths in wanted.items():
-        commit = next(c for r, s, c, _ in skills.values() if s == source)
-        url = urls.get(source)
-        if not url or not commit:
-            failed[source] = "commit_unavailable"
-            continue
-        reason = prepare_clone(home, source, url, commit, paths)
-        if reason:
-            failed[source] = reason
-    # 스킬 폴더를 받은 뒤 SKILL.md가 가리키는 폴더 밖 파일을 한 번 더 받는다. 이 단계의 실패는 스킬을 건너뛰지 않는다.
-    follow: dict[str, dict[str, list[str]]] = {}
-    for sid in ids:
-        if sid.lower() not in skills:
-            continue
-        registry, source, _, path = skills[sid.lower()]
-        if m == "user" and registry == "distributed" and source not in failed:
-            refs = [r for r in skill_refs(home, source, path) if not (home / source / r).exists()]
-            if refs:
-                follow.setdefault(source, {})[sid] = refs
-    for source, by_skill in follow.items():
-        commit = next(c for r, s, c, _ in skills.values() if s == source)
-        prepare_clone(home, source, urls[source], commit, sorted({r for refs in by_skill.values() for r in refs}))
-    followed: dict[str, list[str]] = {}
-    for by_skill in follow.values():
-        for sid, refs in by_skill.items():
-            source = skills[sid.lower()][1]
-            followed[sid] = [r for r in refs if (home / source / r).is_file()]
-            for r in refs:
-                if r not in followed[sid]:
-                    warn(f"{sid}: SKILL.md가 가리키는 {r} 을 받지 못했습니다")
+            wanted.setdefault(source, []).append((sid, commit, rel, extras.get(sid, [])))
+    failed, followed = prepare_requested_sources(home, wanted, urls)
     for sid in ids:
         if sid.lower() not in skills:
             continue
@@ -680,7 +693,7 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
         elif (skill_dir / "SKILL.md").is_file():
             item = {"id": sid, "skill_dir": str(skill_dir), "skill_md": str(skill_dir / "SKILL.md")}
             if followed.get(sid):
-                item["followed"] = [str(home / source / r) for r in followed[sid]]
+                item["followed"] = [str(home / source / ref) for ref in followed[sid]]
             ready.append(item)
             continue
         elif m == "author":
