@@ -13,10 +13,13 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
 import yaml
+
+from meta_rules import id_key, is_source_id
 
 DEFAULT_HOME = "~/.design-router"
 LIST_FILES = ("meta.yaml", "index.yaml", "routes.yaml")
@@ -40,6 +43,12 @@ def warn(message: str) -> None:
     print(message, file=sys.stderr)
 
 
+@lru_cache(maxsize=None)
+def _warn_once(message: str) -> None:
+    """목록을 여러 번 읽는 명령에서도 같은 안내를 한 번만 쓴다."""
+    warn(message)
+
+
 def read_yaml(path: Path):
     """YAML 파일을 읽는다. 읽기, 인코딩, YAML 오류는 그대로 올려 부르는 쪽이 안내를 정하게 한다."""
     return yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -52,11 +61,6 @@ def load_yaml(path: Path) -> dict | None:
     except (OSError, ValueError, yaml.YAMLError):
         return None
     return data if isinstance(data, dict) else None
-
-
-def id_key(value: str) -> str:
-    """source와 스킬 id의 비교용 표기다. GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 맞춘다."""
-    return value.lower()
 
 
 def is_unknown_clone(folder: Path, known: set[str]) -> bool:
@@ -318,6 +322,7 @@ def load_registry(home: Path) -> Registry:
 
     사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source나 스킬 id는 앞의 것만 남긴다.
     id는 대소문자를 무시하고 비교한다. routes 항목은 남은 source의 스킬만 남긴다.
+    id가 source id의 규칙(meta_rules.is_source_id)에 맞지 않는 source는 스킬과 함께 빼고 stderr에 warn: 한 줄을 쓴다.
     """
     mode = home_mode(home)
     lists = [("distributed", home / ".distributed"), ("local", home)] if mode == "user" else [("distributed", home)]
@@ -329,7 +334,12 @@ def load_registry(home: Path) -> Registry:
             meta = list_meta
         kept = []
         for src in index.get("sources") or []:
-            source_id = id_key(str(src.get("id")))
+            value = src.get("id")
+            if not is_source_id(value):
+                shown = value if isinstance(value, str) and value and value.isprintable() else repr(value)
+                _warn_once(f"warn: {folder / 'index.yaml'}: source id {shown} 형식이 잘못되어 제외")
+                continue
+            source_id = id_key(value)
             if source_id in seen_sources:
                 continue
             seen_sources.add(source_id)
