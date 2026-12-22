@@ -35,8 +35,8 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    INDEX_VERSION, LIST_FILES, ROUTES_VERSION, ListError, git, git_error, git_ok, is_user_mode, load_registry,
-    resolve_home,
+    INDEX_VERSION, LIST_FILES, ROUTES_VERSION, ListError, git, git_error, git_ok, home_mode, id_key, load_registry,
+    load_yaml, resolve_home, warn,
 )
 
 DEFAULT_DIST = "https://github.com/skitttles-berry/design-router.git"
@@ -83,10 +83,6 @@ def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = Tru
     return Fail(4, f"{what}: {detail}" + (f"\n{ENV_HINT}" if hint else ""))
 
 
-def warn(message: str) -> None:
-    print(message, file=sys.stderr)
-
-
 def now() -> str:
     return datetime.now(timezone.utc).strftime(TIME_FMT)
 
@@ -104,7 +100,7 @@ def parse_time(value) -> datetime | None:
 def mode(home: Path) -> str | None:
     if not (home / "meta.yaml").is_file():
         return None
-    return "user" if is_user_mode(home) else "author"
+    return home_mode(home)
 
 
 def require_mode(home: Path) -> str:
@@ -113,15 +109,6 @@ def require_mode(home: Path) -> str:
         what = "데이터 폴더가 아닙니다(meta.yaml 없음)" if home.exists() else "데이터 폴더가 없습니다"
         raise Fail(3, f"{what}: {home}")
     return m
-
-
-def load_yaml(path: Path):
-    """YAML 파일을 읽어 딕셔너리를 돌려준다. 없거나 읽을 수 없으면 None이다."""
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def read_checked_at(home: Path) -> str | None:
@@ -381,7 +368,7 @@ def _drop_sources(lines: list[str], a: int, b: int, drop: set[str]) -> bool:
         while end > i + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
             end -= 1
         item = yaml.safe_load("".join(lines[i:end])) or [{}]
-        if str((item[0] or {}).get("id")).lower() not in drop:
+        if id_key(str((item[0] or {}).get("id"))) not in drop:
             continue
         start = i
         while start > a + 1 and lines[start - 1].lstrip().startswith("#"):
@@ -436,16 +423,16 @@ def clean_local(home: Path, dist_meta: dict) -> tuple[list[str], bool]:
         warn("사용자 목록 meta.yaml 을 읽을 수 없어 정리를 건너뛰었습니다.")
         return [], True
     # GitHub 저장소 이름은 대소문자를 구분하지 않으므로 id는 소문자로 비교한다.
-    dist_ids = {str(s.get("id")).lower() for s in dist_meta.get("sources") or [] if isinstance(s, dict)}
+    dist_ids = {id_key(str(s.get("id"))) for s in dist_meta.get("sources") or [] if isinstance(s, dict)}
     sources = meta.get("sources") or []
-    removed = [s["id"] for s in sources if str(s.get("id")).lower() in dist_ids]
-    keep = [s for s in sources if str(s.get("id")).lower() not in dist_ids]
+    removed = [s["id"] for s in sources if id_key(str(s.get("id"))) in dist_ids]
+    keep = [s for s in sources if id_key(str(s.get("id"))) not in dist_ids]
     groups = dist_meta.get("category_groups") or {}
     if not removed and meta.get("category_groups") == groups:
         return [], False
     dist_text = (home / ".distributed" / "meta.yaml").read_text(encoding="utf-8")
     new_text = edit_meta_text((home / "meta.yaml").read_text(encoding="utf-8"), dist_text,
-                              {str(i).lower() for i in removed})
+                              {id_key(str(i)) for i in removed})
     check = yaml.safe_load(new_text) or {}
     if ([str(x.get("id")) for x in check.get("sources") or []] != [str(x.get("id")) for x in keep]
             or (check.get("category_groups") or {}) != groups):
@@ -567,7 +554,7 @@ def skill_table(home: Path) -> tuple[dict, dict]:
     skills: dict[str, tuple] = {}
     for registry, src in reg.sources:
         for s in src.get("skills") or []:
-            skills.setdefault(s["id"].lower(), (registry, src["id"], str(src.get("commit") or ""), s["path"]))
+            skills.setdefault(id_key(s["id"]), (registry, src["id"], str(src.get("commit") or ""), s["path"]))
     return skills, urls
 
 
@@ -675,18 +662,18 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
     ready, skipped = [], []
     wanted: dict[str, list[tuple[str, str, str, list[str]]]] = {}
     for sid in ids:
-        if sid.lower() not in skills:
+        if id_key(sid) not in skills:
             skipped.append({"id": sid, "reason": "not_found"})
             continue
-        registry, source, commit, path = skills[sid.lower()]
+        registry, source, commit, path = skills[id_key(sid)]
         if m == "user" and registry == "distributed":
             rel = os.path.relpath(path, source)
             wanted.setdefault(source, []).append((sid, commit, rel, extras.get(sid, [])))
     failed, followed = prepare_requested_sources(home, wanted, urls)
     for sid in ids:
-        if sid.lower() not in skills:
+        if id_key(sid) not in skills:
             continue
-        registry, source, _, path = skills[sid.lower()]
+        registry, source, _, path = skills[id_key(sid)]
         skill_dir = home / path
         if source in failed:
             reason = failed[source]

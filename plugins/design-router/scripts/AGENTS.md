@@ -6,7 +6,11 @@
 
 `common.py`가 하는 일 (단독 실행하지 않으며 PEP 723 헤더가 없다. 이 폴더의 두 스크립트와 스킬 폴더의 세 스크립트가 import한다):
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
-- 모드 판정 `is_user_mode()` (`.distributed/` 유무)
+- 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`)
+- YAML 파일 읽기 `read_yaml()` (오류를 그대로 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
+- stderr 안내 `warn()`. 앞머리는 부르는 스크립트가 붙인다. sync.py는 `warn:`을 붙이고 data_home.py는 붙이지 않는다.
+- source와 스킬 id의 비교용 표기 `id_key()`
+- 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 건너뛰고 registry_status.py는 오류로 끝나기 때문이다.
 - 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. 검색, 상세 조회와 스킬 준비가 같은 스킬을 쓰도록 routes 항목도 같은 순서로 중복을 제거한다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (깨진 frontmatter의 fallback 포함)
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
