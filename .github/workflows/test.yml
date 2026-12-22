@@ -1,0 +1,39 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # 스크립트가 선언한 최소 버전(requires-python)으로 시험한다
+          python-version: "3.10"
+          # 잠금 파일이 없어 캐시 키를 만들 대상이 없다
+          enable-cache: false
+      - name: 자동 테스트
+        run: uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .
+      - name: CLAUDE.md와 AGENTS.md 일치
+        run: diff CLAUDE.md AGENTS.md
+      - name: __pycache__ 부재
+        run: |
+          found=$(find . -name __pycache__ -not -path './.git/*')
+          if [ -n "$found" ]; then
+            echo "$found"
+            exit 1
+          fi
