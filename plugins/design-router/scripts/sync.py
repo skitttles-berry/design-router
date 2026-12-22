@@ -24,18 +24,18 @@ import io
 import json
 import os
 import re
-import shutil
-import stat
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import INDEX_VERSION, ROUTES_VERSION, git, git_error, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+from common import (  # noqa: E402
+    INDEX_VERSION, ROUTES_VERSION, git, git_error, parse_frontmatter, read_generated, resolve_home,
+    select_skill_files, write_generated_pair,
+)
 
 HEADER = """\
 # 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
@@ -346,71 +346,13 @@ def outputs(sources: list[dict], routes: list[dict]) -> dict[str, str]:
             "routes.yaml": render(ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})}
 
 def write_outputs(home: Path, texts: dict[str, str]) -> None:
-    """두 생성 파일의 내용을 준비하고, 쓰기 실패 시 기존 내용을 복구한다."""
-    temp = None
-    keep_backup = False
-    current = home
+    """두 생성 파일을 함께 기록하고, 쓰기 실패 시 기존 내용을 복구한다."""
     try:
-        temp = Path(tempfile.mkdtemp(prefix=".tmp-sync-", dir=home))
-        entries, paths, inodes = [], set(), set()
-        for name, text in texts.items():
-            current = home / name
-            try:
-                target = current.resolve()
-            except RuntimeError as e:
-                raise OSError(str(e)) from e
-            if target in paths:
-                raise OSError(f"생성 파일이 같은 경로를 가리킴: {target}")
-            paths.add(target)
-            try:
-                info = target.stat()
-            except FileNotFoundError:
-                info = None
-            backup = None
-            if info is not None:
-                if not stat.S_ISREG(info.st_mode):
-                    raise OSError(f"생성 파일이 일반 파일이 아님: {target}")
-                inode = (info.st_dev, info.st_ino)
-                if inode in inodes:
-                    raise OSError(f"생성 파일이 같은 파일을 가리킴: {target}")
-                inodes.add(inode)
-                backup = temp / f"{name}.bak"
-                shutil.copyfile(target, backup)
-                fd = os.open(target, os.O_WRONLY)
-                os.close(fd)
-            staged = temp / name
-            staged.write_text(text, encoding="utf-8")
-            entries.append((target, staged, backup))
-        attempted = []
-        try:
-            # shortcut: 강제 종료나 동시 실행의 쌍 일관성은 보장하지 않음, 잠금과 세대별 파일이 필요할 때 개선한다.
-            for target, staged, backup in entries:
-                current = target
-                attempted.append((target, backup))
-                shutil.copyfile(staged, target)
-        except OSError as e:
-            failures = []
-            for target, backup in reversed(attempted):
-                try:
-                    if backup is None:
-                        target.unlink(missing_ok=True)
-                    else:
-                        shutil.copyfile(backup, target)
-                except OSError as restore_error:
-                    failures.append(f"{target}: {' '.join(str(restore_error).split())}")
-            message = f"인덱스 기록 실패 ({current}): {' '.join(str(e).split())}"
-            if failures:
-                keep_backup = True
-                message += f"; 복구 실패 ({'; '.join(failures)}), 이전 파일 사본: {temp}"
-            raise SyncError(message) from None
+        warning = write_generated_pair(home, texts)
     except OSError as e:
-        raise SyncError(f"인덱스 기록 준비 실패 ({current}): {' '.join(str(e).split())}") from None
-    finally:
-        if temp is not None and not keep_backup:
-            try:
-                shutil.rmtree(temp)
-            except OSError as e:
-                warn(f"임시 파일을 지우지 못함 ({temp}): {' '.join(str(e).split())}")
+        raise SyncError(str(e)) from None
+    if warning:
+        warn(warning)
 
 
 def index_pass(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
@@ -431,9 +373,17 @@ def warn_lines(text: str) -> list[str]:
     return [line for line in text.splitlines() if line.startswith("warn:")]
 
 
-def read_index(path: Path) -> dict:
+def read_index(path: Path, home: Path | None = None, missing_ok: bool = False) -> dict:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if home is not None and path.resolve() == (home / "index.yaml").resolve():
+            text = read_generated(home, ("index.yaml",))["index.yaml"]
+            if text is None:
+                if missing_ok:
+                    return {}
+                raise FileNotFoundError(path)
+        else:
+            text = path.read_text(encoding="utf-8")
+        data = yaml.safe_load(text)
     except (OSError, ValueError, yaml.YAMLError) as e:
         raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
     if not isinstance(data, dict):
@@ -486,7 +436,7 @@ def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline
     결정성은 쓴 뒤 내려받지 않고 한 번 더 인덱싱해 두 생성 파일의 내용이 같은지로 본다.
     """
     old_path = against or home / "index.yaml"
-    old = read_index(old_path) if against or old_path.is_file() else {}
+    old = read_index(old_path, home, missing_ok=against is None)
     if baseline:
         base_lines = read_baseline(baseline)
     else:

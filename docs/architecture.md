@@ -8,7 +8,7 @@
 | `plugins/design-router/` | 플러그인 폴더. `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`(같은 이름, 설명, 저장소 주소, `version` 없음), 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서(`docs/`)를 담는다. 설치하면 각 도구가 자기 캐시로 복사하므로 상태를 쓰지 않고, 폴더 밖의 파일을 참조하지 않는다. | 없음 |
 | 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-design-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
 | `plugins/design-router/scripts/sync.py` | 데이터 폴더의 meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. `--report`이면 최신화 판정 자료를 JSON으로 낸다. | meta.yaml, clone, git CLI, PyYAML |
-| `plugins/design-router/scripts/common.py` | 다섯 스크립트가 함께 쓰는 공용 모듈. 데이터 폴더 결정, 모드 판정, 합쳐진 등록 목록 읽기, frontmatter 읽기, include와 exclude로 SKILL.md 고르기, git 실행, 형식 version 상수. 단독 실행하지 않으며 import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
+| `plugins/design-router/scripts/common.py` | 다섯 스크립트가 함께 쓰는 공용 모듈. 데이터 폴더 결정, 모드 판정, 합쳐진 등록 목록 읽기, 생성 파일 쌍 잠금과 복구, frontmatter 읽기, include와 exclude로 SKILL.md 고르기, git 실행, 형식 version 상수. 단독 실행하지 않으며 import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
 | `plugins/design-router/scripts/data_home.py` | 데이터 폴더의 위치와 모드를 알리고, 사용자 모드의 처음 준비, 배포 사본 갱신, 필요 시 내려받기를 맡는다. 두 스킬이 함께 쓴다. | 데이터 폴더, sync.py(하위 프로세스), git CLI, 배포 저장소, 등록 저장소 |
 | 데이터 폴더의 `<owner>/<repo>/` | source별 clone. 작성자 모드는 전체 shallow clone(upstream 미러, git 미추적), 사용자 모드의 배포 사본 source는 스킬 폴더만 펼친 일부 clone이다. | GitHub 원격 저장소 |
 | 데이터 폴더의 `index.yaml` | 스킬별 상세 메타데이터 (생성 파일) | sync.py가 기록 |
@@ -35,7 +35,8 @@
    5. source의 스킬 항목을 모두 만든 뒤, 각 설명이 가리키는 같은 source의 스킬을 `see_also`로 채운다.
    6. 같은 스킬 항목에서 routes 항목 하나를 파생한다.
 3. 데이터 폴더의 clone 중 meta.yaml에 없는 디렉토리를 찾아 경고한다. 점으로 시작하는 폴더는 건너뛰고, 사용자 모드에서는 배포 사본에 있는 source의 clone도 경고하지 않는다.
-4. 데이터 폴더에 두 생성 파일과 기존 내용의 임시 사본을 준비한 뒤 `index.yaml`(version 2)과 `routes.yaml`(version 1)을 쓴다. 기록 오류가 나면 기존 내용을 복구하고, 복구에도 실패하면 사본을 남긴다.
+4. 데이터 폴더 잠금을 얻고 두 생성 파일, 기존 내용의 사본, 복구 기록을 준비한다. `index.yaml`(version 2)과 `routes.yaml`(version 1)을 차례로 쓴 뒤 복구 기록을 완료 상태로 바꾼다. 기록 중 오류가 나면 기존 쌍을 복구한다. 프로세스가 기록 도중 끝나면 다음 지원 reader가 잠금을 얻은 뒤 기존 쌍을 복구하고 반환한다. 동시에 읽는 지원 reader는 기록이 끝날 때까지 기다린다.
+5. 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 검색과 준비 스크립트, `sync.py --report`, `registry_status.py`가 여기에 해당한다. 두 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 디렉터리 전체를 바꾸므로 reader가 열린 디렉터리의 두 파일을 읽는다.
 
 stdout에는 source별 스킬 수와 커밋, 마지막에 총 스킬 수를 출력한다. 경고는 stderr로 내보내며 종료 코드는 0을 유지한다. `meta.yaml`을 읽을 수 없거나, `--offline`인데 clone이 없거나, git 명령이 실패하면 원인을 `error:` 한 줄로 알리고 종료 코드 1로 끝내며 두 생성 파일을 쓰지 않는다. 모르는 옵션은 종료 코드 2다. 사용자 모드에서 sync는 사용자 목록만 다루고 배포 사본은 다시 만들지 않는다.
 
@@ -44,7 +45,7 @@ stdout에는 source별 스킬 수와 커밋, 마지막에 총 스킬 수를 출�
 - sync가 네트워크에 접근하는 경로는 git clone과 fetch뿐이다. `--offline`에서는 네트워크에 접근하지 않는다.
 - data_home.py는 사용자 모드에서만 네트워크에 접근한다. 배포 저장소의 최신 커밋 확인과 받기, 등록 저장소의 일부 clone이다.
 - sync는 clone 안의 파일을 읽기만 한다. 스킬의 스크립트나 코드를 실행하지 않는다.
-- sync가 쓰는 파일은 데이터 폴더의 `index.yaml`, `routes.yaml`, 그리고 clone 디렉토리(git 명령)뿐이다.
+- sync가 쓰는 파일은 데이터 폴더의 `index.yaml`, `routes.yaml`, 그 쌍의 복구 기록과 임시 사본, 그리고 clone 디렉토리(git 명령)뿐이다.
 - using-design-skills는 작성자 모드에서 데이터 폴더를 읽기만 한다. 사용자 모드에서 데이터 폴더에 쓰는 것은 data_home.py의 배포 사본 갱신과 필요 시 내려받기뿐이다. 결과물은 스킬을 부른 대상 프로젝트에 만들고, 등록 스킬의 스크립트는 데이터 폴더 밖의 임시 복사본에서 실행한다.
 - 스킬은 실행 중에 플러그인 폴더 안의 스크립트와 규칙 문서만 읽는다. 저장소의 `docs/`, `CLAUDE.md`, `repo/AGENTS.md`는 개발용이다.
 

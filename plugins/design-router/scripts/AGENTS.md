@@ -12,6 +12,7 @@
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
 - git 실행 `git()`, `git_ok()`
 - 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
+- sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `.distributed`는 열린 디렉터리에서 쌍을 읽어 `data_home.py`의 디렉터리 교체와 겹쳐도 한 snapshot을 유지한다.
 
 `sync.py`가 하는 일:
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
@@ -39,6 +40,7 @@
 ## 불변 조건
 
 - sync.py는 데이터 폴더의 `meta.yaml`을 쓰기 모드로 열지 않는다.
+- `index.yaml`, `routes.yaml`의 모든 지원 읽기는 `read_generated()`를 거친다. sync writer와 지원 reader는 같은 디렉터리 잠금을 쓴다. pending 복구 기록은 이전 generation 복원 후 지우고, committed 기록은 새 generation을 유지한 뒤 정리한다. 파일 경로와 YAML 내용 계약은 바꾸지 않는다.
 - 같은 입력이면 `index.yaml`, `routes.yaml` 출력 바이트가 같다. `glob`, `os.walk` 결과는 정렬한 뒤 쓴다. 생성 파일 머리말에 실행 경로를 적지 않는다.
 - 스킬 항목의 키 순서는 `skill_entry()`의 딕셔너리 리터럴 순서가 곧 출력 순서다. routes 항목은 `route()`의 리터럴 순서다. 순서를 바꾸면 계약이 바뀐다.
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
@@ -50,6 +52,7 @@
 - `data_home.py`의 쓰기는 임시 폴더에서 마친 뒤 이름을 바꿔 반영한다. `setup`은 데이터 폴더와 같은 상위 폴더(쓸 수 없으면 시스템 임시 폴더)에, 배포 사본 교체, 사용자 목록 정리, 일부 clone은 데이터 폴더 안 `.tmp`로 시작하는 폴더에 만든다. 실패하면 임시 폴더를 지우고 기존 상태를 그대로 둔다.
 - 배포 목록 세 파일은 한 커밋에서 받는다. 형식 version이 맞지 않으면 종료 코드 5로 끝낸다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록한다.
 - `ensure`는 인덱스에 기록된 커밋만 받는다. 작성자 모드에서는 내려받지 않는다.
+- 생성 파일 기록을 바꿀 때는 `tests/test_sync_errors.py`에서 쓰기 실패 복구, 프로세스 강제 종료 뒤 지원 reader 복구, 기록 도중 reader 대기를 확인한다. raw 파일 직접 읽기는 이 보장 범위에 포함하지 않는다.
 - 데이터 폴더 커밋은 데이터 폴더 저장소 안에서, 바꾼 파일만 경로를 지정해 한다. push하지 않는다.
 - 종료 코드와 `skipped` 이유는 `../docs/contracts.md`의 표와 같아야 한다. 네트워크, 권한 오류의 stderr에는 스크립트의 실제 위치에서 계산한 실행 환경 문서(`../docs/environment.md`)의 절대 경로 안내를 넣는다. 실행 중인 도구는 판별하지 않는다.
 

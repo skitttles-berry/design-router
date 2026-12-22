@@ -84,6 +84,123 @@ sync.main()
                 self.assertEqual(routes.read_bytes(), old_routes)
                 self.assertEqual(list(home.glob(".tmp-sync-*")), [])
 
+    def test_killed_writer_is_recovered_by_supported_reader(self):
+        import json
+
+        home = self.tmp / "home-killed"
+        make_home(home, {"sources": [source()]}, {"acme/kit": KIT}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        index, routes = home / "index.yaml", home / "routes.yaml"
+        old_index, old_routes = index.read_bytes(), routes.read_bytes()
+        write_yaml(home / "meta.yaml", {"sources": []})
+        code = f"""
+import os, sys
+from pathlib import Path
+import shutil, sync
+original = shutil.copyfile
+def stop_after_index(src, dst, *args, **kwargs):
+    result = original(src, dst, *args, **kwargs)
+    if Path(dst) == Path({str(index)!r}):
+        os._exit(23)
+    return result
+shutil.copyfile = stop_after_index
+sys.argv = ['sync.py', '--offline', '--home', {str(home)!r}]
+sync.main()
+"""
+        stopped = run_module(PLUGIN / "scripts", code, env=self.env)
+        self.assertEqual(stopped.code, 23, stopped.err)
+        self.assertNotEqual(index.read_bytes(), old_index)
+        reader = run_module(PLUGIN / "scripts", f"""
+import json
+from pathlib import Path
+import common
+print(json.dumps(common.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
+""", env=self.env)
+        self.assertEqual(reader.code, 0, reader.err)
+        self.assertEqual(
+            json.loads(reader.out),
+            {"index.yaml": old_index.decode(), "routes.yaml": old_routes.decode()},
+        )
+        self.assertEqual(list(home.glob(".tmp-sync-*")), [])
+
+    def test_supported_reader_waits_for_writer_to_finish_pair(self):
+        import json
+        import subprocess
+        import sys
+        import time
+
+        home = self.tmp / "home-concurrent"
+        make_home(home, {"sources": [source()]}, {"acme/kit": KIT}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        write_yaml(home / "meta.yaml", {"sources": []})
+        signal, release, reader_started = (
+            self.tmp / "writer-staged",
+            self.tmp / "writer-release",
+            self.tmp / "reader-started",
+        )
+        writer_code = f"""
+import os, sys, time
+from pathlib import Path
+import common, sync
+original = common.shutil.copyfile
+def hold_after_index(src, dst, *args, **kwargs):
+    result = original(src, dst, *args, **kwargs)
+    if Path(dst) == Path({str(home / "index.yaml")!r}):
+        Path({str(signal)!r}).touch()
+        deadline = time.monotonic() + 10
+        while not Path({str(release)!r}).exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not Path({str(release)!r}).exists():
+            os._exit(24)
+    return result
+common.shutil.copyfile = hold_after_index
+sys.argv = ['sync.py', '--offline', '--home', {str(home)!r}]
+sync.main()
+"""
+        reader_code = f"""
+import json
+from pathlib import Path
+import common
+Path({str(reader_started)!r}).touch()
+print(json.dumps(common.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
+"""
+        env = {**self.env, "PYTHONPATH": str(PLUGIN / "scripts")}
+        writer = subprocess.Popen(
+            [sys.executable, "-B", "-c", writer_code],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        reader = None
+        try:
+            deadline = time.monotonic() + 5
+            while not signal.exists() and writer.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(signal.exists(), "writer did not pause after writing index.yaml")
+            reader = subprocess.Popen(
+                [sys.executable, "-B", "-c", reader_code],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            deadline = time.monotonic() + 5
+            while not reader_started.exists() and reader.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(reader_started.exists(), "reader did not start")
+            time.sleep(0.1)
+            self.assertIsNone(reader.poll(), "reader returned while the writer held the lock")
+            release.touch()
+            writer_out, writer_err = writer.communicate(timeout=10)
+            reader_out, reader_err = reader.communicate(timeout=10)
+            self.assertEqual(writer.returncode, 0, writer_err)
+            self.assertEqual(reader.returncode, 0, reader_err)
+            observed = json.loads(reader_out)
+            self.assertEqual(observed["index.yaml"], (home / "index.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(observed["routes.yaml"], (home / "routes.yaml").read_text(encoding="utf-8"))
+            self.assertEqual(list(home.glob(".tmp-sync-*")), [])
+        finally:
+            release.touch()
+            for process in (writer, reader):
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+
     def test_failed_restore_keeps_backup(self):
         home = self.tmp / "home"
         make_home(home, {"sources": []}, {}, self.env)

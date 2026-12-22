@@ -3,6 +3,7 @@
 ## 생성 파일
 
 - `repo/index.yaml`과 `repo/routes.yaml`은 `plugins/design-router/scripts/sync.py`만 기록한다. 손으로 고친 내용은 다음 sync에서 사라진다.
+- sync는 두 생성 파일을 데이터 폴더 잠금과 복구 기록으로 함께 게시한다. 지원 reader는 `common.py`의 `read_generated()`를 사용해 같은 잠금 아래 두 파일을 읽고, 기록 중 종료된 sync가 있으면 이전 쌍을 복원한 뒤 반환한다. 개별 파일을 직접 읽는 호출은 동시성 보장 범위에 포함하지 않는다.
 - sync.py는 데이터 폴더의 `meta.yaml`을 읽기만 한다. meta.yaml을 쓰는 코드를 넣지 않는다.
 - 추출 규칙을 바꾸면 같은 커밋에 `uv run plugins/design-router/scripts/sync.py --offline --home repo`로 다시 만든 두 생성 파일을 포함한다. 코드와 생성 파일이 어긋난 상태로 커밋하지 않는다.
 - 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 `index.yaml` 또는 `routes.yaml`의 version 값을 올리고, `data_home.py`가 읽을 수 있는 version도 함께 고친다. 선택 필드를 더할 때는 version 값을 올리지 않는다.
@@ -44,6 +45,7 @@
 변경 후 다음을 모두 확인한다.
 
 1. 자동 테스트가 통과한다: 저장소 최상위에서 `uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`. 테스트는 `tests/`에 있고 표준 라이브러리 `unittest`만 쓰며, 네트워크와 기본 데이터 폴더, 작성자 데이터 폴더를 쓰지 않는다. 스크립트는 하위 프로세스로 실행하며, 순수 함수를 직접 시험할 때는 `tests/helpers.py`의 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import한다. 스크립트를 바꾸면 그 동작의 테스트를 같은 커밋에 더한다.
+   - 생성 파일 기록은 오류 복구, 프로세스 종료 뒤 reader 복구, 기록 중 reader 대기를 시험한다.
 2. `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드가 0이다.
 3. 같은 명령을 한 번 더 실행했을 때 두 생성 파일의 해시가 같다.
 4. routes.yaml의 스킬 수가 index.yaml과 같다.

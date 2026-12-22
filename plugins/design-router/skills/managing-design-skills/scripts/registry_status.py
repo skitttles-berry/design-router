@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, is_user_mode, resolve_home  # noqa: E402
+from common import git, is_user_mode, read_generated, resolve_home  # noqa: E402
 
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"
@@ -89,11 +89,25 @@ def source_list(data, label: str, problems: list[str]) -> list:
     return sources
 
 
+def load_generated_yaml(home: Path, rel: str, problems: list[str]):
+    path = Path(rel)
+    folder = home / path.parent
+    try:
+        text = read_generated(folder, ("index.yaml",))["index.yaml"]
+        if text is None:
+            problems.append(f"{rel} 없음")
+            return None
+        return yaml.safe_load(text)
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        problems.append(f"{rel} 읽기 실패: {type(e).__name__}")
+        return None
+
+
 def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict]]:
     """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다."""
     meta_label, index_label = f"{prefix}meta.yaml", f"{prefix}index.yaml"
     meta = load_yaml(home, meta_label, problems)
-    index = load_yaml(home, index_label, problems)
+    index = load_generated_yaml(home, index_label, problems)
 
     # GitHub id는 대소문자를 구분하지 않으므로 소문자 키로 비교하고 표기는 파일에 적힌 대로 보존한다.
     declared: dict[str, dict] = {}

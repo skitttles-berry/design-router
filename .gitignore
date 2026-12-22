@@ -1,5 +1,7 @@
 # 작성자 데이터 폴더의 clone. repo/에서는 목록 파일과 AGENTS.md만 추적한다
 /repo/*/
+# sync가 다음 지원 reader에서 복구할 수 있도록 남긴 기록
+/repo/.tmp-sync-transaction
 
 # Python 바이트코드
 __pycache__/

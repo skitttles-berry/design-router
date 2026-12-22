@@ -30,3 +30,4 @@
 | 0026 | [README를 한국어로만 쓴다](0026-korean-only-readme.md) |
 | 0027 | [필수 도구를 확인하고 빠진 도구만 승인받아 설치한다](0027-approved-tool-install.md) |
 | 0028 | [design-router의 사용 흐름과 승인 경계를 명확히 한다](0028-design-router-ux.md) |
+| 0029 | [생성 인덱스 쌍을 잠금과 복구 기록으로 게시한다](0029-generated-index-transaction.md) |

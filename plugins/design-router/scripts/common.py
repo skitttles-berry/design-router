@@ -4,8 +4,14 @@
 이 폴더의 실제 경로를 sys.path 앞에 넣은 뒤 import하므로 플러그인 폴더에 __pycache__가 생기지 않는다.
 """
 
+import fcntl
+import json
 import os
+import shutil
+import stat
 import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -42,13 +48,226 @@ class Registry(NamedTuple):
     routes: list  # [(목록 종류, routes 항목)]
 
 
+GENERATED_FILES = ("index.yaml", "routes.yaml")
+TRANSACTION_MARKER = ".tmp-sync-transaction"
+TRANSACTION_PREFIX = ".tmp-sync-"
+
+
+@contextmanager
+def _locked_generated(folder: Path):
+    """지원 reader와 writer가 같은 목록 폴더에서 순차적으로 실행되도록 잠근다."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _cleanup_staging(stage: Path) -> list[str]:
+    if not stage.exists() and not stage.is_symlink():
+        return []
+    try:
+        if stage.is_symlink() or not stage.is_dir():
+            stage.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(stage)
+    except OSError as e:
+        return [f"{stage}: {' '.join(str(e).split())}"]
+    return []
+
+
+def _restore_generated(folder: Path, stage: Path) -> None:
+    try:
+        manifest = json.loads((stage / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise OSError(f"복구 기록을 읽을 수 없음 ({stage}): {e}") from None
+    if not isinstance(manifest, dict) or set(manifest) != set(GENERATED_FILES):
+        raise OSError(f"복구 기록의 파일 목록이 올바르지 않음 ({stage})")
+
+    entries = []
+    targets = set()
+    inodes = set()
+    for name in GENERATED_FILES:
+        item = manifest[name]
+        if not isinstance(item, dict) or not isinstance(item.get("target"), str) or type(item.get("exists")) is not bool:
+            raise OSError(f"복구 기록이 올바르지 않음 ({stage / 'manifest.json'})")
+        try:
+            target = (folder / name).resolve()
+        except RuntimeError as e:
+            raise OSError(f"복구 대상 경로를 확인할 수 없음 ({folder / name}): {e}") from None
+        if item["target"] != str(target) or target in targets:
+            raise OSError(f"복구 대상 경로가 바뀌었거나 중복됨 ({folder / name})")
+        targets.add(target)
+        try:
+            info = target.stat()
+        except FileNotFoundError:
+            info = None
+        if info is not None:
+            if not stat.S_ISREG(info.st_mode):
+                raise OSError(f"복구 대상이 일반 파일이 아님 ({target})")
+            inode = (info.st_dev, info.st_ino)
+            if inode in inodes:
+                raise OSError(f"복구 대상이 같은 파일을 가리킴 ({target})")
+            inodes.add(inode)
+        entries.append((name, target, item["exists"]))
+
+    failures = []
+    for name, target, existed in entries:
+        backup = stage / f"{name}.bak"
+        try:
+            if existed:
+                if backup.is_symlink() or not backup.is_file():
+                    raise OSError(f"복구 사본이 없음 ({backup})")
+                shutil.copyfile(backup, target)
+            else:
+                target.unlink(missing_ok=True)
+        except OSError as e:
+            failures.append(f"{target}: {' '.join(str(e).split())}")
+    if failures:
+        raise OSError(f"복구 실패 ({'; '.join(failures)}), 이전 파일 사본: {stage}")
+
+
+def _recover_generated(folder: Path) -> None:
+    marker = folder / TRANSACTION_MARKER
+    if marker.is_symlink():
+        raise OSError(f"복구 기록이 일반 파일이 아님 ({marker})")
+    if marker.exists():
+        try:
+            state, stage_name = marker.read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError) as e:
+            raise OSError(f"복구 기록을 읽을 수 없음 ({marker}): {e}") from None
+        if (
+            state not in ("pending", "committed")
+            or Path(stage_name).name != stage_name
+            or stage_name == TRANSACTION_MARKER
+            or not stage_name.startswith(TRANSACTION_PREFIX)
+        ):
+            raise OSError(f"복구 기록이 올바르지 않음 ({marker})")
+        stage = folder / stage_name
+        if stage.is_symlink() or (state == "pending" and not stage.is_dir()):
+            raise OSError(f"복구 자료가 없음 ({stage})")
+        if state == "pending":
+            _restore_generated(folder, stage)
+        marker.unlink()
+        _cleanup_staging(stage)
+
+
+def read_generated(folder: Path, names: tuple[str, ...]) -> dict[str, str | None]:
+    """생성 파일을 한 디렉터리 snapshot에서 읽고 sync 기록을 복구한다."""
+    if not names or any(name not in GENERATED_FILES for name in names):
+        raise ValueError("생성 파일은 index.yaml과 routes.yaml만 읽을 수 있습니다.")
+    with _locked_generated(folder) as fd:
+        # .distributed는 data_home가 디렉터리 이름 변경으로 게시하므로 열린 디렉터리를 그대로 읽는다.
+        if folder.name != ".distributed":
+            _recover_generated(folder)
+        data = {}
+        for name in names:
+            try:
+                file_fd = os.open(name, os.O_RDONLY, dir_fd=fd)
+            except FileNotFoundError:
+                data[name] = None
+            else:
+                with os.fdopen(file_fd, "r", encoding="utf-8") as source:
+                    data[name] = source.read()
+        return data
+
+
+def write_generated_pair(folder: Path, texts: dict[str, str]) -> str | None:
+    """두 생성 파일을 함께 기록하고, 실패하면 기존 파일 쌍을 복구한다."""
+    if set(texts) != set(GENERATED_FILES):
+        raise OSError("생성 파일은 index.yaml과 routes.yaml을 함께 기록해야 합니다.")
+    current = folder
+    with _locked_generated(folder):
+        _recover_generated(folder)
+        marker = folder / TRANSACTION_MARKER
+        if marker.exists():
+            raise OSError(f"이전 index.yaml, routes.yaml 복구 기록을 정리하지 못함 ({marker})")
+        # shortcut: pending 게시 전 종료된 폴더는 남으며, 소유권 확인 기준을 추가할 때 정리한다.
+        stage = Path(tempfile.mkdtemp(prefix=TRANSACTION_PREFIX, dir=folder))
+        targets, present, paths, inodes = {}, {}, set(), set()
+        try:
+            for name in GENERATED_FILES:
+                current = folder / name
+                try:
+                    target = current.resolve()
+                except RuntimeError as e:
+                    raise OSError(str(e)) from e
+                if target in paths:
+                    raise OSError(f"생성 파일이 같은 경로를 가리킴: {target}")
+                paths.add(target)
+                try:
+                    info = target.stat()
+                except FileNotFoundError:
+                    info = None
+                present[name] = info is not None
+                if info is not None:
+                    if not stat.S_ISREG(info.st_mode):
+                        raise OSError(f"생성 파일이 일반 파일이 아님: {target}")
+                    inode = (info.st_dev, info.st_ino)
+                    if inode in inodes:
+                        raise OSError(f"생성 파일이 같은 파일을 가리킴: {target}")
+                    inodes.add(inode)
+                    shutil.copyfile(target, stage / f"{name}.bak")
+                    fd = os.open(target, os.O_WRONLY)
+                    os.close(fd)
+                targets[name] = target
+                (stage / name).write_text(texts[name], encoding="utf-8")
+            manifest = {
+                name: {"target": str(targets[name]), "exists": present[name]}
+                for name in GENERATED_FILES
+            }
+            (stage / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            pending = stage / "marker.pending"
+            pending.write_text(f"pending\n{stage.name}\n", encoding="utf-8")
+            os.replace(pending, marker)
+        except OSError as e:
+            failures = _cleanup_staging(stage)
+            detail = f"인덱스 기록 준비 실패 ({current}): {' '.join(str(e).split())}"
+            if failures:
+                detail += f"; 임시 파일 정리 실패 ({'; '.join(failures)})"
+            raise OSError(detail) from None
+
+        try:
+            for name in GENERATED_FILES:
+                current = targets[name]
+                shutil.copyfile(stage / name, current)
+            committed = stage / "marker.committed"
+            committed.write_text(f"committed\n{stage.name}\n", encoding="utf-8")
+            os.replace(committed, marker)
+        except OSError as e:
+            try:
+                _recover_generated(folder)
+            except OSError as restore_error:
+                raise OSError(
+                    f"인덱스 기록 실패 ({current}): {' '.join(str(e).split())}; "
+                    f"{' '.join(str(restore_error).split())}"
+                ) from None
+            raise OSError(f"인덱스 기록 실패 ({current}): {' '.join(str(e).split())}") from None
+
+        try:
+            marker.unlink()
+        except OSError as e:
+            return f"임시 파일을 지우지 못함 ({stage}): {' '.join(str(e).split())}"
+        failures = _cleanup_staging(stage)
+        return f"임시 파일 정리 실패: {'; '.join(failures)}" if failures else None
+
+
 def read_list(folder: Path, mode: str) -> tuple[dict, dict, dict]:
-    """folder의 meta.yaml, index.yaml, routes.yaml을 읽는다. 하나라도 읽을 수 없으면 ListError다."""
+    """목록 파일을 읽고 index.yaml과 routes.yaml을 같은 generation에서 돌려준다."""
+    try:
+        generated = read_generated(folder, ("index.yaml", "routes.yaml"))
+    except (OSError, ValueError) as e:
+        path = Path(e.filename) if isinstance(e, OSError) and e.filename else folder / "index.yaml"
+        raise ListError(path, mode, f"{type(e).__name__}: {e}") from e
     loaded = []
     for name in LIST_FILES:
         path = folder / name
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8") if name == "meta.yaml" else generated[name]
+            if text is None:
+                raise FileNotFoundError(path)
+            data = yaml.safe_load(text)
             if not isinstance(data, dict):
                 raise ValueError("최상위가 매핑이 아님")
         except (OSError, ValueError, yaml.YAMLError) as e:
