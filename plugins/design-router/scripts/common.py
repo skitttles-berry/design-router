@@ -23,9 +23,11 @@ from typing import NamedTuple
 import yaml
 
 from meta_rules import id_key, is_source_id
+from overrides import Overrides, Settings, no_settings, parse_overrides, resolve_overrides
 
 DEFAULT_HOME = "~/.design-router"
 LIST_FILES = ("meta.yaml", "index.yaml", "routes.yaml")
+OVERRIDES_FILE = "overrides.yaml"
 INDEX_VERSION = 2
 ROUTES_VERSION = 1
 
@@ -94,6 +96,8 @@ class Registry(NamedTuple):
     meta: dict  # 그룹 대응과 source 주소를 읽는 meta. 사용자 모드에서는 배포 사본의 meta다.
     sources: list  # [(목록 종류, index source)]. 목록 종류는 "distributed" 또는 "local"이다.
     routes: list  # [(목록 종류, routes 항목)]
+    overrides: Overrides  # 사용자 설정. 작성자 모드이거나 설정 파일이 없으면 빈 값이다.
+    disabled: frozenset  # 꺼진 등록 스킬의 id_key. source를 꺼서 꺼진 스킬도 든다. 꺼진 스킬을 뺀 목록에도 남는다.
 
 
 GENERATED_FILES = ("index.yaml", "routes.yaml")
@@ -503,14 +507,41 @@ def read_list(folder: Path, mode: str, recover: bool = True) -> tuple[dict, dict
     return _parse_list(folder, mode, texts)
 
 
-def load_registry(home: Path, recover: bool = True) -> Registry:
-    """데이터 폴더의 목록을 모드에 맞게 합쳐 돌려준다.
+def read_overrides(home: Path, mode: str) -> Settings:
+    """사용자 모드 데이터 폴더의 overrides.yaml을 읽는다. 예외를 내지 않는다.
+
+    작성자 모드이면 파일을 열지 않는다. 작성자 모드이거나 파일이 없으면 빈 설정이다. 파일을 읽을 수 없거나 형식이
+    틀리면 problem에 이유를 담은 빈 설정을 돌려주고, stderr에 warn: 한 줄을 프로세스마다 한 번만 쓴다.
+    등록 목록 없이 usage_log나 problem만 필요할 때 부른다. 등록 목록을 읽는 쪽은 Registry.overrides를 쓴다.
+    """
+    path = home / OVERRIDES_FILE
+    if mode != "user" or not os.path.lexists(path):
+        return no_settings()
+    try:
+        settings = parse_overrides(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        settings = no_settings(f"파일을 읽을 수 없음 ({type(e).__name__}: {getattr(e, 'strerror', None) or e})")
+    if settings.problem:
+        _warn_once(f"warn: {OVERRIDES_FILE} 을 적용하지 않음 ({path}): {settings.problem}")
+    return settings
+
+
+def load_registry(home: Path, *, include_disabled: bool = False, recover: bool = True) -> Registry:
+    """데이터 폴더의 목록을 모드에 맞게 합치고 사용자 설정을 적용해 돌려준다.
 
     사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source나 스킬 id는 앞의 것만 남긴다.
     id는 대소문자를 무시하고 비교한다. routes 항목은 남은 source의 스킬만 남긴다.
     id가 source id의 규칙(meta_rules.is_source_id)에 맞지 않는 source는 스킬과 함께 빼고 stderr에 warn: 한 줄을 쓴다.
     모드 판정과 모든 목록 파일의 읽기는 한 잠금 안에서 한다. 읽을 수 없는 파일이 있으면 ListError를 낸다.
     recover=False의 조건은 read_generated()와 같다.
+
+    사용자 모드에서는 overrides.yaml을 적용한다(read_overrides). 파일은 바꾸지 않고 돌려주는 값만 바뀐다.
+    - 우선순위: 설정에 있는 source의 priority, 스킬과 그 routes 항목의 priority를 설정 값으로 대신한다. 스킬 지정이
+      source 지정보다 먼저다. sources[]의 모든 스킬에는 적용할 우선순위를 담은 priority 키를 더한다(index.yaml에는
+      없는 키이며, 설정이 없으면 source의 priority와 같다). 스킬 하나의 우선순위는 source가 아니라 이 키에서 읽는다.
+    - 끄기: 기본은 drop_disabled()로 꺼진 스킬을 뺀 목록이다. include_disabled=True이면 꺼진 스킬도 남긴다. 어느
+      쪽이든 disabled에 꺼진 스킬의 id_key가 들어 있다. 두 목록이 모두 필요하면 include_disabled=True로 한 번 읽고
+      그 결과를 drop_disabled()에 넘긴다.
     """
     with locked_home(home, recover) as mode:
         lists = [("distributed", home / DIST_DIR), ("local", home)] if mode == "user" else [("distributed", home)]
@@ -546,7 +577,54 @@ def load_registry(home: Path, recover: bool = True) -> Registry:
             if route_id not in seen_routes and route_id in ids:
                 seen_routes.add(route_id)
                 routes.append((registry, route))
-    return Registry(mode, meta, sources, routes)
+    overrides = resolve_overrides(read_overrides(home, mode), [s["id"] for _, s in sources], seen_skills)
+    reg = _apply_overrides(Registry(mode, meta, sources, routes, overrides, frozenset()))
+    return reg if include_disabled else drop_disabled(reg)
+
+
+def _apply_overrides(reg: Registry) -> Registry:
+    """우선순위를 바꾸고 꺼진 스킬을 표시한다. 스킬은 아직 빼지 않는다."""
+    priority = {id_key(i): value for i, value in reg.overrides.priority.items()}
+    off_sources = {id_key(i) for i in reg.overrides.disabled_sources}
+    off_skills = {id_key(i) for i in reg.overrides.disabled_skills}
+    sources, changed, disabled = [], {}, set()
+    for registry, src in reg.sources:
+        source_id = id_key(src["id"])
+        if source_id in priority:
+            src = {**src, "priority": priority[source_id]}
+        skills = []
+        for sk in src["skills"]:
+            key = id_key(str(sk.get("id")))
+            value = priority.get(key, src.get("priority", 0))
+            skills.append({**sk, "priority": value})
+            if key in priority or source_id in priority:
+                changed[key] = value
+            if source_id in off_sources or key in off_skills:
+                disabled.add(key)
+        sources.append((registry, {**src, "skills": skills}))
+    routes = []
+    for registry, route in reg.routes:
+        key = id_key(str(route.get("id")))
+        routes.append((registry, {**route, "priority": changed[key]} if key in changed else route))
+    return reg._replace(sources=sources, routes=routes, disabled=frozenset(disabled))
+
+
+def drop_disabled(reg: Registry) -> Registry:
+    """load_registry()가 돌려준 목록에서 꺼진 스킬을 뺀 새 목록을 돌려준다. 받은 값은 바꾸지 않는다.
+
+    꺼진 source는 항목째 빼고, 꺼진 스킬은 sources[]의 skills, routes, 남은 스킬의 see_also에서 뺀다. overrides와
+    disabled는 그대로 남긴다.
+    """
+    def on(value) -> bool:
+        return id_key(str(value)) not in reg.disabled
+
+    def kept(sk: dict) -> dict:
+        return {**sk, "see_also": [i for i in sk["see_also"] if on(i)]} if sk.get("see_also") else sk
+
+    off_sources = {id_key(i) for i in reg.overrides.disabled_sources}
+    sources = [(registry, {**src, "skills": [kept(sk) for sk in src["skills"] if on(sk.get("id"))]})
+               for registry, src in reg.sources if id_key(src["id"]) not in off_sources]
+    return reg._replace(sources=sources, routes=[(registry, r) for registry, r in reg.routes if on(r.get("id"))])
 
 
 def parse_frontmatter(text: str) -> dict:

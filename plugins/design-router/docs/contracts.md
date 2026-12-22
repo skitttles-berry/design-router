@@ -46,7 +46,7 @@
 ```
 <데이터 폴더>/
 ├── .git/
-├── .gitignore            ← 추적하지 않음: clone 폴더, .distributed/checked_at, 임시 폴더
+├── .gitignore            ← 추적하지 않음: clone 폴더, .distributed/checked_at, usage.jsonl, .tmp로 시작하는 항목
 ├── .distributed/         ← 배포 사본
 │   ├── meta.yaml         ← 배포 목록 사본 (세 파일은 같은 커밋에서 받은 것)
 │   ├── index.yaml
@@ -56,6 +56,9 @@
 ├── meta.yaml             ← 사용자 목록 (처음에는 sources: [])
 ├── index.yaml
 ├── routes.yaml
+├── overrides.yaml        ← 사용자 설정: 끈 스킬, 우선순위, 사용 기록 여부 (선택, 추적)
+├── usage.jsonl           ← 사용 기록 (켰을 때만 생김, 추적하지 않음)
+├── .tmp-refresh-failed   ← 배포 사본 갱신이 마지막으로 실패한 시각 (실패했을 때만 있음, 추적하지 않음)
 └── <owner>/<repo>/       ← clone (두 목록 공용)
 ```
 
@@ -69,7 +72,9 @@
 | `fetched_at` | 세 파일을 받은 시각 (UTC, ISO 8601, 초 단위) |
 
 - `checked_at`은 같은 형식의 시각 한 줄이다. 확인만 하고 받을 것이 없을 때 커밋할 변경이 생기지 않도록 추적하지 않는다. 없으면 `fetched_at`을 쓴다.
-- `.gitignore`는 최상위의 모든 폴더(clone)를 추적하지 않고 `.distributed/`만 추적한다. `.distributed/checked_at`과 `.tmp`로 시작하는 임시 폴더도 추적하지 않는다.
+- `.gitignore`는 최상위의 모든 폴더(clone)를 추적하지 않고 `.distributed/`만 추적한다. `.distributed/checked_at`, `usage.jsonl`, `.tmp`로 시작하는 파일과 폴더도 추적하지 않는다. `/usage.jsonl` 줄은 이 줄이 없던 때 준비한 데이터 폴더에는 없으므로, managing-design-skills가 사용 기록을 켤 때 더한다.
+- `.tmp-refresh-failed`는 `checked_at`과 같은 형식의 시각 한 줄이다. 갱신에 성공하면 지운다.
+- `overrides.yaml`의 형식은 아래 "overrides.yaml (사용자 설정)"에 있다. `usage.jsonl`은 한 줄에 JSON 하나를 담는다.
 - `.distributed/`는 데이터 폴더 안의 `.tmp-dist-<임의>/`에 새 사본을 다 쓴 뒤 이름을 두 번 바꿔 통째로 교체한다(이전 사본은 그 폴더의 `old`, 새 사본은 `new`). 교체, 모드 판정, 목록 읽기, 생성 파일 쌍의 기록은 데이터 폴더 자체의 잠금(`flock`) 하나를 함께 쓴다. 그래서 교체 중에 실행한 스크립트는 교체 전이나 후의 사본을 보며, 그 폴더를 작성자 모드로 판정하지 않는다.
 - 교체 도중 프로세스가 종료되어 `.distributed/`가 없고 `old`가 남아 있으면 사용자 모드다. 다음에 모드를 판정하거나 목록을 읽는 스크립트가 `old`를 `.distributed/`로 되돌리고 그 임시 폴더를 지운 뒤 진행한다. `.distributed/`가 있으면 덮어쓰지 않고 남은 임시 폴더도 지우지 않는다.
 - 배포 목록은 배포 저장소 `main` 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`이다. 주소는 환경 변수 `DESIGN_ROUTER_DIST`(git 주소, 로컬 경로 포함), `source.yaml`의 `url`, 기본 주소 `https://github.com/skitttles-berry/design-router.git` 순서로 정한다. 세 파일은 반드시 한 커밋에서 받는다.
@@ -140,6 +145,38 @@ sync는 내려받거나 쓰기 전에 파일 전체를 확인한다. 어긋나�
 - 사용자 모드에서는 새 분야를 만들지 않고 `category_groups`를 고치지 않는다. 분야는 `category` 하나로 정하며, 대응표에 이미 있는 분야 이름 가운데 맞는 것을 고르고, 맞는 것이 없으면 `general`을 쓴다. `category_from_path`는 쓰지 않는다(저장소 폴더 이름이 새 분야가 되기 때문이다).
 - `priority`는 기본 0이다. 비슷한 후보 사이의 우선순위를 정할 때만 적는다.
 - 왜 그렇게 설정했는지는 source 위 주석으로 남긴다. sync는 주석을 무시한다.
+
+## overrides.yaml (사용자 설정)
+
+사용자 모드 데이터 폴더의 최상위에 두는 선택 파일이다. 등록된 스킬을 끄고 우선순위를 바꾼다. 없으면 설정이 없는 것이다. 작성자 모드에서는 파일이 있어도 열지 않는다.
+
+```yaml
+version: 1                        # 필수. 1만 쓴다.
+disable:                          # 선택. source id 또는 skill id
+- <owner>/<repo>
+- <owner>/<repo>/<name>
+priority:                         # 선택. source id 또는 skill id: 정수
+  <owner>/<repo>: 5
+  <owner>/<repo>/<name>: 10
+usage_log: false                  # 선택. 기본 false
+```
+
+읽기:
+
+- id는 대소문자를 무시한다. 항목이 합쳐진 등록 목록의 source id와 같으면 source 지정이고, 아니면 skill id로 본다. source를 끄면 그 source의 모든 스킬이 꺼진다.
+- `priority`의 값은 그 source나 스킬의 우선순위를 대신한다. 0도 값이다. 한 스킬에 source 지정과 skill 지정이 모두 있으면 skill 지정을 쓴다. 대소문자만 다른 같은 id가 두 번 있으면 파일에서 뒤에 온 값을 쓴다. 항목이 없으면 등록 목록의 우선순위를 쓴다.
+- 선택 필드의 값이 `null`이면 적지 않은 것과 같다. 다른 키는 확인하지 않는다.
+- 설정은 스크립트가 등록 목록을 읽을 때 적용한다. `index.yaml`, `routes.yaml`과 sync의 출력은 달라지지 않는다. sync와 배포 사본 갱신은 이 파일을 읽거나 고치지 않는다.
+- 등록 목록에 없는 id는 검색을 막지 않으며 경고도 내지 않는다.
+
+아래에 해당하면 설정 전체를 적용하지 않고, 파일이 없을 때와 같이 계속한다. stderr에 `warn: overrides.yaml 을 적용하지 않음 (<경로>): <이유>`를 한 번 낸다. 종료 코드는 바뀌지 않는다.
+
+- 파일을 읽을 수 없거나 YAML로 해석할 수 없다.
+- 최상위가 매핑이 아니다.
+- `version`이 정수 1이 아니다.
+- `disable`이 문자열 목록이 아니다.
+- `priority`가 문자열에서 정수로 가는 매핑이 아니다. 불리언과 따옴표로 감싼 숫자는 정수로 보지 않는다.
+- `usage_log`가 불리언이 아니다.
 
 ## index.yaml (상세 인덱스, version 2)
 
