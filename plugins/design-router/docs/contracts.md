@@ -70,6 +70,8 @@
 
 - `checked_at`은 같은 형식의 시각 한 줄이다. 확인만 하고 받을 것이 없을 때 커밋할 변경이 생기지 않도록 추적하지 않는다. 없으면 `fetched_at`을 쓴다.
 - `.gitignore`는 최상위의 모든 폴더(clone)를 추적하지 않고 `.distributed/`만 추적한다. `.distributed/checked_at`과 `.tmp`로 시작하는 임시 폴더도 추적하지 않는다.
+- `.distributed/`는 데이터 폴더 안의 `.tmp-dist-<임의>/`에 새 사본을 다 쓴 뒤 이름을 두 번 바꿔 통째로 교체한다(이전 사본은 그 폴더의 `old`, 새 사본은 `new`). 교체, 모드 판정, 목록 읽기, 생성 파일 쌍의 기록은 데이터 폴더 자체의 잠금(`flock`) 하나를 함께 쓴다. 그래서 교체 중에 실행한 스크립트는 교체 전이나 후의 사본을 보며, 그 폴더를 작성자 모드로 판정하지 않는다.
+- 교체 도중 프로세스가 종료되어 `.distributed/`가 없고 `old`가 남아 있으면 사용자 모드다. 다음에 모드를 판정하거나 목록을 읽는 스크립트가 `old`를 `.distributed/`로 되돌리고 그 임시 폴더를 지운 뒤 진행한다. `.distributed/`가 있으면 덮어쓰지 않고 남은 임시 폴더도 지우지 않는다.
 - 배포 목록은 배포 저장소 `main` 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`이다. 주소는 환경 변수 `DESIGN_ROUTER_DIST`(git 주소, 로컬 경로 포함), `source.yaml`의 `url`, 기본 주소 `https://github.com/skitttles-berry/design-router.git` 순서로 정한다. 세 파일은 반드시 한 커밋에서 받는다.
 - 사용자 목록 `meta.yaml`의 `category_groups`는 배포 사본과 같다. 처음 준비 때 복사하고, 배포 사본을 갱신할 때 다르면 덮어쓴다.
 

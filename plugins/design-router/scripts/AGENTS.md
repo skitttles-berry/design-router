@@ -6,7 +6,10 @@
 
 `common.py`가 하는 일 (이 폴더의 두 스크립트와 스킬 폴더의 세 스크립트가 import한다):
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
-- 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`)
+- 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`). 데이터 폴더 잠금 안에서 판정하고, 중단된 배포 사본 교체를 먼저 되돌린다.
+- 데이터 폴더 잠금 `locked_home()`: 모드 판정과 그 모드에 따른 파일 읽기, 읽은 뒤 고쳐 쓰기를 한 상태에서 하게 한다.
+- 배포 사본 교체 `swap_dist()`와 중단된 교체의 복구
+- 끝나지 않은 작업을 복구하지 않고 알아내는 `pending_index_write()`, `pending_dist_swap()` (점검 명령용)
 - YAML 파일 읽기 `read_yaml()` (오류를 그대로 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
 - stderr 안내 `warn()`. 앞머리는 부르는 스크립트가 붙인다. sync.py는 `warn:`을 붙이고 data_home.py는 붙이지 않는다.
 - source와 스킬 id의 비교용 표기 `id_key()` (`meta_rules.py`의 함수를 그대로 내보낸다)
@@ -18,7 +21,7 @@
 - 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`
 - 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
-- sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `.distributed`는 열린 디렉터리에서 쌍을 읽어 `data_home.py`의 디렉터리 교체와 겹쳐도 한 snapshot을 유지한다.
+- sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `read_list()`와 `load_registry()`는 한 잠금 안에서 원문을 모두 읽고 잠금 밖에서 해석한다.
 
 `meta_rules.py`가 하는 일: source id의 규칙 `is_source_id()`와 `meta.yaml` 전체 검증 `meta_problem()`. 처음 찾은 문제의 문구를 돌려주며 파일을 읽거나 쓰지 않는다. 종료는 부르는 스크립트가 정한다. 다른 공용 모듈을 import하지 않는다.
 
@@ -52,7 +55,11 @@
 ## 불변 조건
 
 - sync.py는 데이터 폴더의 `meta.yaml`을 쓰기 모드로 열지 않는다.
-- `index.yaml`, `routes.yaml`의 모든 지원 읽기는 `read_generated()`를 거친다. sync writer와 지원 reader는 같은 디렉터리 잠금을 쓴다. pending 복구 기록은 이전 generation 복원 후 지우고, committed 기록은 새 generation을 유지한 뒤 정리한다. 파일 경로와 YAML 내용 계약은 바꾸지 않는다.
+- `index.yaml`, `routes.yaml`의 모든 지원 읽기는 `read_generated()`를 거친다. sync writer, 지원 reader, 배포 사본 교체, 모드 판정은 데이터 폴더의 같은 디렉터리 잠금을 쓴다. pending 복구 기록은 이전 generation 복원 후 지우고, committed 기록은 새 generation을 유지한 뒤 정리한다. 파일 경로와 YAML 내용 계약은 바꾸지 않는다.
+- `.distributed/`의 이름은 `swap_dist()`와 그 복구만 바꾼다. 복구는 `.distributed/`가 없을 때만 하며, 되돌리지 못한 이전 사본은 지우지 않는다. 임시 폴더의 이름(`.tmp-dist-*/old`, `new`)은 이전 버전이 남긴 폴더도 되돌리는 약속이므로 바꾸지 않는다.
+- `.distributed/`의 파일을 경로로 읽거나 쓸 때는 `locked_home()` 안에서 모드를 다시 확인하고 한다. `home_mode()`가 돌아온 뒤에는 다른 프로세스가 사본을 바꿀 수 있다.
+- 잠금 안에서 플러그인 스크립트를 하위 프로세스로 실행하지 않고, 네트워크를 쓰지 않는다. 자식 sync.py는 같은 잠금을 기다리므로 끝나지 않는다. 한 프로세스 안에서 겹친 잠금은 바깥 잠금을 그대로 쓴다.
+- 점검 명령은 `locked_home(home, recover=False)` 안에서 `recover=False`인 읽기와 `pending_*` 함수만 쓴다. 이 잠금 안에서 복구하거나 기록하는 함수를 부르면 `RuntimeError`가 난다.
 - 같은 입력이면 `index.yaml`, `routes.yaml` 출력 바이트가 같다. `glob`, `os.walk` 결과는 정렬한 뒤 쓴다. 생성 파일 머리말에 실행 경로를 적지 않는다.
 - 스킬 항목의 키 순서는 `skill_entry()`의 딕셔너리 리터럴 순서가 곧 출력 순서다. routes 항목은 `route()`의 리터럴 순서다. 순서를 바꾸면 계약이 바뀐다.
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
@@ -65,6 +72,7 @@
 - `data_home.py`의 쓰기는 임시 폴더에서 마친 뒤 이름을 바꿔 반영한다. `setup`은 데이터 폴더와 같은 상위 폴더(쓸 수 없으면 시스템 임시 폴더)에, 배포 사본 교체, 사용자 목록 정리, 일부 clone은 데이터 폴더 안 `.tmp`로 시작하는 폴더에 만든다. 실패하면 임시 폴더를 지우고 기존 상태를 그대로 둔다.
 - 배포 목록 세 파일은 한 커밋에서 받는다. 형식 version이 맞지 않으면 종료 코드 5로 끝낸다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록한다.
 - `ensure`는 인덱스에 기록된 커밋만 받는다. 작성자 모드에서는 내려받지 않는다.
+- 잠금, 모드 판정, 배포 사본 교체를 바꿀 때는 `tests/test_dist_swap.py`에서 교체와 읽기를 겹친 실제 프로세스, 단계마다 중단한 교체의 복구, 복구하지 않는 점검을 확인한다.
 - 생성 파일 기록을 바꿀 때는 `tests/test_sync_errors.py`에서 쓰기 실패 복구, 프로세스 강제 종료 뒤 지원 reader 복구, 기록 도중 reader 대기를 확인한다. raw 파일 직접 읽기는 이 보장 범위에 포함하지 않는다.
 - 데이터 폴더 커밋은 데이터 폴더 저장소 안에서, 바꾼 파일만 경로를 지정해 한다. push하지 않는다.
 - 종료 코드와 `skipped` 이유는 `../docs/contracts.md`의 표와 같아야 한다. 네트워크, 권한 오류의 stderr에는 스크립트의 실제 위치에서 계산한 실행 환경 문서(`../docs/environment.md`)의 절대 경로 안내를 넣는다. 실행 중인 도구는 판별하지 않는다.
