@@ -1,4 +1,4 @@
-"""data_home.edit_meta_text: 사용자 목록 meta.yaml 줄 편집(중복 source 빼기, category_groups 맞춤, 주석 보존)."""
+"""meta_edit.edit_meta_text: 사용자 목록 meta.yaml 줄 편집(중복 source 빼기, category_groups 맞춤, 주석 보존)."""
 
 import json
 
@@ -10,8 +10,8 @@ GROUPS = "category_groups:\n  ui:\n    - web\n"
 
 class EditMetaTextTest(ScriptTestCase):
     def edit(self, text, drop, dist=DIST):
-        code = ("import json, data_home\n"
-                f"print(json.dumps(data_home.edit_meta_text({text!r}, {dist!r}, {set(drop)!r})))")
+        code = ("import json, meta_edit\n"
+                f"print(json.dumps(meta_edit.edit_meta_text({text!r}, {dist!r}, {set(drop)!r})))")
         r = run_module(PLUGIN / "scripts", code, env=self.env)
         self.assertEqual(r.code, 0, r.err)
         self.assertFalse(list(PLUGIN.rglob("__pycache__")))
