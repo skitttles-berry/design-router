@@ -12,8 +12,10 @@
 - source와 스킬 id의 비교용 표기 `id_key()` (`meta_rules.py`의 함수를 그대로 내보낸다)
 - 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 건너뛰고 registry_status.py는 오류로 끝나기 때문이다.
 - 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. 검색, 상세 조회와 스킬 준비가 같은 스킬을 쓰도록 routes 항목도 같은 순서로 중복을 제거한다. `meta_rules.is_source_id()`에 맞지 않는 id의 source는 빼고 `warn:` 한 줄을 쓴다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
-- SKILL.md frontmatter 읽기 `parse_frontmatter()` (깨진 frontmatter의 fallback 포함)
+- SKILL.md frontmatter 읽기 `parse_frontmatter()` (BOM으로 시작하는 파일과 깨진 frontmatter의 fallback 포함)
+- frontmatter `name`을 스킬 이름으로 쓸 수 있는지 보는 `is_usable_name()`. 안내는 부르는 스크립트가 낸다.
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
+- 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`
 - 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
 - sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `.distributed`는 열린 디렉터리에서 쌍을 읽어 `data_home.py`의 디렉터리 교체와 겹쳐도 한 snapshot을 유지한다.

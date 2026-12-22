@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -361,6 +362,8 @@ def load_registry(home: Path) -> Registry:
 
 
 def parse_frontmatter(text: str) -> dict:
+    """SKILL.md 앞머리의 frontmatter를 읽는다. BOM으로 시작하는 파일도 읽으며, 없으면 빈 딕셔너리다."""
+    text = text.removeprefix("\ufeff")
     if not text.startswith("---"):
         return {}
     end = text.find("\n---", 3)
@@ -378,6 +381,17 @@ def parse_frontmatter(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def is_usable_name(name: str) -> bool:
+    """frontmatter의 name을 스킬 이름(skill id의 마지막 부분)으로 쓸 수 있는지 본다.
+
+    /, \\, 제어 문자가 있거나, 앞뒤에 공백이 있거나, 빈 문자열, ".", ".."이면 거짓이다. 부르는 쪽은 거짓이면
+    스킬 폴더 이름을 쓴다. name이 없거나 빈 값인 SKILL.md는 원래 폴더 이름을 쓰므로, 안내를 내는 쪽은 그 경우를
+    먼저 가른 뒤 str로 바꾼 값을 넘긴다.
+    """
+    return (name not in ("", ".", "..") and name == name.strip()
+            and not any(c in "/\\" or unicodedata.category(c) == "Cc" for c in name))
+
+
 def select_skill_files(root: Path, includes, excludes) -> tuple[list[Path], list[str]]:
     """include glob 합집합에서 exclude glob 합집합을 뺀 SKILL.md를 정렬해 고른다. 경고 문구 목록도 돌려준다."""
     included = {p for pattern in includes for p in root.glob(pattern)}
@@ -392,6 +406,13 @@ def select_skill_files(root: Path, includes, excludes) -> tuple[list[Path], list
     if not files:
         problems.append("include 에 맞는 SKILL.md 없음")
     return files, problems
+
+
+def same_address(a: str, b: str) -> bool:
+    """두 저장소 주소가 같은지 본다. 끝의 /와 .git만 빼고 비교하며, 대소문자나 프로토콜의 차이는 다른 주소로 본다."""
+    def trimmed(url: str) -> str:
+        return url.rstrip("/").removesuffix(".git").rstrip("/")
+    return trimmed(a) == trimmed(b)
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
