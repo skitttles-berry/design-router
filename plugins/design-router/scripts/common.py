@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -602,18 +603,81 @@ def same_address(a: str, b: str) -> bool:
     return trimmed(a) == trimmed(b)
 
 
-def git(*args: str, cwd: Path | None = None) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
-    ).stdout.strip()
+REMOTE_CHECK_TIMEOUT = 30  # 초. 원격 확인(ls-remote)
+LIST_FETCH_TIMEOUT = 120  # 초. 배포 목록 받기
+CLONE_FETCH_TIMEOUT = 300  # 초. clone 받기
+GIT_STOP_GRACE = 2  # 초. git이 잠금 파일을 정리하도록 SIGTERM 뒤 SIGKILL까지 기다리는 시간
+
+
+class GitTimeout(subprocess.CalledProcessError):
+    """git이 제한 시간 안에 끝나지 않아 중단했다. str()과 git_error()는 "시간 초과: ..." 한 줄이다.
+
+    CalledProcessError이므로 git 실패를 처리하는 기존 except 절에 그대로 걸린다. 시간 초과만 다르게 다루려면 이
+    예외를 먼저 잡는다.
+    """
+
+    def __init__(self, cmd: list[str], seconds: float):
+        super().__init__(-signal.SIGTERM, cmd)
+        self.seconds = seconds
+
+    def __str__(self) -> str:
+        # 주소에는 인증 값이 들어 있을 수 있으므로 하위 명령 이름만 적는다.
+        return f"시간 초과: git {self.cmd[1]} 가 {self.seconds}초 안에 끝나지 않아 중단함"
+
+
+def _stop_group(process: subprocess.Popen) -> None:
+    """git과 그 자식(git-remote-https, ssh 등)을 모두 끝낸다. 자식이 남으면 물려받은 출력을 계속 잡고 있다."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(GIT_STOP_GRACE)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _run_git(args: tuple[str, ...], cwd: Path | None, timeout: float | None, text: bool) -> subprocess.CompletedProcess:
+    cmd = ["git", *args]
+    if timeout is None:
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=text)
+    # 새 세션으로 실행해야 자식까지 한 그룹으로 끝낼 수 있다. 터미널의 Ctrl-C는 직접 받지 못하므로 여기서 끝낸다.
+    with subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+                          start_new_session=True) as process:
+        try:
+            out, err = process.communicate(timeout=timeout)
+        except BaseException as e:
+            if process.returncode is None:
+                _stop_group(process)
+            if isinstance(e, subprocess.TimeoutExpired):
+                raise GitTimeout(cmd, timeout) from None
+            raise
+    return subprocess.CompletedProcess(cmd, process.returncode, out, err)
+
+
+def git(*args: str, cwd: Path | None = None, timeout: float | None = None) -> str:
+    """git을 실행해 앞뒤 공백을 뺀 stdout을 돌려준다. 실패하면 CalledProcessError, git이나 cwd가 없으면 OSError다.
+
+    timeout(초)을 주면 그 안에 끝나지 않은 git과 자식 프로세스를 모두 끝내고 GitTimeout을 낸다. 이때 git은 터미널과
+    분리된 세션에서 실행되므로 암호를 묻지 못하고 바로 실패한다. 주지 않으면 끝날 때까지 기다린다.
+    """
+    done = _run_git(args, cwd, timeout, text=True)
+    done.check_returncode()
+    return done.stdout.strip()
 
 
 def git_error(e: subprocess.CalledProcessError) -> str:
-    """git 오류 출력에서 fatal:, error: 줄을 한 줄로 모은다. 없으면 마지막 줄을 쓴다."""
+    """git 오류 출력에서 fatal:, error: 줄을 한 줄로 모은다. 없으면 마지막 줄을 쓴다. GitTimeout은 시간 초과 문구다."""
     lines = (e.stderr or "").strip().splitlines()
     fatal = [line for line in lines if line.startswith(("fatal:", "error:"))]
     return " ".join(fatal or lines[-1:]) or str(e)
 
 
-def git_ok(*args: str, cwd: Path | None = None) -> bool:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True).returncode == 0
+def git_ok(*args: str, cwd: Path | None = None, timeout: float | None = None) -> bool:
+    """git이 종료 코드 0으로 끝났는지 본다. timeout을 넘기면 git()과 같이 모두 끝내고 거짓이다."""
+    try:
+        return _run_git(args, cwd, timeout, text=False).returncode == 0
+    except GitTimeout:
+        return False
