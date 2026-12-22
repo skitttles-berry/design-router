@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, is_user_mode, read_generated, resolve_home  # noqa: E402
+from common import git, home_mode, id_key, is_unknown_clone, read_generated, read_yaml, resolve_home  # noqa: E402
 
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"
@@ -65,7 +65,7 @@ def data_home(arg: str | None) -> Path:
 
 def load_yaml(home: Path, rel: str, problems: list[str]):
     try:
-        return yaml.safe_load((home / rel).read_text(encoding="utf-8"))
+        return read_yaml(home / rel)
     except FileNotFoundError:
         problems.append(f"{rel} 없음")
     except (OSError, ValueError, yaml.YAMLError) as e:
@@ -126,10 +126,10 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
             problems.append(f"{meta_label} sources[{i}]: id와 url이 모두 없음")
             continue
         sid = str(sid)
-        if sid.lower() in declared:
+        if id_key(sid) in declared:
             problems.append(f"{meta_label}: id 중복 {sid}")
             continue
-        declared[sid.lower()] = {"id": sid, "url": "" if url is None else str(url)}
+        declared[id_key(sid)] = {"id": sid, "url": "" if url is None else str(url)}
 
     indexed: list[dict] = []
     for i, src in enumerate(source_list(index, index_label, problems)):
@@ -153,7 +153,7 @@ def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dic
 
 
 def status(home: Path) -> dict:
-    mode = "user" if is_user_mode(home) else "author"
+    mode = home_mode(home)
     problems: list[str] = []
     declared, indexed = read_list(home, "", problems)
     local_registry = "local" if mode == "user" else "distributed"
@@ -162,7 +162,7 @@ def status(home: Path) -> dict:
     dist_indexed: list[dict] = []
     if mode == "user":
         dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
-    dist_keys = set(dist_declared) | {s["id"].lower() for s in dist_indexed}
+    dist_keys = set(dist_declared) | {id_key(s["id"]) for s in dist_indexed}
 
     groups: dict[str, int] = {}
     ungrouped = 0
@@ -189,17 +189,17 @@ def status(home: Path) -> dict:
     sources, pending_remove = [], []
     for src in indexed:
         # 같은 id가 두 목록에 모두 있으면 배포 사본이 이기므로 사용자 목록 쪽은 세지 않는다.
-        if src["id"].lower() not in dist_keys:
+        if id_key(src["id"]) not in dist_keys:
             count(src)
         entry = {"id": src["id"], "commit": src["commit"], "skills": len(src["skills"]), "registry": local_registry}
-        if src["id"].lower() not in declared:
+        if id_key(src["id"]) not in declared:
             pending_remove.append(entry)
             continue
         entry.update(clone_state(home, src, problems, True))
         sources.append(entry)
 
-    indexed_keys = {s["id"].lower() for s in indexed}
-    names = {k: d["id"] for k, d in declared.items()} | {s["id"].lower(): s["id"] for s in indexed}
+    indexed_keys = {id_key(s["id"]) for s in indexed}
+    names = {k: d["id"] for k, d in declared.items()} | {id_key(s["id"]): s["id"] for s in indexed}
     for key in sorted((set(declared) | indexed_keys) & dist_keys):
         problems.append(f"{names[key]}: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음")
     pending_add = [
@@ -207,12 +207,12 @@ def status(home: Path) -> dict:
         for key, d in sorted(declared.items()) if key not in indexed_keys
     ]
     known = set(declared) | indexed_keys | dist_keys
-    # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 건너뛴다.
+    # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 안을 읽지 않고 건너뛴다.
     orphans = sorted(
         f"{owner.name}/{d.name}"
         for owner in home.iterdir() if owner.is_dir() and not owner.name.startswith(".")
         for d in owner.iterdir()
-        if d.is_dir() and not d.name.startswith(".") and f"{owner.name}/{d.name}".lower() not in known
+        if d.is_dir() and is_unknown_clone(d, known)
     )
     return {
         "home": str(home),

@@ -33,8 +33,8 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    INDEX_VERSION, ROUTES_VERSION, git, git_error, parse_frontmatter, read_generated, resolve_home,
-    select_skill_files, write_generated_pair,
+    INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_unknown_clone, load_yaml, parse_frontmatter,
+    read_generated, read_yaml, resolve_home, select_skill_files, warn as write_warning, write_generated_pair,
 )
 
 HEADER = """\
@@ -71,7 +71,7 @@ class SyncError(Exception):
 
 
 def warn(message: str) -> None:
-    print(f"warn: {message}", file=sys.stderr)
+    write_warning(f"warn: {message}")
 
 
 def run_git(home: Path, src: dict, op: str, *args: str) -> str:
@@ -99,12 +99,7 @@ def fetch(home: Path, src: dict) -> None:
 
 
 def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
-    try:
-        data = yaml.safe_load((skill_dir / "agents" / "openai.yaml").read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
-        return {}, {}
-    if not isinstance(data, dict):
-        return {}, {}
+    data = load_yaml(skill_dir / "agents" / "openai.yaml") or {}
     iface, policy = data.get("interface"), data.get("policy")
     return (iface if isinstance(iface, dict) else {}), (policy if isinstance(policy, dict) else {})
 
@@ -270,8 +265,8 @@ def distributed_ids(home: Path) -> set[str]:
     path = home / ".distributed" / "meta.yaml"
     if not path.is_file():
         return set()
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {s["id"].lower() for s in data.get("sources") or []}
+    data = read_yaml(path) or {}
+    return {id_key(s["id"]) for s in data.get("sources") or []}
 
 
 def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
@@ -292,7 +287,7 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
         for s in skills:
             if "category" in s and "group" not in s:
                 ungrouped.add(s["category"])
-            key = s["id"].lower()
+            key = id_key(s["id"])
             if key in seen:
                 warn(f"스킬 id 중복 {s['id']} ({seen[key]}, {s['path']})")
             seen[key] = s["path"]
@@ -309,12 +304,9 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
 
 def warn_unknown_clones(home: Path, meta: dict) -> None:
     # GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 비교한다.
-    known = {s["id"].lower() for s in meta.get("sources") or []} | distributed_ids(home)
+    known = {id_key(s["id"]) for s in meta.get("sources") or []} | distributed_ids(home)
     for d in sorted(home.glob("*/*/")):
-        # .git, .distributed 같은 점 폴더는 clone이 아니다.
-        if d.parent.name.startswith(".") or d.name.startswith("."):
-            continue
-        if f"{d.parent.name}/{d.name}".lower() not in known:
+        if is_unknown_clone(d, known):
             warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
 
@@ -322,7 +314,7 @@ def load_meta(home: Path) -> dict:
     """데이터 폴더 meta.yaml을 읽고, 인덱싱 전에 sources 항목의 필수 필드를 확인한다."""
     path = home / "meta.yaml"
     try:
-        meta = yaml.safe_load(path.read_text(encoding="utf-8"))
+        meta = read_yaml(path)
     except OSError as e:
         raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {e.strerror or e}") from None
     except (ValueError, yaml.YAMLError) as e:

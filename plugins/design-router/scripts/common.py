@@ -1,4 +1,4 @@
-"""플러그인 스크립트 공용 함수: 데이터 폴더와 모드, 합쳐진 등록 목록, SKILL.md 선택과 frontmatter, git 실행.
+"""플러그인 스크립트 공용 함수: 데이터 폴더와 모드, YAML 읽기, 합쳐진 등록 목록, SKILL.md 선택과 frontmatter, git 실행.
 
 단독 실행용이 아니며 PEP 723 헤더가 없다. 부르는 스크립트가 sys.dont_write_bytecode를 켜고
 이 폴더의 실제 경로를 sys.path 앞에 넣은 뒤 import하므로 플러그인 폴더에 __pycache__가 생기지 않는다.
@@ -10,6 +10,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,8 +30,42 @@ def resolve_home(arg: str | None) -> Path:
     return Path(home).expanduser().resolve()
 
 
-def is_user_mode(home: Path) -> bool:
-    return (home / ".distributed").is_dir()
+def home_mode(home: Path) -> str:
+    """배포 사본 .distributed/가 있으면 사용자 모드 "user", 없으면 작성자 모드 "author"다."""
+    return "user" if (home / ".distributed").is_dir() else "author"
+
+
+def warn(message: str) -> None:
+    """안내를 stderr에 쓴다. 앞머리(warn: 등)는 부르는 스크립트가 붙인다."""
+    print(message, file=sys.stderr)
+
+
+def read_yaml(path: Path):
+    """YAML 파일을 읽는다. 읽기, 인코딩, YAML 오류는 그대로 올려 부르는 쪽이 안내를 정하게 한다."""
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def load_yaml(path: Path) -> dict | None:
+    """YAML 파일을 읽어 딕셔너리를 돌려준다. 없거나 읽을 수 없으면 None이다."""
+    try:
+        data = read_yaml(path)
+    except (OSError, ValueError, yaml.YAMLError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def id_key(value: str) -> str:
+    """source와 스킬 id의 비교용 표기다. GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 맞춘다."""
+    return value.lower()
+
+
+def is_unknown_clone(folder: Path, known: set[str]) -> bool:
+    """<owner>/<repo> 폴더가 known(id_key로 맞춘 source id)에 없는 clone인지 본다.
+
+    .git, .distributed 같은 점 폴더는 clone이 아니다.
+    """
+    owner, name = folder.parent.name, folder.name
+    return not owner.startswith(".") and not name.startswith(".") and id_key(f"{owner}/{name}") not in known
 
 
 class ListError(Exception):
@@ -77,6 +112,24 @@ def _cleanup_staging(stage: Path) -> list[str]:
     return []
 
 
+def _inspect_target(target: Path, inodes: set[tuple[int, int]]) -> tuple[bool, str | None]:
+    """생성 파일의 실제 대상을 확인해 (파일이 있는가, 문제)를 돌려준다. 문제가 없으면 None이다.
+
+    일반 파일이어야 하고, 앞서 확인한 대상(inodes에 모은다)과 같은 파일이면 안 된다.
+    """
+    try:
+        info = target.stat()
+    except FileNotFoundError:
+        return False, None
+    if not stat.S_ISREG(info.st_mode):
+        return True, "일반 파일이 아님"
+    inode = (info.st_dev, info.st_ino)
+    if inode in inodes:
+        return True, "같은 파일을 가리킴"
+    inodes.add(inode)
+    return True, None
+
+
 def _restore_generated(folder: Path, stage: Path) -> None:
     try:
         manifest = json.loads((stage / "manifest.json").read_text(encoding="utf-8"))
@@ -99,17 +152,9 @@ def _restore_generated(folder: Path, stage: Path) -> None:
         if item["target"] != str(target) or target in targets:
             raise OSError(f"복구 대상 경로가 바뀌었거나 중복됨 ({folder / name})")
         targets.add(target)
-        try:
-            info = target.stat()
-        except FileNotFoundError:
-            info = None
-        if info is not None:
-            if not stat.S_ISREG(info.st_mode):
-                raise OSError(f"복구 대상이 일반 파일이 아님 ({target})")
-            inode = (info.st_dev, info.st_ino)
-            if inode in inodes:
-                raise OSError(f"복구 대상이 같은 파일을 가리킴 ({target})")
-            inodes.add(inode)
+        _, problem = _inspect_target(target, inodes)
+        if problem:
+            raise OSError(f"복구 대상이 {problem} ({target})")
         entries.append((name, target, item["exists"]))
 
     failures = []
@@ -196,18 +241,10 @@ def write_generated_pair(folder: Path, texts: dict[str, str]) -> str | None:
                 if target in paths:
                     raise OSError(f"생성 파일이 같은 경로를 가리킴: {target}")
                 paths.add(target)
-                try:
-                    info = target.stat()
-                except FileNotFoundError:
-                    info = None
-                present[name] = info is not None
-                if info is not None:
-                    if not stat.S_ISREG(info.st_mode):
-                        raise OSError(f"생성 파일이 일반 파일이 아님: {target}")
-                    inode = (info.st_dev, info.st_ino)
-                    if inode in inodes:
-                        raise OSError(f"생성 파일이 같은 파일을 가리킴: {target}")
-                    inodes.add(inode)
+                present[name], problem = _inspect_target(target, inodes)
+                if problem:
+                    raise OSError(f"생성 파일이 {problem}: {target}")
+                if present[name]:
                     shutil.copyfile(target, stage / f"{name}.bak")
                     fd = os.open(target, os.O_WRONLY)
                     os.close(fd)
@@ -282,9 +319,8 @@ def load_registry(home: Path) -> Registry:
     사용자 모드에서는 배포 사본 뒤에 사용자 목록을 잇는다. 같은 source나 스킬 id는 앞의 것만 남긴다.
     id는 대소문자를 무시하고 비교한다. routes 항목은 남은 source의 스킬만 남긴다.
     """
-    user = is_user_mode(home)
-    mode = "user" if user else "author"
-    lists = [("distributed", home / ".distributed"), ("local", home)] if user else [("distributed", home)]
+    mode = home_mode(home)
+    lists = [("distributed", home / ".distributed"), ("local", home)] if mode == "user" else [("distributed", home)]
     meta, sources, routes = {}, [], []
     seen_sources, seen_skills, seen_routes = set(), set(), set()
     for registry, folder in lists:
@@ -293,21 +329,21 @@ def load_registry(home: Path) -> Registry:
             meta = list_meta
         kept = []
         for src in index.get("sources") or []:
-            source_id = str(src.get("id")).lower()
+            source_id = id_key(str(src.get("id")))
             if source_id in seen_sources:
                 continue
             seen_sources.add(source_id)
             skills = []
             for sk in src.get("skills") or []:
-                skill_id = str(sk.get("id")).lower()
+                skill_id = id_key(str(sk.get("id")))
                 if skill_id not in seen_skills:
                     seen_skills.add(skill_id)
                     skills.append(sk)
             kept.append({**src, "skills": skills})
         sources += [(registry, s) for s in kept]
-        ids = {str(sk.get("id")).lower() for s in kept for sk in s.get("skills") or []}
+        ids = {id_key(str(sk.get("id"))) for s in kept for sk in s.get("skills") or []}
         for route in list_routes.get("skills") or []:
-            route_id = str(route.get("id")).lower()
+            route_id = id_key(str(route.get("id")))
             if route_id not in seen_routes and route_id in ids:
                 seen_routes.add(route_id)
                 routes.append((registry, route))

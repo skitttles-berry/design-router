@@ -26,7 +26,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import ListError, load_registry, resolve_home  # noqa: E402
+from common import ListError, id_key, load_registry, resolve_home  # noqa: E402
 
 DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
@@ -164,22 +164,22 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
 
 def cmd_show(home: Path, mode: str, sources: list, routes: list, args) -> int:
     # 두 목록의 path 모두 데이터 폴더 기준이다. clone이 아직 없어도 경로는 알린다.
-    routable = {str(s.get("id")).lower(): {c.get("name") for c in s.get("subcommands") or []}
+    routable = {id_key(str(s.get("id"))): {c.get("name") for c in s.get("subcommands") or []}
                 for _, s in routes}
     by_id: dict[str, tuple[str, dict, dict]] = {}
     by_name: dict[str, list[str]] = {}
     for registry, src in sources:
         for sk in src.get("skills") or []:
-            key = str(sk.get("id")).lower()
+            key = id_key(str(sk.get("id")))
             by_id[key] = (registry, src, sk)
-            by_name.setdefault(str(sk.get("name")).lower(), []).append(key)
+            by_name.setdefault(id_key(str(sk.get("name"))), []).append(key)
 
     def abs_or_none(rel):
         return str(home / rel) if rel else None
 
     skills, not_found, seen = [], [], set()
     for q in args.names:
-        key = q.lower()
+        key = id_key(q)
         if key not in by_id:
             hits = by_name.get(key, [])
             if len(hits) != 1:
