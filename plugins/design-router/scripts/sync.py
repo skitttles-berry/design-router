@@ -33,9 +33,11 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_unknown_clone, load_yaml, parse_frontmatter,
-    read_generated, read_yaml, resolve_home, select_skill_files, warn as write_warning, write_generated_pair,
+    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_unknown_clone, is_usable_name, load_yaml,
+    locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, select_skill_files,
+    warn as write_warning, write_generated_pair,
 )
+from meta_rules import meta_problem  # noqa: E402
 
 HEADER = """\
 # 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
@@ -63,7 +65,6 @@ SEE_ALSO_RES = (
     re.compile(r"\b(?:use|see|run|invoke|try|prefer)\s+(?:the\s+)?([A-Za-z0-9._-]+)", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9_-])([A-Za-z0-9._-]*-[A-Za-z0-9._-]*)(?![A-Za-z0-9_-])"),
 )
-REQUIRED = ("id", "url", "include")
 
 
 class SyncError(Exception):
@@ -74,11 +75,15 @@ def warn(message: str) -> None:
     write_warning(f"warn: {message}")
 
 
+# clone의 .git이 손상되었을 때 git이 상위 폴더의 저장소(데이터 폴더나 배포 저장소)를 찾아 그쪽을 바꾸지 않게 한다.
+CLONE_GIT = "--git-dir=.git"
+
+
 def run_git(home: Path, src: dict, op: str, *args: str) -> str:
     """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 SyncError로 올린다."""
     dest = home / src["id"]
     try:
-        return git(op, *args, cwd=None if op == "clone" else dest)
+        return git(op, *args) if op == "clone" else git(CLONE_GIT, op, *args, cwd=dest)
     except subprocess.CalledProcessError as e:
         raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {git_error(e)}") from None
     except OSError as e:
@@ -88,7 +93,7 @@ def run_git(home: Path, src: dict, op: str, *args: str) -> str:
 
 def fetch(home: Path, src: dict) -> None:
     dest = home / src["id"]
-    branch = src.get("branch", "main")
+    branch = src.get("branch") or "main"
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         run_git(home, src, "clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
@@ -96,6 +101,26 @@ def fetch(home: Path, src: dict) -> None:
     # clone은 upstream 미러이므로 로컬 변경을 보존하지 않는다(force push에도 대응).
     run_git(home, src, "fetch", "--depth", "1", "origin", branch)
     run_git(home, src, "reset", "--hard", "FETCH_HEAD")
+
+
+def read_skill_md(home: Path, f: Path) -> str:
+    try:
+        return f.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        warn(f"{f.relative_to(home)}: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음")
+        return f.read_text(encoding="utf-8", errors="replace")
+
+
+def skill_name(home: Path, f: Path, fm: dict) -> str:
+    """frontmatter의 name을 돌려준다. 없거나 id에 쓸 수 없는 값이면 스킬 폴더 이름이다."""
+    if not fm.get("name"):
+        return f.parent.name
+    name = str(fm["name"])
+    if is_usable_name(name):
+        return name
+    # 제어 문자가 든 값은 경고가 한 줄로 남도록 repr로 적는다.
+    warn(f"{f.relative_to(home)}: name {name if name.isprintable() else repr(name)} 을 쓸 수 없어 폴더 이름 사용")
+    return f.parent.name
 
 
 def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
@@ -114,9 +139,10 @@ def invocation(fm: dict, policy: dict) -> str:
 
 
 def category(src: dict, rel_dir: str) -> str | None:
-    if "category_from_path" in src:
-        parts, i = rel_dir.split("/"), src["category_from_path"]
-        return parts[i] if 0 <= i < len(parts) else None
+    i = src.get("category_from_path")
+    if i is not None:
+        parts = rel_dir.split("/")
+        return parts[i] if i < len(parts) else None
     return src.get("category")
 
 
@@ -152,7 +178,7 @@ def mentions_keys(skill_dir: Path) -> list[str]:
         for name in sorted(filenames):
             f = Path(dirpath, name)
             if f.suffix in KEY_EXTS and f.is_file():
-                keys.update(KEY_RE.findall(f.read_text(encoding="utf-8", errors="ignore")))
+                keys.update(KEY_RE.findall(f.read_text(encoding="utf-8", errors="replace")))
     return sorted(keys)
 
 
@@ -195,9 +221,9 @@ def group_map(meta: dict) -> dict[str, str]:
 
 
 def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
-    text = f.read_text(encoding="utf-8")
+    text = read_skill_md(home, f)
     fm = parse_frontmatter(text)
-    name = str(fm.get("name") or f.parent.name)
+    name = skill_name(home, f, fm)
     desc = " ".join(str(fm.get("description") or "").split())
     if not desc:
         warn(f"{f.relative_to(home)}: description 없음")
@@ -260,13 +286,10 @@ def render(header: str, data: dict) -> str:
     return header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
 
 
-def distributed_ids(home: Path) -> set[str]:
-    # 사용자 모드에서 배포 사본의 source clone은 필요 시 내려받으므로 미등록 clone이 아니다.
-    path = home / ".distributed" / "meta.yaml"
-    if not path.is_file():
-        return set()
-    data = read_yaml(path) or {}
-    return {id_key(s["id"]) for s in data.get("sources") or []}
+def distributed_meta(home: Path) -> dict | None:
+    """사용자 모드에서 배포 사본의 meta.yaml을 읽는다. 작성자 모드이거나 읽을 수 없으면 None이다."""
+    with locked_home(home) as mode:
+        return load_yaml(home / DIST_DIR / "meta.yaml") if mode == "user" else None
 
 
 def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
@@ -282,7 +305,7 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
         elif not (home / src["id"]).is_dir():
             raise SyncError(f"{src['id']}: clone 없음 ({home / src['id']}), --offline 없이 실행하면 내려받음")
         commit = run_git(home, src, "rev-parse", "HEAD")
-        priority = int(src.get("priority", 0))
+        priority = src.get("priority") or 0
         skills = index(home, src, groups)
         for s in skills:
             if "category" in s and "group" not in s:
@@ -302,16 +325,26 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
     return sources, routes, len(seen)
 
 
-def warn_unknown_clones(home: Path, meta: dict) -> None:
+def warn_group_mismatch(meta: dict, dist: dict | None) -> None:
+    if dist is not None and (meta.get("category_groups") or {}) != (dist.get("category_groups") or {}):
+        warn("사용자 목록의 category_groups 가 배포 사본과 다름, 검색은 배포 사본의 그룹을 쓰고 "
+             "다음 배포 사본 갱신 때 덮어씀")
+
+
+def warn_unknown_clones(home: Path, meta: dict, dist: dict | None) -> None:
     # GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 비교한다.
-    known = {id_key(s["id"]) for s in meta.get("sources") or []} | distributed_ids(home)
+    known = {id_key(s["id"]) for s in meta.get("sources") or []}
+    # 사용자 모드에서 배포 사본의 source clone은 필요 시 내려받으므로 미등록 clone이 아니다.
+    listed = (dist or {}).get("sources")
+    known |= {id_key(s["id"]) for s in (listed if isinstance(listed, list) else [])
+              if isinstance(s, dict) and isinstance(s.get("id"), str)}
     for d in sorted(home.glob("*/*/")):
         if is_unknown_clone(d, known):
             warn(f"meta.yaml 에 없는 clone {d.relative_to(home)}")
 
 
 def load_meta(home: Path) -> dict:
-    """데이터 폴더 meta.yaml을 읽고, 인덱싱 전에 sources 항목의 필수 필드를 확인한다."""
+    """데이터 폴더 meta.yaml을 읽고, 내려받거나 쓰기 전에 전체 형식을 확인한다."""
     path = home / "meta.yaml"
     try:
         meta = read_yaml(path)
@@ -319,17 +352,9 @@ def load_meta(home: Path) -> dict:
         raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {e.strerror or e}") from None
     except (ValueError, yaml.YAMLError) as e:
         raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
-    if not isinstance(meta, dict):
-        raise SyncError(f"meta.yaml 의 최상위가 매핑이 아님 ({path})")
-    sources = meta.get("sources") or []
-    if not isinstance(sources, list):
-        raise SyncError(f"meta.yaml 의 sources 가 목록이 아님 ({path})")
-    for i, src in enumerate(sources, 1):
-        if not isinstance(src, dict):
-            raise SyncError(f"meta.yaml 의 sources {i}번째 항목이 매핑이 아님 ({path})")
-        for field in REQUIRED:
-            if src.get(field) is None:
-                raise SyncError(f"meta.yaml 의 sources {i}번째 항목에 필수 필드 {field} 없음 ({path})")
+    problem = meta_problem(meta, path)
+    if problem:
+        raise SyncError(problem)
     return meta
 
 
@@ -349,7 +374,9 @@ def write_outputs(home: Path, texts: dict[str, str]) -> None:
 
 def index_pass(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
     result = index_sources(home, meta, offline)
-    warn_unknown_clones(home, meta)
+    dist = distributed_meta(home)
+    warn_group_mismatch(meta, dist)
+    warn_unknown_clones(home, meta, dist)
     return result
 
 

@@ -35,7 +35,7 @@
 `sync.py`가 하는 일:
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 데이터 폴더 meta.yaml 읽기
-- clone 최신화 (git CLI)
+- clone 최신화 (git CLI).
 - SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - 설명이 가리키는 같은 source의 다른 스킬(추천 관계 `see_also`) 추출. 상세 인덱스에만 기록한다.
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
@@ -68,7 +68,9 @@
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
 - 불리언 의미의 frontmatter 값은 `str(v).lower()`로 비교한다. 깨진 frontmatter의 fallback 파서가 모든 값을 문자열로 돌려주기 때문이다.
 - source id는 clone 경로로 쓰인다. 등록 목록이나 `meta.yaml`에서 읽은 id로 경로를 만들기 전에 `meta_problem()`이나 `load_registry()`를 거쳐, 규칙에 맞지 않는 id가 데이터 폴더 밖의 경로가 되지 않게 한다.
-- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. `meta.yaml`을 읽을 수 없거나, 필수 필드가 없거나, clone이 없거나, git 명령이 실패하면 `SyncError`로 `main()`까지 올려 `error:` 한 줄과 종료 코드 1로 끝내고 생성 파일을 쓰지 않는다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. `meta.yaml`을 읽을 수 없거나, 형식이 틀리거나, clone이 없거나, git 명령이 실패하면 `SyncError`로 `main()`까지 올려 `error:` 한 줄과 종료 코드 1로 끝내고 생성 파일을 쓰지 않는다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- sync.py가 clone에서 실행하는 git은 `--git-dir=.git`을 준다. `.git`이 손상된 clone에서 상위 폴더의 저장소를 찾아 `reset --hard`하지 않게 하려는 것이다.
+- sync.py는 배포 사본의 `meta.yaml`을 읽을 때만 `locked_home()`을 쓰고 git을 실행하는 동안에는 잠금을 잡지 않는다. 배포 사본은 설치자가 고칠 수 없으므로 그 파일을 읽을 수 없거나 id가 문자열이 아니어도 끝까지 실행한다.
 - clone 순회에서 점으로 시작하는 폴더(`.git`, `.distributed`)는 건너뛴다. 사용자 모드에서 배포 사본에 있는 source id의 clone은 미등록 clone으로 경고하지 않는다.
 - `overrides.yaml`은 사용자 모드에서만 연다. 작성자 모드에서는 존재 여부를 결과에 반영하지 않는다. sync.py는 이 파일을 읽지 않으며, 설정이 `index.yaml`, `routes.yaml`의 출력에 영향을 주지 않는다. 형식 오류는 종료 코드를 바꾸지 않고, 경고는 프로세스마다 한 번만 낸다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 설치와 업데이트 때 새로 복사되기 때문이다. 모든 상태는 데이터 폴더에 둔다.
@@ -85,7 +87,7 @@
 ## 구현 패턴
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`로만 읽는다.
-- 추출 규칙 하나당 작은 함수 하나를 둔다 (`openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
+- 추출 규칙 하나당 작은 함수 하나를 둔다 (`skill_name`, `openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
 - 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
 - sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`, `REMOTE_CHECK_TIMEOUT`, `LIST_FETCH_TIMEOUT`, `CLONE_FETCH_TIMEOUT`)는 모듈 상단에 둔다.

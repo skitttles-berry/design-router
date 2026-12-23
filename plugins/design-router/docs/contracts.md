@@ -241,7 +241,11 @@ skills:
 | `uv run <플러그인>/scripts/sync.py --offline [--home <데이터 폴더>]` | 네트워크 접근 없이 기존 clone으로 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고>] [--home <데이터 폴더>]` | 위와 같이 두 인덱스를 다시 쓰고, 최신화 판정 자료(아래 "최신화 보고")를 stdout에 JSON으로 낸다. |
 
-- 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 읽는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다.
+- 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 인덱싱하는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다. 다만 중단된 배포 사본 교체가 남아 있으면 이전 사본을 `.distributed/`로 되돌린 뒤 읽는다(위 "데이터 폴더").
+- 배포 사본에서는 `meta.yaml`만 읽으며, 미등록 clone과 그룹 차이의 경고에 쓴다. 이때만 데이터 폴더 잠금을 잡고, git을 실행하는 동안에는 잡지 않는다. 그 파일을 읽을 수 없거나 형식이 달라도 오류로 끝내지 않는다. 알아볼 수 없는 source는 배포 사본에 없는 것으로 본다.
+- 내려받거나 쓰기 전에 `meta.yaml` 전체를 확인한다(위 "meta.yaml (입력)"). 문제가 있으면 git을 실행하지 않는다.
+- clone에서 실행하는 git은 그 clone의 `.git`만 쓴다. `.git`이 없거나 손상되었으면 상위 폴더의 저장소를 찾지 않고 git 실패로 처리한다.
+- clone의 텍스트 파일에서 UTF-8로 해석할 수 없는 바이트는 대체 문자(U+FFFD)로 읽는다. SKILL.md이면 경고를 낸다. `agents/openai.yaml`이면 YAML 오류와 같이 파일이 없는 것으로 처리한다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 두 생성 파일의 내용, 기존 파일 사본과 복구 기록을 데이터 폴더 안 임시 폴더에 준비한다. sync와 지원 reader는 데이터 폴더의 디렉터리 잠금을 공유한다. 쓰기 오류나 프로세스 종료가 기록 도중 발생하면 다음 지원 reader가 기존 파일 쌍을 복원한 뒤 반환한다. 동시에 시작한 지원 reader는 잠금이 풀릴 때까지 기다린다. 완료 기록이 남아 있으면 새 파일 쌍을 유지하고 임시 자료를 정리한다. 기존 출력 파일의 심볼릭 링크와 권한은 유지한다.
@@ -251,7 +255,7 @@ skills:
 | 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
-| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류, 최상위가 매핑이 아님), source 항목에 필수 필드(`id`, `url`, `include`)가 없거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했거나, `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류), 형식이 "meta.yaml (입력)"의 규칙에 맞지 않거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했거나, `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
 | 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
 
 - stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
@@ -259,9 +263,7 @@ skills:
 | 오류 | 조건 |
 |---|---|
 | `meta.yaml 을 읽을 수 없음 (<경로>): <원인>` | 파일이 없거나 읽을 수 없거나 YAML 오류가 있다. |
-| `meta.yaml 의 최상위가 매핑이 아님 (<경로>)` | 빈 파일이거나 최상위가 목록 등이다. |
-| `meta.yaml 의 sources 가 목록이 아님 (<경로>)`, `meta.yaml 의 sources <n>번째 항목이 매핑이 아님 (<경로>)` | `sources`나 그 항목의 형태가 다르다. `<n>`은 1부터 센다. |
-| `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | `id`, `url`, `include` 중 하나가 없거나 값이 null이다. `<n>`은 1부터 센다. 인덱싱을 시작하기 전에 확인한다. |
+| `meta.yaml 의 <문제> (<경로>)`, `meta.yaml 의 <문제> (<경로>): <이유>` | 형식이 규칙에 맞지 않는다. 문구와 조건은 위 "meta.yaml (입력)"의 표에 있다. |
 | `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
 | `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
 | `비교할 인덱스를 읽을 수 없음 (<경로>): <원인>`, `비교할 인덱스의 최상위가 매핑이 아님 (<경로>)` | `--against`로 준 파일을 읽을 수 없다. |
@@ -274,6 +276,8 @@ skills:
 |---|---|
 | `<source>: include 에 맞는 SKILL.md 없음` | include와 exclude를 적용한 결과가 비었다. |
 | `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 아무 파일에도 걸리지 않았다. |
+| `<SKILL.md 경로>: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음` | SKILL.md에 UTF-8로 해석할 수 없는 바이트가 있다. |
+| `<SKILL.md 경로>: name <값> 을 쓸 수 없어 폴더 이름 사용` | frontmatter `name`을 스킬 이름으로 쓸 수 없다(`business-rules.md`의 "수집 규칙"). 제어 문자가 든 값은 따옴표로 감싸고 이스케이프해 적는다. |
 | `<SKILL.md 경로>: description 없음` | frontmatter에 description이 없다. |
 | `<SKILL.md 경로>: 분야 없음` | 분야를 정하지 못했다. |
 | `분야 <category> 가 category_groups 에 없음` | 인덱싱한 분야가 어느 그룹에도 없다. 분야마다 한 번 나온다. |
@@ -281,6 +285,7 @@ skills:
 | `스킬 id 중복 <id> (<경로1>, <경로2>)` | 같은 id가 대소문자를 무시하고 두 번 나왔다. |
 | `스킬 이름 중복 <name> (<source1>, <source2>)` | 서로 다른 source에 같은 name이 있다. |
 | `meta.yaml 에 없는 clone <경로>` | 데이터 폴더의 `<owner>/<repo>/` 폴더가 meta.yaml에 없다. 점으로 시작하는 폴더(`.git`, `.distributed`)는 clone으로 보지 않는다. 사용자 모드에서는 배포 사본에 있는 source id의 clone도 경고하지 않는다. |
+| `사용자 목록의 category_groups 가 배포 사본과 다름, 검색은 배포 사본의 그룹을 쓰고 다음 배포 사본 갱신 때 덮어씀` | 사용자 모드에서 두 `meta.yaml`의 `category_groups`가 다르다. 배포 사본의 `meta.yaml`을 읽을 수 없으면 내지 않는다. |
 
 ### 최신화 보고
 

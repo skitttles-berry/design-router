@@ -3,7 +3,7 @@
 ## 용어
 
 - **source**: 수집 대상 저장소 하나. 식별자는 `<owner>/<repo>`이며 데이터 폴더 안의 clone 경로 `<owner>/<repo>/`와 같다.
-- **skill**: source 안의 SKILL.md 하나. 식별자는 `<source.id>/<name>`이다. `name`은 frontmatter `name`이며, 없으면 SKILL.md가 있는 디렉토리 이름이다.
+- **skill**: source 안의 SKILL.md 하나. 식별자는 `<source.id>/<name>`이다. `name`은 frontmatter `name`이며, 없거나 쓸 수 없는 값이면 SKILL.md가 있는 디렉토리 이름이다(아래 "수집 규칙").
 - **category(분야)**: 스킬이 속한 분야. 저장소마다 고유 명칭을 그대로 쓴다. 그래서 `web-design`(MengTo)과 `ui-design`(Owl-Listener, jakubkrehel 등)처럼 비슷한 분야가 다른 이름으로 공존한다.
 - **group(공통 그룹)**: 여러 저장소의 분야를 묶은 공통 분류. 라우터가 후보를 좁히는 기준이다.
 - **invocation**: `auto`는 라우터가 자동으로 고를 수 있는 스킬, `manual`은 사용자가 이름을 지정했을 때만 쓰는 스킬이다.
@@ -59,6 +59,7 @@
 - 저장소가 배포용 사본(에이전트별 디렉토리 등)을 여러 벌 두면 정규 사본 한 벌만 `include`로 고른다. 같은 스킬이 두 번 인덱싱되면 안 된다.
 - MengTo/Skills에서 `game-development`, `game-combat`, `codex`, `workflow` 범주를 제외한다. 영상(`video-editing`, `procedural-film`, `media`), `3d`, `illustration`은 웹 3D 히어로나 일러스트 제작에 쓰일 수 있어 유지한다.
 - 스킬 파일 없이 원격 레지스트리만 제공하는 저장소는 수집 대상이 아니다.
+- frontmatter `name`에 `/`, `\`, 제어 문자가 있거나, 앞뒤에 공백이 있거나, 값이 `.`이나 `..`이면 쓰지 않고 스킬 폴더 이름을 쓴다. `name`은 skill id의 마지막 부분이어서 이런 값이 들어가면 id를 나누거나 비교할 수 없기 때문이다. sync는 이때 경고한다. BOM으로 시작하는 SKILL.md의 frontmatter도 읽는다.
 - skill id는 대소문자를 구분하지 않고 전역에서 유일해야 한다. 중복되면 sync는 경고하고 인덱스에는 원본을 남긴다. 검색, 상세 조회, 그룹 집계와 스킬 준비는 인덱스 순서에서 처음 나온 항목만 쓴다. 사용자 모드에서는 배포 사본이 사용자 목록보다 앞선다. `name`은 source가 달라도 겹칠 수 있으며(2026-12-05 기준으로 `state-machine`이 jakubkrehel과 Owl-Listener에 있음), 라우팅과 참조는 반드시 id로 한다.
 
 ## 무료 사용 기준

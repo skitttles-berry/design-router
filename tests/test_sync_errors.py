@@ -4,7 +4,10 @@ import os
 import shutil
 from itertools import product
 
-from tests.helpers import PLUGIN, SYNC, ScriptTestCase, git, init_repo, make_home, run_module, run_script, skill_md, sync, write_yaml
+from tests.helpers import (
+    PLUGIN, SYNC, ScriptTestCase, commit_files, git, init_repo, make_home, run_module, run_script, skill_md, sync,
+    tree_files, write_yaml,
+)
 
 KIT = {"skills/a/SKILL.md": skill_md("a", "A skill.")}
 OLD = "old\n"
@@ -311,6 +314,78 @@ sync.main()
                 make_home(home, {"sources": [source(), second]}, {"acme/kit": KIT, "acme/two": KIT}, self.env)
                 self.assert_error(sync(home, self.env), "2", field)
                 self.assert_no_index(home)
+
+    def test_bad_id_runs_nothing_outside_home(self):
+        """id가 데이터 폴더 밖을 가리켜도 그 자리의 저장소와 폴더를 건드리지 않고, 앞의 source도 내려받지 않는다."""
+        upstream, victim, home = self.tmp / "upstream", self.tmp / "victim", self.tmp / "home"
+        init_repo(upstream, KIT, self.env)
+        git(self.tmp, "clone", "-q", upstream.as_uri(), victim, env=self.env)
+        head = git(victim, "rev-parse", "HEAD", env=self.env)
+        (victim / "skills/a/SKILL.md").write_text("커밋하지 않은 변경", encoding="utf-8")
+        commit_files(upstream, {"new.md": "new\n"}, self.env)
+        before = tree_files(self.tmp / "victim" / ".git")
+        for sid in ("../victim", str(victim), "a/..", "a/../../victim", "../gone"):
+            write_yaml(home / "meta.yaml", {"sources": [source(url=upstream.as_uri()), source(sid, upstream.as_uri())]})
+            for args in ((), ("--offline",), ("--report",)):
+                with self.subTest(sid=sid, args=args):
+                    line = self.assert_error(self.run_script(SYNC, *args, "--home", home), "sources 2번째 항목의 id 형식이 잘못됨")
+                    self.assertTrue(line.startswith(f"error: meta.yaml 의 sources 2번째 항목의 id 형식이 잘못됨 ({home / 'meta.yaml'}): "))
+                    self.assertEqual(sorted(p.name for p in home.iterdir()), ["meta.yaml"])
+        self.assertFalse((self.tmp / "gone").exists())
+        self.assertEqual((victim / "skills/a/SKILL.md").read_text(encoding="utf-8"), "커밋하지 않은 변경")
+        self.assertEqual(git(victim, "rev-parse", "HEAD", env=self.env), head)
+        self.assertEqual(tree_files(self.tmp / "victim" / ".git"), before)
+
+    def test_broken_clone_never_reaches_enclosing_repository(self):
+        """clone의 .git이 비어 있어도 데이터 폴더를 담은 저장소의 주소, 이력, 파일을 바꾸지 않는다."""
+        upstream, outer = self.tmp / "upstream", self.tmp / "outer"
+        init_repo(upstream, KIT, self.env)
+        head = init_repo(outer, {"kept.md": "committed\n"}, self.env)
+        git(outer, "remote", "add", "origin", upstream.as_uri(), env=self.env)
+        (outer / "kept.md").write_text("커밋하지 않은 변경", encoding="utf-8")
+        home = outer / "home"
+        write_yaml(home / "meta.yaml", {"sources": [source(url=str(upstream))]})
+        (home / "acme" / "kit" / ".git").mkdir(parents=True)
+        for args in ((), ("--offline",)):
+            with self.subTest(args):
+                self.assert_error(self.run_script(SYNC, *args, "--home", home), "acme/kit: git ")
+                self.assert_no_index(home)
+        self.assertEqual((outer / "kept.md").read_text(encoding="utf-8"), "커밋하지 않은 변경")
+        self.assertEqual(git(outer, "rev-parse", "HEAD", env=self.env), head)
+        self.assertEqual(git(outer, "remote", "get-url", "origin", env=self.env), upstream.as_uri())
+        self.assertFalse((outer / ".git" / "FETCH_HEAD").exists())
+
+    def test_invalid_meta_values_download_and_write_nothing(self):
+        upstream = self.tmp / "upstream"
+        init_repo(upstream, KIT, self.env)
+        good = source(url=upstream.as_uri())
+        item, groups = "meta.yaml 의 sources 2번째 항목의 {} 형식이 잘못됨", "meta.yaml 의 category_groups 형식이 잘못됨"
+        for n, (meta, message) in enumerate((
+            ({"sources": [good, source("a/b", 5)]}, item.format("url")),
+            ({"sources": [good, source("a/b", include=["/etc/SKILL.md"])]}, item.format("include")),
+            ({"sources": [good, source("a/b", exclude=["../x/SKILL.md"])]}, item.format("exclude")),
+            ({"sources": [good, source("a/b", priority="5")]}, item.format("priority")),
+            ({"sources": [good, source("a/b", category_from_path=-1)]}, item.format("category_from_path")),
+            ({"sources": [good, source("ACME/Kit", good["url"])]}, "meta.yaml 의 sources 1번째와 2번째 항목의 id 가 같음"),
+            ({"sources": [good], "category_groups": {"ui": "web"}}, groups),
+            ({"sources": {"a": 1}}, "meta.yaml 의 sources 가 목록이 아님"),
+            ({"sources": [good, "a/b"]}, "meta.yaml 의 sources 2번째 항목이 매핑이 아님"),
+        )):
+            with self.subTest(message=message):
+                home = self.tmp / f"home-{n}"
+                write_yaml(home / "meta.yaml", meta)
+                line = self.assert_error(self.run_script(SYNC, "--home", home))
+                self.assertTrue(line.startswith(f"error: {message} ({home / 'meta.yaml'})"), line)
+                self.assertEqual(sorted(p.name for p in home.iterdir()), ["meta.yaml"])
+
+    def test_null_optional_fields_are_absent(self):
+        upstream = self.tmp / "upstream"
+        init_repo(upstream, KIT, self.env)
+        home = self.tmp / "home"
+        nulls = dict.fromkeys(("branch", "exclude", "category", "category_from_path", "priority"))
+        write_yaml(home / "meta.yaml", {"category_groups": None, "sources": [source(url=upstream.as_uri(), **nulls)]})
+        r = self.run_script(SYNC, "--home", home)
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (0, "warn: acme/kit/skills/a/SKILL.md: 분야 없음"), r.err)
 
     def test_exclude_null_is_no_exclude(self):
         home = self.tmp / "home"
