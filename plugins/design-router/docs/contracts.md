@@ -386,6 +386,7 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 - `inspect_clone.py <owner>/<repo> [--home <경로>] [--include <glob>]... [--exclude <glob>]... [--json]`: 상대 경로 `<owner>/<repo>`는 데이터 폴더 기준으로 해석하고, 절대 경로도 받는다. clone이 디렉토리가 아니거나 `--include` 없이 `--exclude`만 주면 종료 코드 1이다.
 - glob 없이 실행하면 clone 안의 모든 SKILL.md를 경로, 이름, description 요약(120자)과 함께 나열한다. 같은 이름이 여러 위치에 있으면 `[사본]`으로 표시하고 이름별 위치를 묶어 보여 준다.
+- 이름은 sync와 같은 규칙으로 정한다. frontmatter의 `name`을 쓰고, `name`이 없거나 쓸 수 없는 값이면(`/`, `\`, 제어 문자가 있거나, 앞뒤에 공백이 있거나, `.`이나 `..`) 스킬 폴더 이름을 쓴다. BOM으로 시작하는 파일도 읽고, UTF-8로 해석할 수 없는 바이트는 대체 문자로 읽는다. 이에 관한 경고는 내지 않는다.
 - `--include`, `--exclude`를 주면 `sync.py`와 같은 방식으로 인덱싱될 SKILL.md 목록과 `count`를 출력한다. 이 모드에서 같은 이름이 둘 이상이면 sync에서 스킬 id 중복 경고가 난다는 뜻이다. sync와 같은 조건의 `warn:` 줄(include 결과 없음, exclude 결과 없음)도 출력한다.
 - `--json` 키: `mode`(`all` 또는 `glob`), `count`, `skills[]`(`path`, `name`, `description`, `copy`), `duplicates[]`(`name`, `count`, `paths`), `warnings[]`.
 

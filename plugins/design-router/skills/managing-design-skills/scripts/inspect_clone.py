@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 # sync.py와 같은 함수로 SKILL.md를 고르고 frontmatter를 읽어야 이름 판정이 sync 결과와 일치한다.
-from common import parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+from common import is_usable_name, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
 
 DESC_MAX = 120
 
@@ -38,10 +38,11 @@ def all_skill_files(root: Path) -> list[Path]:
 
 def describe(root: Path, f: Path) -> dict:
     fm = parse_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+    name = str(fm.get("name") or "")
     desc = " ".join(str(fm.get("description") or "").split())
     return {
         "path": f.relative_to(root).as_posix(),
-        "name": str(fm.get("name") or f.parent.name),
+        "name": name if is_usable_name(name) else f.parent.name,
         "description": desc if len(desc) <= DESC_MAX else desc[: DESC_MAX - 3] + "...",
     }
 
