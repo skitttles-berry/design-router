@@ -62,7 +62,12 @@ def _warn_once(message: str) -> None:
 
 def read_yaml(path: Path):
     """YAML 파일을 읽는다. 읽기, 인코딩, YAML 오류는 그대로 올려 부르는 쪽이 안내를 정하게 한다."""
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    try:
+        return yaml.safe_load(text)
+    except (LookupError, RecursionError) as e:
+        # PyYAML이 자신의 오류로 바꾸지 않는 경우다(값이 빈 !!int, 지나치게 깊은 구조 등).
+        raise ValueError(f"해석할 수 없는 값이 있음 ({type(e).__name__})") from None
 
 
 def load_yaml(path: Path) -> dict | None:

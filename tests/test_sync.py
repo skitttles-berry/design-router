@@ -368,6 +368,15 @@ class SyncSeeAlsoTest(ScriptTestCase):
 
 
 class SyncRunTest(ScriptTestCase):
+    def test_unusual_openai_yaml_is_ignored(self):
+        for text in ("a: !!int ''\n", "a: !!bool x\n", "a: 2026-13-45\n", "[" * 5000):
+            with self.subTest(text[:20]):
+                home = self.tmp / f"home{len(text)}"
+                make_home(home, {**META, "sources": META["sources"][:1]}, {"acme/kit": {
+                    "skills/a/SKILL.md": skill_md("a", "A."), "skills/a/agents/openai.yaml": text}}, self.env)
+                r = sync(home, self.env)
+                self.assertEqual((r.code, r.err), (0, ""))
+
     def test_empty_sources(self):
         home = self.tmp / "home"
         make_home(home, {"version": 1, "sources": []}, {}, self.env)

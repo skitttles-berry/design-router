@@ -39,7 +39,7 @@ class SyncErrorTest(ScriptTestCase):
         self.assert_no_index(home)
 
     def test_meta_unreadable_or_not_mapping(self):
-        for name, text in (("broken", "sources: [\n"), ("list", "- a\n- b\n"), ("empty", "")):
+        for name, text in (("broken", "sources: [\n"), ("list", "- a\n- b\n"), ("empty", ""), ("deep", "[" * 5000)):
             with self.subTest(name):
                 home = self.tmp / name
                 make_home(home, text, {}, self.env)

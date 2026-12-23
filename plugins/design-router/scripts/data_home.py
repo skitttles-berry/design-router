@@ -253,7 +253,7 @@ def check_versions(commit: str, texts: dict[str, str]) -> None:
     for name, text in texts.items():
         try:
             parsed[name] = yaml.safe_load(text)
-        except yaml.YAMLError:
+        except (ValueError, LookupError, RecursionError, yaml.YAMLError):
             parsed[name] = None
     index, routes = parsed["index.yaml"], parsed["routes.yaml"]
     if not (

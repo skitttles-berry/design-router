@@ -186,9 +186,13 @@ sys.exit(data_home.main())
         commit_files(d.path, {"repo/index.yaml": "version: 3\nsources: []\n"}, self.env)
         parent = self.tmp / "parent"
         parent.mkdir()
-        r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json")
-        self.assertEqual(r.code, 5)
-        self.assertEqual(list(parent.iterdir()), [])
+        for text in ("version: 3\nsources: []\n", "version: 2026-13-45\n", "version: !!int ''\n"):
+            with self.subTest(text):
+                commit_files(d.path, {"repo/index.yaml": text}, self.env)
+                r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json")
+                self.assertEqual(r.code, 5, r.err)
+                self.assertNotIn("Traceback", r.err)
+                self.assertEqual(list(parent.iterdir()), [])
 
     def test_home_from_env(self):
         target = self.tmp / "envhome"
