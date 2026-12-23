@@ -6,9 +6,11 @@ import subprocess
 import yaml
 
 from tests.helpers import (
-    DATA_HOME, Dist, ScriptTestCase, commit_files, copy_tree, git, init_repo, load_yaml, make_home, run_script,
-    skill_md, sync, tree_files, write_yaml,
+    DATA_HOME, Dist, PLUGIN, ScriptTestCase, commit_files, copy_tree, git, init_repo, load_yaml, make_home, run_module,
+    run_script, skill_md, sync, tree_files, write_yaml,
 )
+
+SCRIPTS = PLUGIN / "scripts"
 
 GROUPS = {"ui": ["ui"], "motion": ["motion"], "general": ["general"]}
 KIT = {
@@ -84,7 +86,7 @@ class SetupTest(DataHomeCase):
         self.assertEqual(git(home, "status", "--porcelain", env=env), "")
         self.assertEqual(git(home, "config", "--local", "user.name", env=env), "design-router")
         gitignore = (home / ".gitignore").read_text(encoding="utf-8").splitlines()
-        for line in ("/*/", "!/.distributed/", "/.distributed/checked_at", "/.tmp*"):
+        for line in ("/*/", "!/.distributed/", "/.distributed/checked_at", "/usage.jsonl", "/.tmp*"):
             self.assertIn(line, gitignore)
         meta = load_yaml(home / "meta.yaml")
         self.assertEqual(meta["sources"], [])
@@ -109,12 +111,67 @@ class SetupTest(DataHomeCase):
         self.assertNotEqual(local.returncode, 0)
 
     def test_target_exists(self):
+        before = snapshot(self.home)
         r = self.run_script(DATA_HOME, "setup", "--home", self.home, "--json")
         self.assertEqual(r.code, 3)
+        self.assertEqual(snapshot(self.home), before)
+        for make in (lambda p: (p.mkdir(), (p / ".hidden").touch()), lambda p: p.write_text("x"),
+                     lambda p: (p.mkdir(), (p / "sub").mkdir())):
+            target = self.tmp / "occupied"
+            make(target)
+            r = self.run_script(DATA_HOME, "setup", "--home", target)
+            self.assertEqual(r.code, 3, r.err)
+            self.assertIn(f"대상 경로가 이미 있습니다: {target}", r.err)
+            shutil.rmtree(target) if target.is_dir() else target.unlink()
+
+    def test_empty_folder_is_filled(self):
+        target = self.tmp / "empty"
+        target.mkdir(mode=0o700)
+        link = self.tmp / "link"
+        link.symlink_to(target)
+        r = self.run_script(DATA_HOME, "setup", "--home", link, "--json")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.json()["home"], str(target))
+        self.assertEqual((link.is_symlink(), target.stat().st_mode & 0o777), (True, 0o700))
+        self.assertEqual(git(target, "status", "--porcelain", env=self.env), "")
+        self.assertEqual(tree_files(target), tree_files(self.home_tpl))
+        self.assertEqual([p.name for p in self.tmp.iterdir() if ".tmp-" in p.name], [])
+
+    def test_empty_folder_stays_empty_on_failure(self):
         target = self.tmp / "empty"
         target.mkdir()
-        self.assertEqual(self.run_script(DATA_HOME, "setup", "--home", target).code, 3)
+        env = dict(self.env, DESIGN_ROUTER_DIST=str(self.tmp / "no-such-dist"))
+        r = self.run_script(DATA_HOME, "setup", "--home", target, env=env)
+        self.assertEqual(r.code, 4, r.err)
         self.assertEqual(list(target.iterdir()), [])
+
+    def test_empty_folder_that_cannot_be_renamed_over(self):
+        """마운트 지점이거나 상위 폴더에 쓸 수 없으면 이름을 바꿀 수 없으므로 빈 폴더 안으로 복사한다."""
+        for name in ("EXDEV", "EBUSY", "EACCES", "EPERM"):
+            for broken in (False, True):
+                with self.subTest(name, broken=broken):
+                    target = self.tmp / f"{name}-{broken}"
+                    target.mkdir()
+                    r = run_module(SCRIPTS, f"""
+import errno, os, shutil, sys
+def rename(src, dst):
+    raise OSError(errno.{name}, "injected")
+copy = shutil.copy2
+def copy2(src, dst, **kw):
+    if {broken} and os.path.basename(src) == "routes.yaml":
+        raise OSError("disk full")
+    return copy(src, dst, **kw)
+os.rename = rename
+original = shutil.copytree
+# copytree은 하위 폴더에서 자신을 다시 부르며, 그때는 copy_function을 위치 인자로 넘긴다.
+shutil.copytree = lambda *a, **kw: original(*a, **({{}} if len(a) > 4 else {{"copy_function": copy2}}), **kw)
+sys.argv = ["data_home.py", "setup", "--home", {str(target)!r}]
+import data_home
+sys.exit(data_home.main())
+""", env=self.env)
+                    self.assertEqual(r.code, 4 if broken else 0, r.err)
+                    self.assertEqual(tree_files(target), [] if broken else tree_files(self.home_tpl))
+                    self.assertTrue(target.is_dir())
 
     def test_invalid_dist_fails_cleanly(self):
         parent = self.tmp / "parent"
@@ -168,13 +225,42 @@ class StatusTest(DataHomeCase):
     def test_missing_folder(self):
         r = self.run_script(DATA_HOME, "status", "--home", self.tmp / "none", "--json")
         self.assertEqual(r.code, 0)
-        self.assertEqual({k: r.json()[k] for k in ("exists", "mode", "dist")}, {"exists": False, "mode": None, "dist": None})
+        self.assertEqual(r.json(), {"home": str(self.tmp / "none"), "exists": False, "empty": False, "mode": None,
+                                    "dist": None, "overrides_problem": None, "usage_log": False})
         self.assertFalse((self.tmp / "none").exists())
 
     def test_folder_without_meta(self):
         (self.tmp / "bare").mkdir()
         data = self.run_script(DATA_HOME, "status", "--home", self.tmp / "bare", "--json").json()
         self.assertEqual((data["exists"], data["mode"]), (True, None))
+
+    def test_empty(self):
+        folder = self.tmp / "folder"
+        folder.mkdir()
+        (self.tmp / "file").touch()
+        self.assertIs(self.dh("status").json()["empty"], False)
+        self.assertIs(self.run_script(DATA_HOME, "status", "--home", folder, "--json").json()["empty"], True)
+        self.assertIs(self.run_script(DATA_HOME, "status", "--home", self.tmp / "file", "--json").json()["empty"], False)
+        (folder / ".hidden").touch()
+        self.assertIs(self.run_script(DATA_HOME, "status", "--home", folder, "--json").json()["empty"], False)
+
+    def test_settings(self):
+        path = self.home / "overrides.yaml"
+        data = self.dh("status").json()
+        self.assertEqual((data["overrides_problem"], data["usage_log"], data["dist"]["failed_at"]), (None, False, None))
+        path.write_text("version: 1\nusage_log: true\n", encoding="utf-8")
+        data = self.dh("status").json()
+        self.assertEqual((data["overrides_problem"], data["usage_log"]), (None, True))
+        path.write_text("version: 2\nusage_log: true\n", encoding="utf-8")
+        r = self.dh("status")
+        self.assertEqual((r.code, r.json()["overrides_problem"], r.json()["usage_log"]), (0, "version 이 1이 아님", False))
+        self.assertEqual(r.err, f"warn: overrides.yaml 을 적용하지 않음 ({path}): version 이 1이 아님\n")
+        author = self.tmp / "author"
+        make_home(author, {"version": 1, "sources": []}, {}, self.env)
+        for text in ("version: 1\nusage_log: true\n", "broken"):
+            (author / "overrides.yaml").write_text(text, encoding="utf-8")
+            r = self.run_script(DATA_HOME, "status", "--home", author, "--json")
+            self.assertEqual((r.json()["overrides_problem"], r.json()["usage_log"], r.err), (None, False, ""))
 
     def test_home_resolution_order(self):
         env = dict(self.env, DESIGN_ROUTER_HOME=str(self.home))
@@ -401,6 +487,58 @@ class EnsureTest(DataHomeCase):
         self.assertEqual(r.code, 1)
         self.assertEqual(r.json()["skipped"], [{"id": "a/b/s", "reason": "author_mode_missing"}])
         self.assertFalse((home / "a").exists())
+
+    def test_disabled_skill_is_not_fetched(self):
+        path = self.home / "overrides.yaml"
+        for text, off in (("disable: [Acme/kit/FOO]", ["acme/kit/foo"]), ("disable: [acme/kit]", ["acme/kit/foo", "acme/kit/bar"])):
+            with self.subTest(text):
+                path.write_text(f"version: 1\n{text}\n", encoding="utf-8")
+                r = self.dh("ensure", *off, "nope/x/y")
+                self.assertEqual(r.code, 1, r.err)
+                self.assertEqual(r.json(), {"ready": [], "skipped": [
+                    *({"id": i, "reason": "disabled"} for i in off), {"id": "nope/x/y", "reason": "not_found"}]})
+                self.assertIn(f"{off[0]}: 사용자 설정 overrides.yaml 에서 끈 스킬입니다.", r.err)
+                self.assertFalse((self.home / "acme").exists())
+        r = self.dh("ensure", "acme/kit/foo", "--include-disabled")
+        self.assertEqual((r.code, [i["id"] for i in r.json()["ready"]], r.json()["skipped"]), (0, ["acme/kit/foo"], []), r.err)
+        # 이미 받아 둔 스킬도 꺼져 있으면 알린다.
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").json(),
+                         {"ready": [], "skipped": [{"id": "acme/kit/foo", "reason": "disabled"}]})
+
+    def test_author_mode_ignores_settings(self):
+        home = self.tmp / "author"
+        meta = {"version": 1, "sources": [{"id": "a/b", "url": "u", "include": ["s/SKILL.md"], "category": "ui"}]}
+        make_home(home, meta, {"a/b": {"s/SKILL.md": skill_md("s", "S.")}}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        (home / "overrides.yaml").write_text("version: 1\ndisable: [a/b]\n", encoding="utf-8")
+        r = self.run_script(DATA_HOME, "ensure", "a/b/s", "--home", home, "--json")
+        self.assertEqual((r.code, len(r.json()["ready"])), (0, 1), r.err)
+
+    def test_changed_address_is_applied_before_fetch(self):
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        clone = self.home / "acme" / "kit"
+        good = git(clone, "config", "remote.origin.url", env=self.env)
+        meta = self.home / ".distributed" / "meta.yaml"
+        moved = self.tmp / "moved" / "kit.git"
+        git(self.tmp, "clone", "-q", "--bare", good, moved, env=self.env)
+        git(moved, "config", "uploadpack.allowAnySHA1InWant", "true", env=self.env)
+        git(moved, "config", "uploadpack.allowFilter", "true", env=self.env)
+        text = meta.read_text(encoding="utf-8")
+        meta.write_text(text.replace(good, moved.as_uri()), encoding="utf-8")
+        for wrong in ((), ("--replace-all", "remote.origin.url", "file:///no/such/repo"), ("--unset-all", "remote.origin.url"),
+                      ("--add", "remote.origin.url", "file:///no/such/other")):
+            with self.subTest(wrong):
+                if wrong:
+                    git(clone, "config", *wrong, env=self.env)
+                git(clone, "sparse-checkout", "set", "--no-cone", "/skills/foo", env=self.env)
+                r = self.dh("ensure", "acme/kit/bar")
+                self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+                self.assertEqual(git(clone, "config", "--get-all", "remote.origin.url", env=self.env), moved.as_uri())
+        # 끝의 / 와 .git 만 다르면 같은 주소로 보고 바꾸지 않는다.
+        same = moved.as_uri().removesuffix(".git") + "/"
+        git(clone, "config", "remote.origin.url", same, env=self.env)
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        self.assertEqual(git(clone, "config", "remote.origin.url", env=self.env), same)
 
     def test_extra_outside_repo_is_usage_error(self):
         for value in ("acme/kit/foo=/etc", "acme/kit/foo=..", "acme/kit/foo=../up", "acme/kit/foo=a/../../b",

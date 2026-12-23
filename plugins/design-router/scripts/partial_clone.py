@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from common import git, git_error, git_ok, warn
+from common import CLONE_FETCH_TIMEOUT, REMOTE_CHECK_TIMEOUT, GitTimeout, git, git_error, git_ok, same_address, warn
 
 REF_RE = re.compile(r"\]\((\.\./[^)\s#?]+)|`(\.\./[^`\s]+)`")
 
@@ -33,24 +33,55 @@ def skill_refs(home: Path, source: str, path: str) -> list[str]:
     return sorted(refs)
 
 
-def reachable(url: str) -> bool:
-    return git_ok("ls-remote", url, "HEAD")
+def reachable(sid: str, url: str) -> bool:
+    try:
+        git("ls-remote", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
+    except GitTimeout as e:
+        warn(f"{sid}: {git_error(e)}")
+        return False
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
+def fetching_git(*args: str, cwd: Path | None = None) -> str:
+    """원격에서 받을 수 있는 git을 시간 제한을 두고 실행한다.
+
+    일부 clone에서는 cat-file, sparse-checkout, checkout도 없는 객체를 그때 받는다.
+    """
+    return git(*args, cwd=cwd, timeout=CLONE_FETCH_TIMEOUT)
 
 
 def fetch_commit(repo: Path, commit: str) -> None:
-    if not git_ok("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo):
-        git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=repo)
+    try:
+        fetching_git("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo)
+    except GitTimeout:
+        raise
+    except subprocess.CalledProcessError:
+        fetching_git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=repo)
+
+
+def align_origin(repo: Path, url: str) -> None:
+    """기존 clone의 origin이 등록된 주소와 다르면 그 주소로 바꾼다."""
+    # .git이 깨진 폴더에서 git은 상위인 데이터 폴더의 저장소를 찾으므로, 고칠 설정 파일을 직접 지정한다.
+    config = ("config", "--file", str(repo / ".git" / "config"))
+    try:
+        current = git(*config, "--get-all", "remote.origin.url").splitlines()
+    except subprocess.CalledProcessError:
+        current = []
+    if len(current) != 1 or not same_address(current[0], url):
+        git(*config, "--replace-all", "remote.origin.url", url)
 
 
 def new_partial_clone(home: Path, dest: Path, url: str, commit: str, patterns: list[str]) -> None:
     """데이터 폴더 안 임시 폴더에 일부 clone을 만든 뒤 dest로 이름을 바꾼다."""
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-clone-", dir=home))
     try:
-        git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", url, str(tmp / "c"))
+        fetching_git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", url, str(tmp / "c"))
         repo = tmp / "c"
         fetch_commit(repo, commit)
-        git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
-        git("checkout", "-q", "--detach", commit, cwd=repo)
+        fetching_git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
+        fetching_git("checkout", "-q", "--detach", commit, cwd=repo)
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.rename(repo, dest)
@@ -69,17 +100,22 @@ def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str])
     try:
         if not (dest / ".git").exists():
             new_partial_clone(home, dest, url, commit, patterns)
+        align_origin(dest, url)
         if git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and \
                 git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true":
             missing = sorted(set(patterns) - set(git("sparse-checkout", "list", cwd=dest).splitlines()))
             if missing:
-                git("sparse-checkout", "add", *missing, cwd=dest)
+                fetching_git("sparse-checkout", "add", *missing, cwd=dest)
         if git("rev-parse", "HEAD", cwd=dest) != commit:
             fetch_commit(dest, commit)
-            git("checkout", "-q", "--detach", commit, cwd=dest)
+            fetching_git("checkout", "-q", "--detach", commit, cwd=dest)
+    except GitTimeout as e:
+        # CalledProcessError이기도 하므로 먼저 잡는다. 이유가 분명하므로 원격을 다시 확인하지 않는다.
+        warn(f"{sid}: {git_error(e)}")
+        return "network"
     except subprocess.CalledProcessError as e:
         warn(f"{sid}: {git_error(e)}")
-        return "commit_unavailable" if reachable(url) else "network"
+        return "commit_unavailable" if reachable(sid, url) else "network"
     except OSError as e:
         warn(f"{sid}: {e}")
         return "network"
