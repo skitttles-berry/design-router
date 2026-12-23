@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 # sync.py와 같은 함수로 SKILL.md를 고르고 frontmatter를 읽어야 이름 판정이 sync 결과와 일치한다.
-from common import is_usable_name, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+from common import is_file_in, is_usable_name, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
 
 DESC_MAX = 120
 
@@ -31,8 +31,9 @@ def all_skill_files(root: Path) -> list[Path]:
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d != ".git")
-        if "SKILL.md" in filenames:
-            found.append(Path(dirpath, "SKILL.md"))
+        f = Path(dirpath, "SKILL.md")
+        if "SKILL.md" in filenames and is_file_in(f, root):
+            found.append(f)
     return sorted(found)
 
 
