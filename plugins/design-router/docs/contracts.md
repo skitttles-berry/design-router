@@ -377,7 +377,7 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 - `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `problems[]`.
 - `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
 - 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나오고, clone이 없는 것은 정상이며 `problems`에 오르지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
-- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다).
+- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다). 읽을 수 없는 폴더는 건너뛰고 `problems`에 `<경로>: 폴더를 읽을 수 없어 건너뜀 (<오류 종류>)`을 올린다. 권한이 없어 clone 폴더가 있는지 확인할 수 없는 source의 `clone`은 `없음`이다.
 - 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
 - `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
 - `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. 출력 키는 다음과 같다.

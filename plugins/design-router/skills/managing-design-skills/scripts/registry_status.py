@@ -59,7 +59,7 @@ def parse_url(text: str) -> dict | None:
 def git_head(path: Path) -> str | None:
     try:
         return git("rev-parse", "HEAD", cwd=path)
-    except subprocess.CalledProcessError:
+    except (OSError, subprocess.CalledProcessError):  # 들어갈 수 없는 폴더에서는 git을 실행하지 못해 OSError가 난다.
         return None
 
 
@@ -152,12 +152,21 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
 def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dict:
     """clone 유무와 HEAD를 인덱스의 commit과 비교한다. report가 거짓이면 HEAD 읽기 실패를 문제로 올리지 않는다."""
     clone = home / src["id"]
-    if not clone.is_dir():
+    if not os.path.isdir(clone):
         return {"clone": "없음", "head": ""}
     head = git_head(clone)
     if head is None and report:
         problems.append(f"{src['id']}: clone HEAD를 읽을 수 없음")
     return {"clone": "일치" if head == src["commit"] else "어긋남", "head": head or ""}
+
+
+def subfolders(folder: Path, problems: list[str]) -> list[Path]:
+    """점으로 시작하지 않는 하위 폴더를 정렬해 돌려준다. 읽을 수 없는 폴더는 sync.py와 같이 건너뛰고 문제로 알린다."""
+    try:
+        return sorted(d for d in folder.iterdir() if not d.name.startswith(".") and os.path.isdir(d))
+    except OSError as e:
+        problems.append(f"{folder}: 폴더를 읽을 수 없어 건너뜀 ({type(e).__name__})")
+        return []
 
 
 def status(home: Path) -> dict:
@@ -211,16 +220,16 @@ def status(home: Path) -> dict:
     for key in sorted((set(declared) | indexed_keys) & dist_keys):
         problems.append(f"{names[key]}: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음")
     pending_add = [
-        {**d, "clone": "있음" if (home / d["id"]).is_dir() else "없음"}
+        {**d, "clone": "있음" if os.path.isdir(home / d["id"]) else "없음"}
         for key, d in sorted(declared.items()) if key not in indexed_keys
     ]
     known = set(declared) | indexed_keys | dist_keys
     # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 안을 읽지 않고 건너뛴다.
     orphans = sorted(
         f"{owner.name}/{d.name}"
-        for owner in home.iterdir() if owner.is_dir() and not owner.name.startswith(".")
-        for d in owner.iterdir()
-        if d.is_dir() and is_unknown_clone(d, known)
+        for owner in subfolders(home, problems)
+        for d in subfolders(owner, problems)
+        if is_unknown_clone(d, known)
     )
     return {
         "home": str(home),

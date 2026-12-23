@@ -1,6 +1,8 @@
-"""registry_status.py: --parse-url, 등록 현황 JSON, 사용자 모드."""
+"""registry_status.py: --parse-url, 등록 현황 JSON, 사용자 모드, 읽을 수 없는 폴더."""
 
+import os
 import shutil
+import unittest
 
 from tests.helpers import (
     REGISTRY_STATUS, ScriptTestCase, commit_files, init_repo, make_home, run_script, skill_md, sync, write_yaml,
@@ -173,3 +175,51 @@ class StatusTest(ScriptTestCase):
         self.assertEqual(s["problems"], ["dd/src: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음"])
         self.assertEqual((s["distributed_source_count"], s["source_count"], s["total_skills"]), (1, 2, 2))
         self.assertEqual(s["orphan_clones"], [])
+
+
+def write_list(folder, sources):
+    """sources는 {source id: 스킬 이름 목록}이다. clone 없이 meta.yaml과 index.yaml만 쓴다."""
+    write_yaml(folder / "meta.yaml", {"version": 1, "sources": [source(sid) for sid in sources]})
+    write_yaml(folder / "index.yaml", {"version": 2, "sources": [
+        {"id": sid, "commit": "c" * 40, "skills": [{"id": f"{sid}/{n}", "name": n, "group": "ui"} for n in names]}
+        for sid, names in sources.items()]})
+
+
+class UserHomeCase(ScriptTestCase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "home"
+        self.dist = self.home / ".distributed"
+        write_list(self.dist, {"Dist/Kit": ["one", "two"], "dist/other": ["one"]})
+        write_list(self.home, {"own/kit": ["mine"]})
+
+    def status(self):
+        r = self.run_script(REGISTRY_STATUS, "--home", self.home, "--json")
+        self.assertEqual(r.code, 0, r.err)
+        return r.json(), r.err
+
+
+@unittest.skipIf(os.geteuid() == 0, "root는 권한과 관계없이 폴더를 읽는다")
+class UnreadableFolderTest(UserHomeCase):
+    def close(self, folder):
+        self.addCleanup(folder.chmod, 0o755)
+        folder.chmod(0)
+
+    def test_owner_folder_is_skipped(self):
+        write_yaml(self.home / "meta.yaml", {"version": 1, "sources": [source("own/kit"), source("own/new")]})
+        for name in ("own/kit", "own/new", "own/orphan", "Dist/Kit", "zz/orphan"):
+            (self.home / name).mkdir(parents=True)
+        self.close(self.home / "own")
+        s, err = self.status()
+        self.assertEqual(s["problems"], [f"{self.home / 'own'}: 폴더를 읽을 수 없어 건너뜀 (PermissionError)"])
+        self.assertEqual(s["orphan_clones"], ["zz/orphan"])
+        self.assertEqual([(e["id"], e["clone"]) for e in s["sources"] + s["pending_add"]],
+                         [("own/kit", "없음"), ("own/new", "없음")])
+        self.assertEqual(err, "")
+
+    def test_clone_folder_is_a_problem(self):
+        init_repo(self.home / "own" / "kit", one_skill("mine"), self.env)
+        self.close(self.home / "own" / "kit")
+        s, _ = self.status()
+        self.assertEqual(s["problems"], ["own/kit: clone HEAD를 읽을 수 없음"])
+        self.assertEqual([(e["id"], e["clone"], e["head"]) for e in s["sources"]], [("own/kit", "어긋남", "")])
