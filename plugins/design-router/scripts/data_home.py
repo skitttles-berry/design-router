@@ -213,7 +213,7 @@ def dist_url(dist: Path | None) -> str:
 
 def latest_commit(url: str) -> str:
     try:
-        out = git("ls-remote", url, f"refs/heads/{DIST_REF}", timeout=REMOTE_CHECK_TIMEOUT)
+        out = git("ls-remote", "--", url, f"refs/heads/{DIST_REF}", timeout=REMOTE_CHECK_TIMEOUT)
     except subprocess.CalledProcessError as e:
         raise fail(f"배포 목록의 최신 커밋을 확인하지 못했습니다({url})", e)
     if not out:
@@ -227,7 +227,8 @@ def download_dist(url: str, workdir: Path) -> tuple[str, dict[str, str]]:
     try:
         try:
             git("init", "-q", "--bare", str(tmp))
-            git("fetch", "-q", "--depth", "1", url, f"refs/heads/{DIST_REF}", cwd=tmp, timeout=LIST_FETCH_TIMEOUT)
+            git("fetch", "-q", "--depth", "1", "--", url, f"refs/heads/{DIST_REF}", cwd=tmp,
+                timeout=LIST_FETCH_TIMEOUT)
             commit = git("rev-parse", "FETCH_HEAD", cwd=tmp)
         except subprocess.CalledProcessError as e:
             raise fail(f"배포 목록을 받지 못했습니다({url})", e)

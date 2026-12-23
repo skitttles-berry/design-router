@@ -183,7 +183,6 @@ sys.exit(data_home.main())
 
     def test_wrong_version_fails_cleanly(self):
         d = self.own_dist()
-        commit_files(d.path, {"repo/index.yaml": "version: 3\nsources: []\n"}, self.env)
         parent = self.tmp / "parent"
         parent.mkdir()
         for text in ("version: 3\nsources: []\n", "version: 2026-13-45\n", "version: !!int ''\n"):
@@ -566,6 +565,17 @@ class EnsureTest(DataHomeCase):
                         self.assertFalse(clone.exists())
                         (self.tmp / "aside").rename(clone)
             path.write_bytes(original)
+
+    def test_option_like_dist_address_is_not_a_git_option(self):
+        marker = self.tmp / "marker"
+        self.env["DESIGN_ROUTER_DIST"] = f"--upload-pack=touch {marker};git-upload-pack"
+        for args, code in ((("refresh-dist",), 4), (("doctor",), 0)):
+            with self.subTest(args):
+                self.assertEqual(self.dh(*args).code, code)
+                self.assertFalse(marker.exists())
+        r = self.run_script(DATA_HOME, "setup", "--home", self.tmp / "new", "--json")
+        self.assertEqual(r.code, 4, r.err)
+        self.assertFalse(marker.exists() or (self.tmp / "new").exists())
 
     def test_broken_clone_never_reaches_data_folder_repository(self):
         """clone의 .git이 비어 있으면 git이 상위인 데이터 폴더의 저장소를 찾는다."""

@@ -116,7 +116,7 @@ def _check_repo(home: Path, found: Found) -> None:
 
 def _check_remote(url: str) -> tuple[str, str]:
     try:
-        git("ls-remote", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
+        git("ls-remote", "--", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
     except (OSError, subprocess.CalledProcessError) as e:
         return "warn", f"배포 주소에 닿지 않음 ({url}): {_reason(e)}"
     return "ok", f"배포 주소에 닿음 ({url})"
