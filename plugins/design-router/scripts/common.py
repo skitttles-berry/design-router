@@ -637,8 +637,9 @@ def parse_frontmatter(text: str) -> dict:
         return {}
     try:
         data = yaml.safe_load(text[3:end])
-    except yaml.YAMLError:
-        # 따옴표 없는 콜론 등으로 YAML이 깨진 frontmatter: key: value 한 줄씩 읽는다.
+    except (yaml.YAMLError, ValueError, LookupError, RecursionError):
+        # 따옴표 없는 콜론 등으로 YAML이 깨졌거나 PyYAML이 바꾸지 못하는 값(없는 날짜 등)이 있는 frontmatter:
+        # key: value 한 줄씩 읽는다.
         data = {}
         for line in text[3:end].splitlines():
             key, sep, value = line.partition(":")

@@ -20,6 +20,13 @@ class CommonRulesTest(ScriptTestCase):
             {"name": "foo", "description": "Foo."}, {"name": "foo", "description": "Foo."},
             {"name": "foo", "description": "a: b: c"}, {}])
 
+    def test_frontmatter_with_unloadable_value(self):
+        """PyYAML이 YAMLError가 아닌 예외를 내는 값이 있어도 나머지 필드를 읽는다."""
+        for value in ("2026-13-45", "!!bool maybe", "!!int ''"):
+            with self.subTest(value):
+                found, = self.call("parse_frontmatter", [[f"---\nname: foo\ndate: {value}\n---\n"]])
+                self.assertEqual((found["name"], sorted(found)), ("foo", ["date", "name"]))
+
     def test_usable_names(self):
         good = ["foo", "Foo Bar", "ui.kit", "...", "한국어", "a:b"]
         bad = ["", ".", "..", "a/b", "/a", "a\\b", " a", "a ", "a\n", "a\tb", "a\x00b", "a\x7fb", "a\x85b", "\u3000a"]
