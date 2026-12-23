@@ -2,9 +2,13 @@
 
 import json
 import re
+import subprocess
+import sys
+import tempfile
 
 from tests.helpers import (
-    INDEX_SKILL_KEYS, ROUTE_KEYS, SYNC, ScriptTestCase, commit_files, load_yaml, make_home, skill_md, sync, write_yaml,
+    INDEX_SKILL_KEYS, PLUGIN, ROUTE_KEYS, SYNC, ScriptTestCase, commit_files, load_yaml, make_home, run_module,
+    skill_md, sync, write_files, write_yaml,
 )
 
 X200, W201 = "x" * 200, "w" * 201
@@ -57,6 +61,7 @@ KIT = {
     "skills/full/SKILL.md": skill_md("full", "Full skill. More text; see demo.", 'argument-hint: "[target]"',
                                      body="| Command | Description |\n|---|---|\n| `go` | Go now. |\n\nDELTA_API_KEY\n"),
     "skills/full/agents/openai.yaml": "interface:\n  short_description: Short full\n  default_prompt: Use full\n",
+    "skills/full/.claude-plugin/plugin.json": '{"keywords": ["full kit"]}',
     "skills/full/demo/preview.jpg": b"jpg",
     "skills/full/demo/PROMPT.md": "prompt\n",
     "README.md": "not a skill\n",
@@ -481,15 +486,155 @@ class SyncWarningsTest(ScriptTestCase):
 
 
 class SyncCategoryRangeTest(ScriptTestCase):
-    def test_negative_category_from_path(self):
+    def test_category_from_path_past_the_end(self):
         home = self.tmp / "home"
-        meta = {"version": 1, "sources": [{"id": "n/neg", "url": "u", "include": ["a/b/SKILL.md"],
-                                           "category_from_path": -1}]}
-        make_home(home, meta, {"n/neg": {"a/b/SKILL.md": skill_md("b", "B.")}}, self.env)
+        meta = {"version": 1, "sources": [{"id": "n/far", "url": "u", "include": ["a/b/SKILL.md"],
+                                           "category_from_path": 2}]}
+        make_home(home, meta, {"n/far": {"a/b/SKILL.md": skill_md("b", "B.")}}, self.env)
         r = sync(home, self.env)
         self.assertEqual(r.code, 0, r.err)
         self.assertNotIn("category", load_yaml(home / "index.yaml")["sources"][0]["skills"][0])
-        self.assertIn("warn: n/neg/a/b/SKILL.md: 분야 없음", r.warnings())
+        self.assertIn("warn: n/far/a/b/SKILL.md: 분야 없음", r.warnings())
+
+
+TEXT = {
+    "skills/latin/SKILL.md": b"---\nname: latin\ndescription: Caf\xe9 menu. More.\n---\n",
+    "skills/bom/SKILL.md": "\ufeff" + skill_md("bom-name", "Has a BOM."),
+    "skills/openai/SKILL.md": skill_md("openai", "Bad openai file."),
+    "skills/openai/agents/openai.yaml": b"interface:\n  short_description: Caf\xe9\n",
+    # 해석할 수 없는 바이트를 버리면 앞뒤 글자가 이어져 파일에 없는 이름 ABCD_API_KEY가 생긴다.
+    "skills/openai/run.py": b"AB\xffCD_API_KEY\nOK_API_KEY\n",
+    "skills/slash/SKILL.md": skill_md('"../up"', "Slash."),
+    "skills/back/SKILL.md": skill_md("'a\\b'", "Backslash."),
+    "skills/control/SKILL.md": skill_md('"a\\nb"', "Control."),
+    "skills/space/SKILL.md": skill_md('" pad"', "Space."),
+    "skills/dot/SKILL.md": skill_md('"."', "Dot."),
+    "skills/dots/SKILL.md": skill_md('".."', "Dots."),
+    "skills/number/SKILL.md": skill_md("2048", "Number."),
+}
+
+
+class SyncTextTest(ScriptTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.home = cls.ctmp / "home"
+        make_home(cls.home, {"category_groups": {"ui": ["ui"]}, "sources": [
+            {"id": "t/kit", "url": "u", "include": ["skills/*/SKILL.md"], "category": "ui"}]}, {"t/kit": TEXT}, cls.cenv)
+        cls.result = sync(cls.home, cls.cenv)
+        cls.skills = {s["path"].rpartition("/")[2]: s
+                      for src in load_yaml(cls.home / "index.yaml")["sources"] for s in src["skills"]}
+
+    def test_undecodable_skill_md_is_read_with_a_warning(self):
+        self.assertEqual(self.result.code, 0, self.result.err)
+        self.assertEqual(self.skills["latin"]["description"], "Caf\ufffd menu. More.")
+        self.assertEqual([w for w in self.result.warnings() if "UTF-8" in w],
+                         ["warn: t/kit/skills/latin/SKILL.md: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음"])
+
+    def test_bom_frontmatter(self):
+        self.assertEqual((self.skills["bom"]["name"], self.skills["bom"]["description"]), ("bom-name", "Has a BOM."))
+
+    def test_other_undecodable_files(self):
+        self.assertNotIn("short_description", self.skills["openai"])
+        self.assertEqual(self.skills["openai"]["mentions_keys"], ["CD_API_KEY", "OK_API_KEY"])
+
+    def test_unusable_name_falls_back_to_folder(self):
+        shown = {"slash": "../up", "back": "a\\b", "control": repr("a\nb"), "space": " pad", "dot": ".", "dots": ".."}
+        for folder in shown:
+            self.assertEqual((self.skills[folder]["id"], self.skills[folder]["name"]), (f"t/kit/{folder}", folder))
+        self.assertEqual(sorted(w for w in self.result.warnings() if "name" in w), sorted(
+            f"warn: t/kit/skills/{folder}/SKILL.md: name {value} 을 쓸 수 없어 폴더 이름 사용"
+            for folder, value in shown.items()))
+        self.assertEqual(self.skills["number"]["name"], "2048")
+
+    def test_every_stderr_line_is_a_warning(self):
+        self.assertTrue(all(ln.startswith("warn:") for ln in self.result.err.splitlines()), self.result.err)
+
+
+def manifest(*keywords, **fields) -> str:
+    return json.dumps({"name": "x", "keywords": list(keywords), **fields})
+
+
+KEYWORDS = {
+    ".codex-plugin/plugin.json": manifest("root codex"),
+    "loose/SKILL.md": skill_md("loose", "Root manifest applies."),
+    "p/.claude-plugin/plugin.json": manifest("  Glass \t morphism ", 7, "", "  ", "glass MORPHISM", None, "ui", ["x"], "UI", "한글"),
+    "p/.codex-plugin/plugin.json": manifest("codex loses"),
+    "p/skills/one/SKILL.md": skill_md("one", "One."),
+    "p/skills/two/SKILL.md": skill_md("two", "Two."),
+    "p/skills/near/SKILL.md": skill_md("near", "Near.", 'argument-hint: "[x]"',
+                                       body="| Command | Description |\n|---|---|\n| `go` | Go. |\n"),
+    "p/skills/near/.codex-plugin/plugin.json": manifest("near codex"),
+    # 유효한 keywords가 없는 매니페스트는 건너뛴다.
+    "bad/.claude-plugin/plugin.json": "{not json",
+    "bad/.codex-plugin/plugin.json": manifest("bad codex"),
+    "bad/a/.claude-plugin/plugin.json": '{"name": "none"}',
+    "bad/a/.codex-plugin/plugin.json": '{"keywords": "text"}',
+    "bad/a/b/.claude-plugin/plugin.json": "[1, 2]",
+    "bad/a/b/.codex-plugin/plugin.json": manifest(1, None),
+    "bad/a/b/c/.claude-plugin/plugin.json": manifest(),
+    "bad/a/b/c/.codex-plugin/plugin.json": "[" * 200000,
+    "bad/a/b/c/SKILL.md": skill_md("deep", "Deep."),
+}
+
+
+class SyncKeywordsTest(ScriptTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.home = cls.ctmp / "home"
+        source = {"url": "u", "include": ["**/SKILL.md"], "category": "ui"}
+        make_home(cls.home, {"category_groups": {"ui": ["ui"]}, "sources": [
+            {"id": "k/kit", **source}, {"id": "k/none", **source}, {"id": "k/links", **source}]}, {
+            "k/kit": KEYWORDS,
+            "k/none": {"s/SKILL.md": skill_md("plain", "No manifest in this clone.")},
+            "k/links": {"s/SKILL.md": skill_md("linked", "Linked."), "in/SKILL.md": skill_md("inside", "Inside."),
+                        "in/real.json": manifest("inside link")},
+        }, cls.cenv)
+        # clone 폴더 밖(owner 폴더와 데이터 폴더)의 매니페스트는 읽지 않는다.
+        write_files(cls.home, {".claude-plugin/plugin.json": manifest("home"), "k/.claude-plugin/plugin.json": manifest("owner")})
+        write_files(cls.ctmp, {"outside/plugin.json": manifest("outside")})
+        links = cls.home / "k" / "links"
+        (links / ".claude-plugin").symlink_to(cls.ctmp / "outside")
+        (links / "in" / ".claude-plugin").mkdir()
+        (links / "in" / ".claude-plugin" / "plugin.json").symlink_to("../real.json")
+        for name in ("s/.claude-plugin", "s/.codex-plugin"):
+            (links / name).mkdir()
+        (links / "s/.claude-plugin/plugin.json").symlink_to(cls.ctmp / "outside" / "plugin.json")
+        (links / "s/.codex-plugin/plugin.json").symlink_to("plugin.json")  # 자기 자신을 가리키는 링크
+        cls.result = sync(cls.home, cls.cenv)
+        cls.skills = {s["name"]: s for src in load_yaml(cls.home / "index.yaml")["sources"] for s in src["skills"]}
+
+    def test_normalized_values_of_claude_manifest_for_every_skill_below(self):
+        for name in ("one", "two"):
+            self.assertEqual(self.skills[name]["keywords"], ["Glass morphism", "ui", "한글"])
+
+    def test_nearest_manifest_wins(self):
+        self.assertEqual(self.skills["near"]["keywords"], ["near codex"])
+        self.assertEqual(self.skills["loose"]["keywords"], ["root codex"])
+
+    def test_invalid_manifests_are_skipped_without_warning(self):
+        self.assertEqual(self.skills["deep"]["keywords"], ["bad codex"])
+        self.assertEqual((self.result.code, self.result.err), (0, ""))
+
+    def test_nothing_outside_the_clone_is_read(self):
+        self.assertNotIn("keywords", self.skills["plain"])
+        self.assertNotIn("keywords", self.skills["linked"])
+        self.assertEqual(self.skills["inside"]["keywords"], ["inside link"])
+
+    def test_field_position_and_omission(self):
+        self.assertEqual(list(self.skills["near"]), ["id", "name", "path", "category", "group", "invocation",
+                                                     "description", "argument_hint", "keywords", "subcommands"])
+        self.assertNotRegex((self.home / "index.yaml").read_text(encoding="utf-8"), r"keywords: (null|\[\])")
+
+    def test_routes_and_version_are_unchanged(self):
+        self.assertNotIn("keywords", (self.home / "routes.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(load_yaml(self.home / "index.yaml")["version"], 2)
+
+    def test_same_bytes_on_rerun(self):
+        before = [(self.home / n).read_bytes() for n in ("index.yaml", "routes.yaml")]
+        self.assertEqual(sync(self.home, self.cenv).code, 0)
+        self.assertEqual([(self.home / n).read_bytes() for n in ("index.yaml", "routes.yaml")], before)
 
 
 class SyncUserModeTest(ScriptTestCase):
@@ -514,6 +659,104 @@ class SyncUserModeTest(ScriptTestCase):
         r = sync(home, self.env)
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual([w for w in r.warnings() if "clone" in w], [])
+
+    def user_home(self, dist: str, groups=None):
+        """배포 사본의 meta.yaml 원문이 dist이고 clone d/src가 있는 사용자 모드 데이터 폴더를 만든다."""
+        home = self.tmp / f"home-{len(list(self.tmp.iterdir()))}"
+        make_home(home, {"version": 1, **({"category_groups": groups} if groups else {}), "sources": []}, {}, self.env)
+        write_files(home, {".distributed/meta.yaml": dist})
+        (home / "d" / "src").mkdir(parents=True)
+        return home
+
+    def test_broken_distributed_meta_never_stops_sync(self):
+        """읽을 수 없거나 형태가 다른 배포 사본에서도 끝까지 실행하고, 알아볼 수 있는 id만 쓴다."""
+        unknown = ["warn: meta.yaml 에 없는 clone d/src"]
+        for dist, expected in (
+            ("sources: [", unknown), ("- a\n", unknown), ("", unknown), ("sources: 5\n", unknown),
+            ("sources: {a: 1}\n", unknown), ("sources: [{id: 5}, {id: [a]}, {url: u}, 7, null]\n", unknown),
+            ("sources: [{id: 5}, {id: D/src}]\n", []),
+        ):
+            with self.subTest(dist):
+                r = sync(self.user_home(dist), self.env)
+                self.assertEqual((r.code, r.err.splitlines()), (0, expected))
+
+    def test_category_groups_differ_from_distributed(self):
+        line = ("warn: 사용자 목록의 category_groups 가 배포 사본과 다름, 검색은 배포 사본의 그룹을 쓰고 "
+                "다음 배포 사본 갱신 때 덮어씀")
+        dist = "category_groups: {ui: [web], motion: [motion]}\nsources: [{id: d/src}]\n"
+        for groups, text, expected in (
+            ({"ui": ["web"], "motion": ["motion"]}, dist, []),
+            ({"ui": ["web"]}, dist, [line]),
+            (None, dist, [line]),
+            (None, "sources: [{id: d/src}]\n", []),
+            ({"ui": ["web"]}, "category_groups: [", ["warn: meta.yaml 에 없는 clone d/src"]),
+        ):
+            with self.subTest(groups=groups, text=text):
+                r = sync(self.user_home(text, groups), self.env)
+                self.assertEqual((r.code, r.err.splitlines()), (0, expected))
+
+    def test_no_group_warning_in_author_mode(self):
+        home = self.tmp / "author"
+        make_home(home, {"category_groups": {"ui": ["web"]}, "sources": []}, {}, self.env)
+        r = sync(home, self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+
+    def test_interrupted_distributed_swap_is_restored(self):
+        home = self.user_home("sources: [{id: d/src}]\n")
+        stage = home / ".tmp-dist-stopped"
+        stage.mkdir()
+        (stage / "new").mkdir()
+        (home / ".distributed").rename(stage / "old")
+        r = sync(home, self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        self.assertEqual((home / ".distributed" / "meta.yaml").read_text(encoding="utf-8"), "sources: [{id: d/src}]\n")
+        self.assertFalse(stage.exists())
+
+    def test_running_distributed_swap_is_waited_for(self):
+        """이름을 두 번 바꾸는 사이에 실행해도 작성자 모드로 보지 않는다."""
+        home = self.user_home("sources: [{id: d/src}]\n")
+        swapper = subprocess.Popen([sys.executable, "-B", "-c", f"""
+import os, shutil, time
+from pathlib import Path
+import common
+home, original, calls = Path({str(home)!r}), os.rename, []
+def rename(src, dst):
+    original(src, dst)
+    calls.append(src)
+    if len(calls) == 1:
+        print("between", flush=True)
+        time.sleep(3)
+os.rename = rename
+common.swap_dist(home, lambda dest: shutil.copytree(home / ".distributed", dest))
+"""], env={**self.env, "PYTHONPATH": str(PLUGIN / "scripts")}, cwd=tempfile.gettempdir(), stdout=subprocess.PIPE, text=True)
+        self.addCleanup(swapper.communicate)
+        self.assertEqual(swapper.stdout.readline(), "between\n")
+        self.assertFalse((home / ".distributed").exists())
+        r = sync(home, self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        self.assertEqual(swapper.wait(10), 0)
+
+    def test_lock_is_not_held_while_git_runs(self):
+        home = self.tmp / "home"
+        make_home(home, {"sources": [{"id": "a/b", "url": "u", "include": ["SKILL.md"]}]},
+                  {"a/b": {"SKILL.md": skill_md("b", "B.")}}, self.env)
+        write_files(home, {".distributed/meta.yaml": "sources: []\n"})
+        r = run_module(PLUGIN / "scripts", f"""
+import fcntl, os, sys
+import sync
+original, calls = sync.git, []
+def checked(*args, **kwargs):
+    fd = os.open({str(home)!r}, os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.close(fd)
+    calls.append(args)
+    return original(*args, **kwargs)
+sync.git = checked
+sys.argv = ["sync.py", "--offline", "--report", "--home", {str(home)!r}]
+sync.main()
+assert calls
+""", env=self.env)
+        self.assertEqual(r.code, 0, r.err)
 
     def test_commit_short_hash_follows_head(self):
         home = self.tmp / "home"
