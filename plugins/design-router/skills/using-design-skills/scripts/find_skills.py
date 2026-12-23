@@ -4,13 +4,14 @@
 # ///
 """데이터 폴더의 routes.yaml, index.yaml, meta.yaml을 읽어 라우팅 후보를 좁힌다. 파일을 기록하지 않는다.
 
+예외로, 중단된 배포 사본 교체나 생성 파일 쌍의 중단된 기록이 남아 있으면 목록을 읽기 전에 복구한다.
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하고 링크를 따라간다.
-데이터 폴더에 .distributed/가 있으면 사용자 모드로, 배포 사본과 사용자 목록을 함께 읽는다.
+데이터 폴더에 .distributed/가 있으면 사용자 모드로, 배포 사본과 사용자 목록을 함께 읽고 overrides.yaml을 적용한다.
 
 사용법:
     uv run find_skills.py groups [--home <path>] [--json]
     uv run find_skills.py search [--group G]... [--keyword K]... [--limit N] [--home <path>] [--json]
-    uv run find_skills.py show <id 또는 이름>... [--home <path>] [--json]
+    uv run find_skills.py show <id 또는 이름>... [--include-disabled] [--home <path>] [--json]
 
 종료 코드: 0 정상, 1 show에서 찾지 못함 또는 이름 중복, 2 사용법 오류,
 3 데이터 폴더 없음 또는 목록 파일 없음, 읽기 실패
@@ -26,7 +27,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import ListError, Registry, id_key, load_registry, resolve_home  # noqa: E402
+from common import ListError, Registry, drop_disabled, id_key, load_registry, resolve_home  # noqa: E402
 
 DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
@@ -36,14 +37,14 @@ LABEL_STRENGTH = 2  # category, summary, keywords, 하위 명령의 name과 summ
 DETAIL_STRENGTH = 1  # description, 하위 명령의 description
 
 
-def load(home: Path) -> Registry:
+def load(home: Path, include_disabled: bool) -> Registry:
     """합쳐진 등록 목록을 읽는다. 읽을 수 없으면 모드에 맞는 안내를 내고 종료 코드 3으로 끝낸다."""
     if not home.is_dir():
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
         print("managing-design-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
     try:
-        return load_registry(home)
+        return load_registry(home, include_disabled=include_disabled)
     except ListError as e:
         print(f"error: {e}", file=sys.stderr)
         if e.mode == "user":
@@ -179,51 +180,55 @@ def cmd_search(home: Path, reg: Registry, args) -> int:
     return 0
 
 
-def cmd_show(home: Path, reg: Registry, args) -> int:
+def matches(reg: Registry, query: str) -> list[tuple[str, dict, dict]]:
+    """전체 id가 query인 스킬을, 없으면 이름이 query인 스킬을 모두 (registry, source, 스킬)로 돌려준다."""
+    key = id_key(query)
+    entries = [(registry, src, sk) for registry, src in reg.sources for sk in src.get("skills") or []]
+    return ([e for e in entries if id_key(str(e[2].get("id"))) == key]
+            or [e for e in entries if id_key(str(e[2].get("name"))) == key])
+
+
+def cmd_show(home: Path, full: Registry, args) -> int:
+    """full은 끈 스킬이 든 목록이다. --include-disabled가 없으면 끈 스킬을 뺀 목록에서 찾는다."""
     # 두 목록의 path 모두 데이터 폴더 기준이다. clone이 아직 없어도 경로는 알린다.
     routable = {id_key(str(s.get("id"))): {c.get("name") for c in s.get("subcommands") or []}
-                for _, s in reg.routes}
-    by_id: dict[str, tuple[str, dict, dict]] = {}
-    by_name: dict[str, list[str]] = {}
-    for registry, src in reg.sources:
-        for sk in src.get("skills") or []:
-            key = id_key(str(sk.get("id")))
-            by_id[key] = (registry, src, sk)
-            by_name.setdefault(id_key(str(sk.get("name"))), []).append(key)
+                for _, s in full.routes}
+    reg = full if args.include_disabled else drop_disabled(full)
 
     def abs_or_none(rel):
         return str(home / rel) if rel else None
 
     skills, not_found, seen = [], [], set()
     for q in args.names:
-        key = id_key(q)
-        if key not in by_id:
-            hits = by_name.get(key, [])
-            if len(hits) != 1:
-                not_found.append({"query": q, "candidates": sorted(by_id[h][2]["id"] for h in hits)})
-                continue
-            key = hits[0]
+        hits = matches(reg, q)
+        if len(hits) != 1:
+            miss = {"query": q, "candidates": sorted(sk["id"] for _, _, sk in hits)}
+            if not hits and len(matches(full, q)) == 1:
+                miss["disabled"] = True
+            not_found.append(miss)
+            continue
+        registry, src, sk = hits[0]
+        key = id_key(str(sk.get("id")))
         if key in seen:
             continue
         seen.add(key)
-        registry, src, sk = by_id[key]
         skill_dir = home / sk.get("path", "")
         skill_md = skill_dir / "SKILL.md"
         names = routable.get(key, set())
         skills.append({
             "id": sk.get("id"), "name": sk.get("name"), "source": src.get("id"), "commit": src.get("commit"),
             "category": sk.get("category"), "group": sk.get("group"), "invocation": sk.get("invocation"),
-            "priority": src.get("priority", 0), "description": sk.get("description", ""),
+            "priority": sk.get("priority", 0), "description": sk.get("description", ""),
             "short_description": sk.get("short_description"), "default_prompt": sk.get("default_prompt"),
             "argument_hint": sk.get("argument_hint"), "mentions_keys": list(sk.get("mentions_keys") or []),
-            "see_also": list(sk.get("see_also") or []),
+            "see_also": [i for i in sk.get("see_also") or [] if id_key(str(i)) not in full.disabled],
             "subcommands": [{"name": c.get("name"), "description": c.get("description", ""),
                              "routable": c.get("name") in names} for c in sk.get("subcommands") or []],
             "skill_dir": str(skill_dir), "skill_md": str(skill_md), "skill_md_exists": skill_md.is_file(),
             "preview": abs_or_none(sk.get("preview")), "demo_prompt": abs_or_none(sk.get("demo_prompt")),
             "registry": registry,
         })
-    data = {"home": str(home), "mode": reg.mode, "skills": skills, "not_found": not_found}
+    data = {"home": str(home), "mode": full.mode, "skills": skills, "not_found": not_found}
 
     def human(d):
         print(f"home: {d['home']} ({d['mode']})")
@@ -253,6 +258,8 @@ def cmd_show(home: Path, reg: Registry, args) -> int:
                 print(f"[이름 중복] {n['query']}: 전체 id로 다시 지정하세요")
                 for c in n["candidates"]:
                     print(f"  - {c}")
+            elif n.get("disabled"):
+                print(f"[찾지 못함] {n['query']}: 사용자 설정에서 꺼진 스킬입니다. --include-disabled 를 주면 조회합니다")
             else:
                 print(f"[찾지 못함] {n['query']}")
 
@@ -280,10 +287,12 @@ def main() -> int:
     p.add_argument("--limit", type=positive, default=DEFAULT_LIMIT, help=f"최대 표시 건수 (기본 {DEFAULT_LIMIT})")
     p = sub.add_parser("show", parents=[common], help="index.yaml에서 상세 조회")
     p.add_argument("names", nargs="+", metavar="ID_OR_NAME", help="전체 id(대소문자 무시) 또는 유일한 스킬 이름")
+    p.add_argument("--include-disabled", action="store_true", help="overrides.yaml로 끈 스킬도 조회한다")
     args = ap.parse_args()
 
     home = resolve_home(args.home)
-    reg = load(home)
+    # show는 찾지 못한 스킬이 꺼진 것인지 가려야 하므로 끈 스킬도 읽는다.
+    reg = load(home, include_disabled=args.cmd == "show")
     if args.cmd == "groups":
         return cmd_groups(home, reg, args.json)
     if args.cmd == "search":
