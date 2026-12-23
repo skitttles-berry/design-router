@@ -676,7 +676,7 @@ class SyncUserModeTest(ScriptTestCase):
     def test_distributed_clone_id_case_insensitive(self):
         home = self.tmp / "home"
         make_home(home, {"version": 1, "sources": [{"id": "L/Own", "url": "u", "include": ["SKILL.md"]}]},
-                  {"l/own": {"SKILL.md": skill_md("own", "Own.")}}, self.env)
+                  {"L/Own": {"SKILL.md": skill_md("own", "Own.")}}, self.env)
         write_yaml(home / ".distributed" / "meta.yaml", {"version": 1, "sources": [{"id": "D/Src", "url": "u"}]})
         (home / "d" / "src").mkdir(parents=True)
         r = sync(home, self.env)

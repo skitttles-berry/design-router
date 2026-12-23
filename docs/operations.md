@@ -27,6 +27,7 @@ uv run plugins/design-router/scripts/sync.py --source <owner>/<repo> --home repo
 uv run plugins/design-router/scripts/data_home.py status --json     # 데이터 폴더 위치와 모드 확인
 uv run plugins/design-router/scripts/data_home.py doctor            # 데이터 폴더와 실행 환경 점검 (읽기 전용)
 uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 자동 테스트 전체 (저장소 최상위에서)
+UV_PYTHON=3.10 uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 최소 버전으로 시험. -p 3.10은 테스트가 실행하는 스크립트에 적용되지 않는다
 ```
 
 - 옵션 없는 실행은 clone이 없는 source를 clone하고, 있는 source는 fetch 후 `reset --hard FETCH_HEAD`로 upstream 상태에 맞춘다.
