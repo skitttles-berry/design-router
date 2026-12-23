@@ -1,4 +1,5 @@
-"""문서 약속: 스킬 폴더와 플러그인 docs/에서 절 제목으로 가리킨 절이 대상 문서에 있고, CLAUDE.md와 AGENTS.md가 같다.
+"""문서 약속: 스킬 폴더와 플러그인 docs/에서 절 제목으로 가리킨 절이 대상 문서에 있고, CLAUDE.md와 AGENTS.md가 같고,
+라우터가 시작할 때 읽는 분량이 상한 안에 있다.
 
 표기는 contracts.md의 "문서 참조 표기"를 따른다: `<문서 경로>`의 "<절 제목>"(, "<절 제목>")*
 """
@@ -16,6 +17,7 @@ HEADING_RE = re.compile(r"^#{1,6} +(.+?)\s*$")
 # 백틱 안의 .md 경로 바로 뒤에 `의 "`가 와야 참조로 본다. 경로에 공백이 없으므로 자리 표시 예시는 걸리지 않는다.
 REF_RE = re.compile(r'`([^`\s]+\.md)`의 "([^"\n]+)"((?:, "[^"\n]+")*)')
 MORE_RE = re.compile(r'"([^"\n]+)"')
+START_LIMIT = 38_000  # 라우터가 시작할 때 읽는 분량의 상한(글자 수). 정의는 결정 기록 0038에 있다.
 PLACEHOLDERS = {"<skill>": "skill", "<스킬 폴더>": "skill", "<플러그인>": "plugin"}
 
 
@@ -31,6 +33,15 @@ def outside_fences(text):
 
 def headings(path):
     return {m.group(1) for _, line in outside_fences(path.read_text(encoding="utf-8")) if (m := HEADING_RE.match(line))}
+
+
+def section(path, title):
+    """제목 줄부터 수준이 같거나 더 높은 다음 제목 줄 전까지의 원문을 돌려준다."""
+    text = path.read_text(encoding="utf-8")
+    heads = [(no, line) for no, line in outside_fences(text) if HEADING_RE.match(line)]
+    start, level = next((no, len(line) - len(line.lstrip("#"))) for no, line in heads if HEADING_RE.match(line).group(1) == title)
+    end = next((no for no, line in heads if no > start and len(line) - len(line.lstrip("#")) <= level), None)
+    return "".join(text.splitlines(keepends=True)[start - 1:end and end - 1])
 
 
 def skill_dir(path):
@@ -74,6 +85,16 @@ class DocReferenceTest(unittest.TestCase):
                     failures.append(f"{src.relative_to(ROOT)}:{no}: `{ref}`에 제목 \"{title}\" 없음")
         self.assertGreater(count, 0)
         self.assertEqual(failures, [], "\n" + "\n".join(failures))
+
+    def test_router_start_reading_limit(self):
+        router = SKILLS / "using-design-skills"
+        skill = router / "SKILL.md"
+        always = {no for no, line in outside_fences(skill.read_text(encoding="utf-8")) if "(항상)" in line}
+        parts = [section(resolve(skill, ref), title) for no, ref, title in references(skill) if no in always]
+        self.assertGreaterEqual(len(parts), 8)
+        parts += [p.read_text(encoding="utf-8") for p in (
+            skill, router / "references" / "draft-flow.md", router / "references" / "running-skills.md")]
+        self.assertLessEqual(sum(map(len, parts)), START_LIMIT)
 
     def test_parser_self_check(self):
         line = 'x `../../docs/business-rules.md`의 "수집 규칙", "분야 결정" 1번, `SKILL.md` "a", `<문서 경로>`의 "<절 제목>"'
