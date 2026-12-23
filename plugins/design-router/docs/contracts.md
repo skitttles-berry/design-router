@@ -229,7 +229,7 @@ skills:
 ```
 
 - routes.yaml의 스킬 수는 index.yaml과 같다. `manual` 스킬도 들어 있다.
-- 라우터는 routes.yaml로 후보를 좁힌 뒤, 고른 스킬의 상세(description, default_prompt, preview 등)를 index.yaml에서 id로 찾는다.
+- 라우터는 `find_skills.py search`로 후보를 좁힌다. 이 명령은 routes.yaml의 항목을 차례로 보며 키워드는 index.yaml의 `description`과 `keywords`에서도 찾는다. 고른 스킬의 상세(description, default_prompt, preview 등)는 index.yaml에서 id로 찾는다.
 - 분야로 후보를 좁힐 때는 `category`가 아니라 `group`을 쓴다. `category`는 저장소마다 이름이 달라(`web-design`, `ui-design` 등) 비슷한 스킬이 빠진다. `general` 그룹은 성격이 섞인 스킬이므로 그룹 필터를 적용할 때도 후보에 함께 넣는다.
 - 라우터는 `invocation: manual` 스킬을 사용자가 이름을 지정한 경우에만 고른다. `mentions_keys`로 후보를 제외하지 않는다. `priority`는 비슷한 후보 사이의 동점 판정에만 쓴다.
 
@@ -267,7 +267,7 @@ clone이 아직 없는 source는 다음과 같이 처리한다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 두 생성 파일의 내용, 기존 파일 사본과 복구 기록을 데이터 폴더 안 임시 폴더에 준비한다. sync와 지원 reader는 데이터 폴더의 디렉터리 잠금을 공유한다. 쓰기 오류나 프로세스 종료가 기록 도중 발생하면 다음 지원 reader가 기존 파일 쌍을 복원한 뒤 반환한다. 동시에 시작한 지원 reader는 잠금이 풀릴 때까지 기다린다. 완료 기록이 남아 있으면 새 파일 쌍을 유지하고 임시 자료를 정리한다. 기존 출력 파일의 심볼릭 링크와 권한은 유지한다.
-- 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 디렉터리 전체를 교체하므로 reader가 열린 디렉터리에서 두 파일을 읽는다.
+- 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 같은 잠금 안에서 디렉터리 전체를 교체하므로 reader는 한 사본의 두 파일을 읽는다.
 - 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. `--keep-going`의 fetch 실패가 아니면 git 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |

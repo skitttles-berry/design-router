@@ -113,7 +113,7 @@
    - MengTo/Skills: `agent-skills/<category>/<skill>`이므로 1
    - Owl-Listener/designer-skills: `<plugin>/skills/<skill>`이므로 0
 2. `category_from_path`가 없으면 `category` 값을 쓴다.
-3. 둘 다 없거나, 번호가 음수이거나 segment 개수 이상이면 분야를 비운다.
+3. 둘 다 없거나, 번호가 segment 개수 이상이면 분야를 비운다.
 
 `general`(ConardLi/garden-skills, anthropics/skills)은 글, 이미지, 웹, 브랜드가 섞인 source에 붙인 값이라 후보를 좁히지 못한다.
 

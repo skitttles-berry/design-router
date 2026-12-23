@@ -2,9 +2,9 @@
 
 ## 범위
 
-이 디렉토리에는 플러그인 공용 스크립트 두 개와 공용 모듈 여섯 개(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
+이 디렉토리에는 플러그인 공용 스크립트 세 개(`sync.py`, `data_home.py`, `read_sections.py`)와 공용 모듈 여섯 개(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
 
-`common.py`가 하는 일 (이 폴더의 두 스크립트와 스킬 폴더의 세 스크립트가 import한다):
+`common.py`가 하는 일 (`sync.py`, `data_home.py`와 스킬 폴더의 세 스크립트가 import한다):
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`). 데이터 폴더 잠금 안에서 판정하고, 중단된 배포 사본 교체를 먼저 되돌린다.
 - 데이터 폴더 잠금 `locked_home()`: 모드 판정과 그 모드에 따른 파일 읽기, 읽은 뒤 고쳐 쓰기를 한 상태에서 하게 한다.
@@ -13,7 +13,7 @@
 - YAML 파일 읽기 `read_yaml()` (오류를 그대로 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
 - stderr 안내 `warn()`. 앞머리는 부르는 스크립트가 붙인다. sync.py는 `warn:`을 붙이고 data_home.py는 붙이지 않는다.
 - source와 스킬 id의 비교용 표기 `id_key()` (`meta_rules.py`의 함수를 그대로 내보낸다)
-- 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 건너뛰고 registry_status.py는 오류로 끝나기 때문이다.
+- 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 알리지 않고 건너뛰고 registry_status.py는 `problems`에 적기 때문이다.
 - 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. 검색, 상세 조회와 스킬 준비가 같은 스킬을 쓰도록 routes 항목도 같은 순서로 중복을 제거한다. `meta_rules.is_source_id()`에 맞지 않는 id의 source는 빼고 `warn:` 한 줄을 쓴다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
 - 사용자 설정 적용: `load_registry()`는 사용자 모드에서 `read_overrides()`로 `overrides.yaml`을 읽어 우선순위를 바꾸고 꺼진 스킬을 뺀다. `include_disabled=True`이면 꺼진 스킬을 남기며, 그 결과에 `drop_disabled()`를 쓰면 기본 목록이 된다. 꺼진 스킬은 `Registry.disabled`, 해석한 설정은 `Registry.overrides`에 있다.
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (BOM으로 시작하는 파일과 깨진 frontmatter의 fallback 포함)
@@ -52,6 +52,8 @@
 - 사용 기록 한 줄 더하기 (`record-usage`)
 - 데이터 폴더와 실행 환경의 점검 (`doctor`). 점검은 `doctor.py`에 맡긴다.
 - 데이터 폴더 저장소 커밋 (준비, 배포 사본 갱신)
+
+`read_sections.py`가 하는 일: 규칙 문서의 절을 제목으로 찾아 원문을 출력한다. 의존성이 없고 공용 모듈을 import하지 않으며 데이터 폴더에 접근하지 않는다.
 
 이 디렉토리의 범위가 아닌 것:
 - 데이터 폴더 `meta.yaml`의 source 편집: 사람이나 managing-design-skills 스킬이 한다. `data_home.py`가 쓰는 사용자 목록 `meta.yaml`은 준비 때의 빈 목록과 배포 사본 갱신 때의 중복 항목 정리, `category_groups` 맞춤뿐이다.
