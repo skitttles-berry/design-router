@@ -6,9 +6,11 @@ import subprocess
 import yaml
 
 from tests.helpers import (
-    DATA_HOME, Dist, ScriptTestCase, commit_files, copy_tree, git, init_repo, load_yaml, make_home, run_script,
-    skill_md, sync, tree_files, write_yaml,
+    DATA_HOME, Dist, PLUGIN, ScriptTestCase, commit_files, copy_tree, git, init_repo, load_yaml, make_home,
+    run_script, skill_md, sync, tree_files, write_yaml,
 )
+
+SCRIPTS = PLUGIN / "scripts"
 
 GROUPS = {"ui": ["ui"], "motion": ["motion"], "general": ["general"]}
 KIT = {
@@ -401,6 +403,32 @@ class EnsureTest(DataHomeCase):
         self.assertEqual(r.code, 1)
         self.assertEqual(r.json()["skipped"], [{"id": "a/b/s", "reason": "author_mode_missing"}])
         self.assertFalse((home / "a").exists())
+
+    def test_changed_address_is_applied_before_fetch(self):
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        clone = self.home / "acme" / "kit"
+        good = git(clone, "config", "remote.origin.url", env=self.env)
+        meta = self.home / ".distributed" / "meta.yaml"
+        moved = self.tmp / "moved" / "kit.git"
+        git(self.tmp, "clone", "-q", "--bare", good, moved, env=self.env)
+        git(moved, "config", "uploadpack.allowAnySHA1InWant", "true", env=self.env)
+        git(moved, "config", "uploadpack.allowFilter", "true", env=self.env)
+        text = meta.read_text(encoding="utf-8")
+        meta.write_text(text.replace(good, moved.as_uri()), encoding="utf-8")
+        for wrong in ((), ("--replace-all", "remote.origin.url", "file:///no/such/repo"), ("--unset-all", "remote.origin.url"),
+                      ("--add", "remote.origin.url", "file:///no/such/other")):
+            with self.subTest(wrong):
+                if wrong:
+                    git(clone, "config", *wrong, env=self.env)
+                git(clone, "sparse-checkout", "set", "--no-cone", "/skills/foo", env=self.env)
+                r = self.dh("ensure", "acme/kit/bar")
+                self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+                self.assertEqual(git(clone, "config", "--get-all", "remote.origin.url", env=self.env), moved.as_uri())
+        # 끝의 / 와 .git 만 다르면 같은 주소로 보고 바꾸지 않는다.
+        same = moved.as_uri().removesuffix(".git") + "/"
+        git(clone, "config", "remote.origin.url", same, env=self.env)
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        self.assertEqual(git(clone, "config", "remote.origin.url", env=self.env), same)
 
     def test_extra_outside_repo_is_usage_error(self):
         for value in ("acme/kit/foo=/etc", "acme/kit/foo=..", "acme/kit/foo=../up", "acme/kit/foo=a/../../b",

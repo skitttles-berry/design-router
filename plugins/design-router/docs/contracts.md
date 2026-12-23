@@ -304,14 +304,18 @@ skills:
 
 | 하위 명령 | 하는 일 | JSON 키 |
 |---|---|---|
-| `status` | 데이터 폴더 위치와 모드를 알린다. 파일을 쓰지 않는다. | `home`, `exists`(경로가 있는가), `mode`(`author`, `user`, 경로가 없거나 `meta.yaml`이 없으면 `null`), `dist`(사용자 모드: `commit`, `fetched_at`, `checked_at`, `stale`, 그 밖: `null`) |
+| `status` | 데이터 폴더 위치와 모드를 알린다. 중단된 배포 사본 교체를 되돌리는 일(위 "데이터 폴더") 외에는 파일을 쓰지 않는다. | `home`, `exists`(경로가 있는가), `mode`(`author`, `user`, 경로가 없거나 `meta.yaml`이 없으면 `null`), `dist`(사용자 모드: `commit`, `fetched_at`, `checked_at`, `stale`, `failed_at`, 그 밖: `null`) |
 | `setup` | 사용자 모드 데이터 폴더를 준비한다. 확인은 스킬이 먼저 받는다(`first-setup.md`). | `home`, `dist_commit`, `git_identity_set`(데이터 폴더에 사용자 정보를 설정했는가) |
-| `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다(중복 항목 빼기, `category_groups` 맞추기). `--if-stale`이면 마지막 확인에서 24시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
+| `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다(중복 항목 빼기, `category_groups` 맞추기). `--if-stale`이면 마지막 확인에서 24시간이 지났고 마지막 실패에서 1시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
 | `ensure <스킬 id>... [--extra <스킬 id>=<경로>]...` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. | `ready[]`(`id`, `skill_dir`, `skill_md`, 받은 참조 파일이 있으면 `followed`), `skipped[]`(`id`, `reason`) |
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 시스템 임시 폴더가 다른 파일 시스템이면 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다.
 - `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
-- `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다.
+- `refresh-dist`가 원격을 확인하거나 받는 단계에서 실패하면(시간 초과 포함) 실패 시각을 `.tmp-refresh-failed`에 적는다. 그 뒤 1시간 안의 `--if-stale`은 원격을 확인하지 않고 종료 코드 0, `checked: false`로 끝난다. `--if-stale` 없이 실행하면 항상 시도한다. 배포 사본을 바꾸었거나, 받을 것이 없음을 확인했거나, 종료 코드 5로 끝나면 파일을 지운다. 시각으로 읽을 수 없거나 미래인 값은 없는 것으로 보고 시도한다. `status`의 `dist.failed_at`은 이 파일의 시각이고, 파일이 없거나 시각으로 읽을 수 없으면 `null`이다.
+- 사용자 목록 정리는 임시 폴더에서 sync까지 성공한 뒤 `meta.yaml`을 먼저 바꾸고, 두 인덱스를 sync와 같은 잠금과 복구 기록으로 함께 게시한다. 파일이 심볼릭 링크이면 링크를 두고 가리키는 파일을 바꾼다. 쓰기에 실패하면 세 파일을 모두 되돌리고, 정리하는 동안 `meta.yaml`이 바뀌었으면 게시하지 않는다(둘 다 `local_skipped: true`). 게시 도중 프로세스가 종료되면 `.tmp-local-publish`가 남는다. 다음 sync가 두 인덱스를 맞추며, 다음 `refresh-dist`는 받을 것이 없어도 sync로 두 인덱스를 맞춘 뒤 커밋한다. 이때 `changed`는 `false`이고 `removed_local`, `commit`에 마친 결과가 들어간다. 그사이 사용자가 `meta.yaml`을 고쳤으면 그 파일을 그대로 둔다.
+- `data_home.py`가 원격에 접근하는 git 호출에는 시간 제한이 있다. 원격 확인(`git ls-remote`) 30초, 배포 목록 받기 120초, clone 받기 300초다. 초과하면 그 git과 자식 프로세스를 끝내고 네트워크 오류와 같이 처리한다(`setup`, `refresh-dist`는 종료 코드 4, `ensure`는 `network`). stderr에 `시간 초과: git <하위 명령> 가 <초>초 안에 끝나지 않아 중단함`을 낸다.
+- 데이터 폴더 커밋이 서명 실패로 끝나면 서명 설정을 바꾸지 않고 종료 코드 4로 끝낸다. 오류 줄 뒤에 원인이 커밋 서명이라는 것과 `environment.md`의 해당 항목을 가리키는 한 줄을 더한다.
+- `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다. 기존 clone의 origin이 배포 사본에 등록된 `url`과 다르면 origin을 그 `url`로 바꾼 뒤 받는다. 두 주소는 끝의 `/`와 `.git`을 빼고 비교한다.
 - 스킬 폴더를 받은 뒤 그 SKILL.md가 마크다운 링크(`](../경로)`)나 코드 표기(`` `../경로` ``)로 가리키는 스킬 폴더 밖 파일 가운데 아직 없는 것을 같은 커밋으로 더 받고, 받은 파일의 절대 경로를 `followed`에 적는다. 확장자가 없는 경로(폴더)와 저장소 밖을 가리키는 경로는 따르지 않으며, 받은 파일 속의 참조는 따르지 않는다. 받지 못한 참조는 stderr에 알리고 스킬은 그대로 `ready`에 둔다.
 - 스크립트가 만드는 데이터 폴더 커밋의 제목은 영어로 고정되어 있다(`chore: initialize design-router data folder`, `chore: update distributed list to <커밋 7자>`). 스크립트는 사용자의 언어를 알 수 없기 때문이다.
 
@@ -321,17 +325,17 @@ skills:
 |---|---|
 | `not_found` | 두 목록 어디에도 없는 스킬 id |
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 |
-| `network` | 네트워크나 권한 오류로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
+| `network` | 네트워크나 권한 오류(시간 초과 포함)로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
 | `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-design-skills 최신화 안내) |
 
 | 종료 코드 | 뜻 |
 |---|---|
-| 0 | 정상. `status`는 데이터 폴더가 없어도 0이다. `ensure`는 모든 스킬이 준비됨 |
-| 1 | `ensure`에서 일부 스킬을 건너뜀 (`skipped`에 이유) |
+| 0 | 정상. `status`는 데이터 폴더가 없어도 0이다. `ensure`는 모든 스킬이 준비됨. |
+| 1 | `ensure`에서 일부 스킬을 건너뜀 (`skipped`에 이유). |
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
-| 3 | `setup`: 대상 경로가 이미 있음. 그 밖: 데이터 폴더가 없거나 `meta.yaml`이 없음 |
-| 4 | 스킬 하나에 매이지 않는 네트워크, 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`의 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
+| 3 | `setup`: 대상 경로가 이미 있음. 그 밖(`status` 제외): 데이터 폴더가 없거나 `meta.yaml`이 없거나 등록 목록을 읽을 수 없음 |
+| 4 | 스킬 하나에 매이지 않는 네트워크(시간 초과 포함), 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`는 원격 단계에서 실패하면 `.tmp-refresh-failed`를 쓰고, 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
 | 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-design-skills의 최신화를 실행하라는 안내 |
 
 ## CLI: find_skills.py
