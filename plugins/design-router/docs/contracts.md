@@ -380,7 +380,12 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 - `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다).
 - 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
 - `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
-- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석해 `id`, `url`(`https://github.com/<owner>/<repo>.git`), `branch`(주소의 브랜치 힌트, 없으면 빈 값)를 출력한다. GitHub가 아니거나 해석할 수 없으면 종료 코드 1이다.
+- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. GitHub가 아니거나 해석할 수 없으면 종료 코드 1이다. 출력 키는 다음과 같다.
+  - `id`: `<owner>/<repo>`. source id의 규칙(위 "meta.yaml (입력)")에 맞지 않으면 해석 실패다.
+  - `url`: `https://github.com/<owner>/<repo>.git`
+  - `branch`: 주소의 브랜치 힌트. `tree`나 `blob` 뒤의 첫 구간이며 없으면 빈 값이다.
+  - `branch_candidates`: 브랜치 이름일 수 있는 값의 목록. `tree`나 `blob` 뒤의 구간을 앞에서부터 이어 붙인 이름을 짧은 것부터 모두 담는다. `.../tree/feature/x/skills`이면 `feature`, `feature/x`, `feature/x/skills`다. `tree`나 `blob`이 없으면 빈 목록이다. 사람이 읽는 출력에는 둘 이상일 때만 쉼표로 이은 한 줄로 나온다.
+- `--parse-url`이 받는 주소는 `http://`나 `https://`의 `github.com`, `www.github.com` 주소, 스킴 없이 이 호스트로 시작하는 주소, `git@github.com:<owner>/<repo>`, `ssh://git@github.com/<owner>/<repo>`, `<owner>/<repo>`다. 끝의 `.git`과 `/`를 허용하고, 쿼리(`?...`)와 프래그먼트(`#...`)는 떼고 해석한다. `github.com` 주소에서 저장소 이름 뒤의 `tree`나 `blob`이 아닌 경로(`issues`, `pull/3` 등)는 무시한다.
 
 ### inspect_clone.py
 

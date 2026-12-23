@@ -16,28 +16,60 @@ def source(sid):
 
 
 class ParseUrlTest(ScriptTestCase):
+    # 주소: (id, branch, branch_candidates의 항목...)
     ACCEPT = {
         "https://github.com/o/r": ("o/r", ""),
         "https://github.com/o/r.git": ("o/r", ""),
         "https://github.com/o/r/": ("o/r", ""),
         "http://github.com/o/r": ("o/r", ""),
         "https://www.github.com/o/r": ("o/r", ""),
-        "https://github.com/o/r/tree/dev": ("o/r", "dev"),
-        "https://github.com/o/r/tree/dev/skills/x": ("o/r", "dev"),
-        "https://github.com/o/r/blob/main/README.md": ("o/r", "main"),
+        "https://github.com/o/r/tree/dev": ("o/r", "dev", "dev"),
+        "https://github.com/o/r/tree/dev/skills/x": ("o/r", "dev", "dev", "dev/skills", "dev/skills/x"),
+        "https://github.com/o/r/blob/main/README.md": ("o/r", "main", "main", "main/README.md"),
         "git@github.com:o/r.git": ("o/r", ""),
         "ssh://git@github.com/o/r.git": ("o/r", ""),
         "o/r": ("o/r", ""),
         "Owner-1/my_repo.js": ("Owner-1/my_repo.js", ""),
+        # 쿼리와 프래그먼트
+        "https://github.com/o/r?tab=readme-ov-file#install": ("o/r", ""),
+        "https://github.com/o/r.git#readme": ("o/r", ""),
+        "https://github.com/o/r/?tab=a/b": ("o/r", ""),
+        "https://github.com/o/r/blob/main/a.md?plain=1#L3-L9": ("o/r", "main", "main", "main/a.md"),
+        # 스킴 없는 주소
+        "github.com/o/r": ("o/r", ""),
+        "www.github.com/o/r.git": ("o/r", ""),
+        "github.com/o/r/tree/dev": ("o/r", "dev", "dev"),
+        # 하위 경로
+        "https://github.com/o/r/issues": ("o/r", ""),
+        "https://github.com/o/r/pull/3": ("o/r", ""),
+        "https://github.com/o/r/actions/": ("o/r", ""),
+        "https://github.com/o/r.git/issues": ("o/r", ""),
+        "www.github.com/o/r/pull/3/files?w=1#diff": ("o/r", ""),
+        "https://github.com/o/r/releases/tag/v1/tree/x": ("o/r", ""),
+        "https://github.com/o/r/trees/x": ("o/r", ""),
+        # /가 든 브랜치 이름의 후보
+        "https://github.com/o/r/tree/feature/x/skills": (
+            "o/r", "feature", "feature", "feature/x", "feature/x/skills"),
+        "https://github.com/o/r/tree/feature/x/skills/": (
+            "o/r", "feature", "feature", "feature/x", "feature/x/skills"),
+        "https://github.com/o/tree/tree/blob/x": ("o/tree", "blob", "blob", "blob/x"),
     }
-    REJECT = ["https://gitlab.com/o/r", "git@gitlab.com:o/r.git", "https://github.com/o", "not a url", "o/r/extra"]
+    REJECT = [
+        "https://gitlab.com/o/r", "git@gitlab.com:o/r.git", "https://github.com/o", "not a url", "o/r/extra",
+        "gitlab.com/o/r", "github.com/o", "https://github.com.evil.example/o/r", "https://notgithub.com/o/r",
+        "https://evil.example/?u=https://github.com/o/r", "https://github.com/?u=o/r", "",
+        # source id의 규칙이 받지 않는 이름
+        "o/.", "o/..", "https://github.com/o/..", "https://github.com/o/../tree/main", "https://github.com/o/...git",
+        "https://github.com/o_x/r", "https://github.com/o/r%20x", "github.com/o.x/r/issues",
+    ]
 
     def test_accepts(self):
-        for text, (sid, branch) in self.ACCEPT.items():
+        for text, (sid, branch, *candidates) in self.ACCEPT.items():
             with self.subTest(url=text):
                 r = self.run_script(REGISTRY_STATUS, "--parse-url", text, "--json")
                 self.assertEqual(r.code, 0, r.err)
-                self.assertEqual(r.json(), {"id": sid, "url": f"https://github.com/{sid}.git", "branch": branch})
+                self.assertEqual(r.json(), {"id": sid, "url": f"https://github.com/{sid}.git", "branch": branch,
+                                            "branch_candidates": candidates})
 
     def test_rejects(self):
         for text in self.REJECT:
@@ -45,10 +77,16 @@ class ParseUrlTest(ScriptTestCase):
                 r = self.run_script(REGISTRY_STATUS, "--parse-url", text)
                 self.assertEqual(r.code, 1)
                 self.assertEqual(r.out, "")
+                self.assertRegex(r.err, r"\Aerror: [^\n]*\n\Z")
 
     def test_human_output(self):
         r = self.run_script(REGISTRY_STATUS, "--parse-url", "https://github.com/o/r/tree/dev")
         self.assertEqual(r.out, "id: o/r\nurl: https://github.com/o/r.git\nbranch: dev\n")
+
+    def test_human_output_lists_several_candidates(self):
+        r = self.run_script(REGISTRY_STATUS, "--parse-url", "https://github.com/o/r/tree/feature/x")
+        self.assertEqual(r.out, "id: o/r\nurl: https://github.com/o/r.git\nbranch: feature\n"
+                                "branch_candidates: feature, feature/x\n")
 
 
 class StatusTest(ScriptTestCase):

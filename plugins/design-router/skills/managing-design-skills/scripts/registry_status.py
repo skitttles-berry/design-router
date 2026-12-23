@@ -26,13 +26,14 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, home_mode, id_key, is_unknown_clone, read_generated, read_yaml, resolve_home  # noqa: E402
+from common import (  # noqa: E402
+    git, home_mode, id_key, is_source_id, is_unknown_clone, read_generated, read_yaml, resolve_home,
+)
 
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"
 URL_FORMS = [
-    re.compile(rf"^https?://(?:www\.)?github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?"
-               rf"(?:/(?:tree|blob)/(?P<b>[^/]+)(?:/.*)?)?/?$"),
+    re.compile(rf"^(?:https?://)?(?:www\.)?github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?(?:/(?P<path>.*))?$"),
     re.compile(rf"^git@github\.com:(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
     re.compile(rf"^ssh://git@github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
     re.compile(rf"^(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
@@ -40,12 +41,18 @@ URL_FORMS = [
 
 
 def parse_url(text: str) -> dict | None:
-    """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트를 구한다. 해석할 수 없으면 None."""
+    """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트와 후보를 구한다. 해석할 수 없으면 None.
+
+    주소만으로는 브랜치 이름과 그 뒤의 경로를 가를 수 없으므로, 가능한 이름을 짧은 것부터 모두 후보로 준다.
+    """
+    address = re.split(r"[?#]", text, maxsplit=1)[0].strip()
     for form in URL_FORMS:
-        m = form.match(text.strip())
-        if m and m["r"] not in ("", ".", ".."):
-            sid = f"{m['o']}/{m['r']}"
-            return {"id": sid, "url": f"https://github.com/{sid}.git", "branch": m.groupdict().get("b") or ""}
+        m = form.match(address)
+        if m and is_source_id(sid := f"{m['o']}/{m['r']}"):
+            kind, *rest = (m.groupdict().get("path") or "").split("/")
+            parts = [p for p in rest if p] if kind in ("tree", "blob") else []
+            return {"id": sid, "url": f"https://github.com/{sid}.git", "branch": parts[0] if parts else "",
+                    "branch_candidates": ["/".join(parts[:n]) for n in range(1, len(parts) + 1)]}
     return None
 
 
@@ -271,7 +278,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="design-router 등록 현황을 출력한다(읽기 전용).")
     ap.add_argument("--home", help="데이터 폴더. 생략하면 DESIGN_ROUTER_HOME, 그다음 ~/.design-router")
     ap.add_argument("--json", action="store_true", help="JSON으로 출력")
-    ap.add_argument("--parse-url", metavar="URL", help="GitHub 주소를 해석해 id, url, branch를 출력")
+    ap.add_argument("--parse-url", metavar="URL", help="GitHub 주소를 해석해 id, url, branch, branch_candidates를 출력")
     args = ap.parse_args()
 
     if args.parse_url is not None:
@@ -283,6 +290,8 @@ def main() -> None:
         else:
             for key in ("id", "url", "branch"):
                 print(f"{key}: {parsed[key]}")
+            if len(parsed["branch_candidates"]) > 1:  # 하나뿐인 후보는 branch와 같다.
+                print(f"branch_candidates: {', '.join(parsed['branch_candidates'])}")
         return
 
     s = status(data_home(args.home))
