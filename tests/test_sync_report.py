@@ -161,6 +161,15 @@ class OriginTest(RefreshCase):
         self.assertEqual((r.code, r.err), (0, ""))
         self.assertEqual({sid: self.origin(sid) for sid in self.IDS}, origins)
 
+    def test_several_origins_are_replaced_when_downloading(self):
+        clone = self.home / "a" / "one"
+        expected = self.origin("a/one")
+        git(clone, "config", "--add", "remote.origin.url", "https://example.invalid/x.git", env=self.env)
+        git(clone, "config", "--add", "remote.origin.url", expected, env=self.env)
+        r = self.run_script(SYNC, "--home", self.home, "--source", "a/one")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(git(clone, "config", "--get-all", "remote.origin.url", env=self.env), expected)
+
     def test_missing_origin_is_filled_in_when_downloading(self):
         new = self.update_all()
         git(self.home / "a" / "one", "remote", "remove", "origin", env=self.env)

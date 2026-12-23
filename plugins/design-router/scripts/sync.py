@@ -102,10 +102,10 @@ def run_git(home: Path, src: dict, op: str, *args: str) -> str:
 
 
 def clone_origin(home: Path, src: dict) -> str:
-    """clone의 설정에 적힌 origin 주소를 돌려준다. 없으면 빈 문자열이다."""
+    """clone의 설정에 적힌 origin 주소를 돌려준다. 없으면 빈 문자열이고, 여럿이면 쉼표로 이어 어느 주소와도 다르게 한다."""
     try:
         # remote get-url은 사용자의 insteadOf 설정으로 바꾼 주소를 돌려주므로 설정 값을 그대로 읽는다.
-        return git(CLONE_GIT, "config", "--get", "remote.origin.url", cwd=home / src["id"])
+        return ", ".join(git(CLONE_GIT, "config", "--get-all", "remote.origin.url", cwd=home / src["id"]).splitlines())
     except (subprocess.CalledProcessError, OSError):
         return ""
 
@@ -120,7 +120,7 @@ def fetch(home: Path, src: dict, keep_going: bool) -> bool:
         run_git(home, src, "clone", "--depth", "1", "--branch", branch, "--", src["url"], str(dest))
         return True
     if not same_address(clone_origin(home, src), src["url"]):
-        run_git(home, src, "config", "remote.origin.url", src["url"])
+        run_git(home, src, "config", "--replace-all", "remote.origin.url", src["url"])
     try:
         run_git(home, src, "fetch", "--depth", "1", "--", "origin", branch)
     except GitFailure as e:
