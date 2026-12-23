@@ -123,3 +123,10 @@ class InspectCloneTest(ScriptTestCase):
                 self.assertEqual({PurePosixPath(s["path"]).parent.name: s["name"] for s in data["skills"]}, expected)
                 self.assertEqual({s["description"] for s in data["skills"]}, {"D."})
                 self.assertEqual((data["duplicates"], data["warnings"]), ([], []))
+        home = self.tmp / "synced"
+        files = {f.relative_to(root).as_posix(): f.read_bytes() for f in root.rglob("SKILL.md")}
+        make_home(home, {"version": 1, "sources": [{"id": SID, "url": "unused", "include": ["s/*/SKILL.md"]}]},
+                  {SID: files}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        skills = load_yaml(home / "index.yaml")["sources"][0]["skills"]
+        self.assertEqual({PurePosixPath(s["path"]).name: s["name"] for s in skills}, expected)
