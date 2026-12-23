@@ -65,8 +65,9 @@ def git_head(path: Path) -> str | None:
 
 def data_home(arg: str | None) -> Path:
     home = resolve_home(arg)
-    if not (home / "meta.yaml").is_file():
-        sys.exit(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.")
+    if not os.path.isfile(home / "meta.yaml"):
+        print(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.", file=sys.stderr)
+        sys.exit(3)
     return home
 
 

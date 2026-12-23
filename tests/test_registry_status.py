@@ -142,9 +142,12 @@ class StatusTest(ScriptTestCase):
 
     def test_missing_meta(self):
         (self.tmp / "empty").mkdir()
-        r = self.run_status(self.tmp / "empty", self.env)
-        self.assertEqual(r.code, 1)
-        self.assertEqual(self.run_status(self.tmp / "none", self.env).code, 1)
+        for name in ("empty", "none"):
+            with self.subTest(name):
+                r = self.run_status(self.tmp / name, self.env)
+                self.assertEqual((r.code, r.out), (3, ""))
+                self.assertEqual(r.err, f"error: {self.tmp / name / 'meta.yaml'} 이 없습니다. "
+                                        "design-router 데이터 폴더가 아닙니다.\n")
 
     def test_user_mode(self):
         dist = self.tmp / "dist"

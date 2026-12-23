@@ -372,7 +372,7 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ### registry_status.py
 
-- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 데이터 폴더에 `meta.yaml`이 없으면 오류와 함께 종료 코드 1이다.
+- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다.
 - 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 준다.
 - `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `problems[]`.
 - `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
@@ -380,12 +380,19 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 - `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다).
 - 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
 - `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
-- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. GitHub가 아니거나 해석할 수 없으면 종료 코드 1이다. 출력 키는 다음과 같다.
+- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. 출력 키는 다음과 같다.
   - `id`: `<owner>/<repo>`. source id의 규칙(위 "meta.yaml (입력)")에 맞지 않으면 해석 실패다.
   - `url`: `https://github.com/<owner>/<repo>.git`
   - `branch`: 주소의 브랜치 힌트. `tree`나 `blob` 뒤의 첫 구간이며 없으면 빈 값이다.
   - `branch_candidates`: 브랜치 이름일 수 있는 값의 목록. `tree`나 `blob` 뒤의 구간을 앞에서부터 이어 붙인 이름을 짧은 것부터 모두 담는다. `.../tree/feature/x/skills`이면 `feature`, `feature/x`, `feature/x/skills`다. `tree`나 `blob`이 없으면 빈 목록이다. 사람이 읽는 출력에는 둘 이상일 때만 쉼표로 이은 한 줄로 나온다.
 - `--parse-url`이 받는 주소는 `http://`나 `https://`의 `github.com`, `www.github.com` 주소, 스킴 없이 이 호스트로 시작하는 주소, `git@github.com:<owner>/<repo>`, `ssh://git@github.com/<owner>/<repo>`, `<owner>/<repo>`다. 끝의 `.git`과 `/`를 허용하고, 쿼리(`?...`)와 프래그먼트(`#...`)는 떼고 해석한다. `github.com` 주소에서 저장소 이름 뒤의 `tree`나 `blob`이 아닌 경로(`issues`, `pull/3` 등)는 무시한다.
+
+| 종료 코드 | 뜻 |
+|---|---|
+| 0 | 정상. 문제는 `problems`로 알리고 0을 유지한다. |
+| 1 | `--parse-url`: GitHub 주소가 아니거나 해석할 수 없다. |
+| 2 | 사용법 오류 |
+| 3 | 데이터 폴더가 없거나 `meta.yaml`이 없다. |
 
 ### inspect_clone.py
 
