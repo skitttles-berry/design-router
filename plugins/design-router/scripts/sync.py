@@ -36,8 +36,8 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
     DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_file_in, is_unknown_clone, is_usable_name,
-    load_yaml, locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, same_address, select_skill_files,
-    warn as write_warning, write_generated_pair,
+    load_yaml, locked_home, parse_frontmatter, parse_yaml, read_generated, read_yaml, resolve_home, same_address,
+    select_skill_files, warn as write_warning, write_generated_pair,
 )
 from meta_rules import meta_problem  # noqa: E402
 
@@ -491,7 +491,7 @@ def read_index(path: Path, home: Path | None = None, missing_ok: bool = False) -
                 raise FileNotFoundError(path)
         else:
             text = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(text)
+        data = parse_yaml(text)
     except (OSError, ValueError, yaml.YAMLError) as e:
         raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
     if not isinstance(data, dict):

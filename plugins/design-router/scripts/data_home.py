@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
     DIST_DIR, GENERATED_FILES, INDEX_VERSION, LIST_FETCH_TIMEOUT, LIST_FILES, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION,
     ListError, Registry, git, git_error, git_ok, home_mode, id_key, load_registry, load_yaml, locked_home,
-    read_generated, read_overrides, resolve_home, swap_dist, warn, write_generated_pair,
+    parse_yaml, read_generated, read_overrides, resolve_home, swap_dist, warn, write_generated_pair,
 )
 from doctor import run_checks, signing_on  # noqa: E402
 from meta_edit import edit_meta_text  # noqa: E402
@@ -253,8 +253,8 @@ def check_versions(commit: str, texts: dict[str, str]) -> None:
     parsed = {}
     for name, text in texts.items():
         try:
-            parsed[name] = yaml.safe_load(text)
-        except (ValueError, LookupError, RecursionError, yaml.YAMLError):
+            parsed[name] = parse_yaml(text)
+        except (ValueError, yaml.YAMLError):
             parsed[name] = None
     index, routes = parsed["index.yaml"], parsed["routes.yaml"]
     if not (

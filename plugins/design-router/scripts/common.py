@@ -60,14 +60,18 @@ def _warn_once(message: str) -> None:
     warn(message)
 
 
-def read_yaml(path: Path):
-    """YAML 파일을 읽는다. 읽기, 인코딩, YAML 오류는 그대로 올려 부르는 쪽이 안내를 정하게 한다."""
-    text = path.read_text(encoding="utf-8")
+def parse_yaml(text: str):
+    """YAML 원문을 해석한다. 해석하지 못하면 언제나 yaml.YAMLError나 ValueError를 낸다."""
     try:
         return yaml.safe_load(text)
-    except (LookupError, RecursionError) as e:
-        # PyYAML이 자신의 오류로 바꾸지 않는 경우다(값이 빈 !!int, 지나치게 깊은 구조 등).
+    except (AttributeError, LookupError, RecursionError) as e:
+        # PyYAML이 자신의 오류로 바꾸지 않는 경우다(태그에 맞지 않는 값, 지나치게 깊은 구조).
         raise ValueError(f"해석할 수 없는 값이 있음 ({type(e).__name__})") from None
+
+
+def read_yaml(path: Path):
+    """YAML 파일을 읽는다. 읽기, 인코딩, 해석 오류를 올려 부르는 쪽이 안내를 정하게 한다."""
+    return parse_yaml(path.read_text(encoding="utf-8"))
 
 
 def is_file_in(path: Path, root: Path) -> bool:
@@ -497,7 +501,7 @@ def _parse_list(folder: Path, mode: str, texts) -> tuple[dict, dict, dict]:
                 raise text
             if text is None:
                 raise FileNotFoundError(path)
-            data = yaml.safe_load(text)
+            data = parse_yaml(text)
             if not isinstance(data, dict):
                 raise ValueError("최상위가 매핑이 아님")
         except (OSError, ValueError, yaml.YAMLError) as e:
@@ -646,8 +650,8 @@ def parse_frontmatter(text: str) -> dict:
     if end == -1:
         return {}
     try:
-        data = yaml.safe_load(text[3:end])
-    except (yaml.YAMLError, ValueError, LookupError, RecursionError):
+        data = parse_yaml(text[3:end])
+    except (ValueError, yaml.YAMLError):
         # 따옴표 없는 콜론 등으로 YAML이 깨졌거나 PyYAML이 바꾸지 못하는 값(없는 날짜 등)이 있는 frontmatter:
         # key: value 한 줄씩 읽는다.
         data = {}

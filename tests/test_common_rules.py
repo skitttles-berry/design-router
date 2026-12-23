@@ -22,10 +22,24 @@ class CommonRulesTest(ScriptTestCase):
 
     def test_frontmatter_with_unloadable_value(self):
         """PyYAML이 YAMLError가 아닌 예외를 내는 값이 있어도 나머지 필드를 읽는다."""
-        for value in ("2026-13-45", "!!bool maybe", "!!int ''"):
+        for value in ("2026-13-45", "!!bool maybe", "!!int ''", "!!timestamp foo"):
             with self.subTest(value):
                 found, = self.call("parse_frontmatter", [[f"---\nname: foo\ndate: {value}\n---\n"]])
                 self.assertEqual((found["name"], sorted(found)), ("foo", ["date", "name"]))
+
+    def test_unparsable_yaml_is_a_value_or_yaml_error(self):
+        texts = ["a: [", "a: 2026-13-45", "a: !!bool x", "a: !!int ''", "a: !!timestamp foo", "[" * 5000]
+        code = f"""
+import yaml
+from common import parse_yaml
+for text in {texts!r}:
+    try:
+        print("loaded", parse_yaml(text))
+    except (ValueError, yaml.YAMLError):
+        pass
+"""
+        r = run_module(PLUGIN / "scripts", code, env=self.env)
+        self.assertEqual((r.code, r.out), (0, ""), r.err)
 
     def test_usable_names(self):
         good = ["foo", "Foo Bar", "ui.kit", "...", "한국어", "a:b"]

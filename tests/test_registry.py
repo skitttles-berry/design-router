@@ -75,6 +75,9 @@ class LoadRegistryTest(ScriptTestCase):
         self.assertEqual(reg["path"], str(home / "routes.yaml"))
         self.assertEqual(reg["mode"], "user")
         self.assertIn("최상위가 매핑이 아님", reg["error"])
+        (home / "routes.yaml").write_text("a: !!int ''\n", encoding="utf-8")
+        reg = self.load(home)
+        self.assertEqual((reg["path"], reg["mode"]), (str(home / "routes.yaml"), "user"))
 
     def test_malformed_source_id_is_dropped_with_warning(self):
         home = self.tmp / "home"

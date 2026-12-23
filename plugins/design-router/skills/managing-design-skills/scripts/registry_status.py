@@ -28,8 +28,8 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from common import (  # noqa: E402
-    OVERRIDES_FILE, git, id_key, is_source_id, is_unknown_clone, locked_home, read_generated, read_overrides, read_yaml,
-    resolve_home, resolve_overrides,
+    OVERRIDES_FILE, git, id_key, is_source_id, is_unknown_clone, locked_home, parse_yaml, read_generated, read_overrides,
+    read_yaml, resolve_home, resolve_overrides,
 )
 
 OWNER = r"[A-Za-z0-9-]+"
@@ -107,7 +107,7 @@ def load_generated_yaml(home: Path, rel: str, problems: list[str]):
         if text is None:
             problems.append(f"{rel} 없음")
             return None
-        return yaml.safe_load(text)
+        return parse_yaml(text)
     except (OSError, ValueError, yaml.YAMLError) as e:
         problems.append(f"{rel} 읽기 실패: {type(e).__name__}")
         return None

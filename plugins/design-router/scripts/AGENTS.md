@@ -10,7 +10,7 @@
 - 데이터 폴더 잠금 `locked_home()`: 모드 판정과 그 모드에 따른 파일 읽기, 읽은 뒤 고쳐 쓰기를 한 상태에서 하게 한다.
 - 배포 사본 교체 `swap_dist()`와 중단된 교체의 복구
 - 끝나지 않은 작업을 복구하지 않고 알아내는 `pending_index_write()`, `pending_dist_swap()` (점검 명령용)
-- YAML 파일 읽기 `read_yaml()` (오류를 그대로 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
+- YAML 해석 `parse_yaml()` (해석하지 못하면 언제나 `yaml.YAMLError`나 `ValueError`), YAML 파일 읽기 `read_yaml()` (읽기 오류와 해석 오류를 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
 - stderr 안내 `warn()`. 앞머리는 부르는 스크립트가 붙인다. sync.py는 `warn:`을 붙이고 data_home.py는 붙이지 않는다.
 - source와 스킬 id의 비교용 표기 `id_key()` (`meta_rules.py`의 함수를 그대로 내보낸다)
 - 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 알리지 않고 건너뛰고 registry_status.py는 `problems`에 적기 때문이다.
