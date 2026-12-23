@@ -681,7 +681,7 @@ def select_skill_files(root: Path, includes, excludes) -> tuple[list[Path], list
     def skill_files(pattern: str) -> set[Path]:
         try:
             return {p for p in root.glob(pattern) if p.name == "SKILL.md" and is_file_in(p, root)}
-        except (ValueError, NotImplementedError):  # pathlib이 받지 않는 glob(".", "**foo" 등)
+        except (IndexError, ValueError, NotImplementedError):  # pathlib이 받지 않는 glob(".", "**foo" 등). 예외는 버전마다 다르다.
             return set()
 
     included = {p for pattern in includes for p in skill_files(pattern)}
