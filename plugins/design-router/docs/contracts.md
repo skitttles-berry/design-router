@@ -523,12 +523,12 @@ uv run <플러그인>/scripts/read_sections.py --doc <문서 경로> ["<절 제�
 
 ## 데이터 폴더 커밋
 
-managing-design-skills와 `data_home.py`는 데이터 폴더의 등록 변경을 데이터 폴더 저장소에 커밋한다. managing-design-skills는 동작이 성공하면 커밋한다. push는 하지 않는다. 사용자가 한다.
+managing-design-skills와 `data_home.py`는 데이터 폴더의 등록 변경과 설정 변경을 데이터 폴더 저장소에 커밋한다. managing-design-skills는 동작이 성공하면 커밋한다. push는 하지 않는다. 사용자가 한다.
 
-- 커밋에는 그 동작이 실제로 바꾼 파일만 데이터 폴더 기준 경로로 지정해 담는다. managing-design-skills가 담는 파일은 `meta.yaml`, `index.yaml`, `routes.yaml` 가운데 바뀐 것이며, 작성자 모드 제거 동작에서 고친 문서는 같은 커밋에 넣는다. 작업 트리의 다른 변경, 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다. 경로를 지정한 `git commit`은 지정한 경로만 커밋한다.
+- 커밋에는 그 동작이 실제로 바꾼 파일만 데이터 폴더 기준 경로로 지정해 담는다. managing-design-skills가 담는 파일은 `meta.yaml`, `index.yaml`, `routes.yaml` 가운데 바뀐 것이며, 작성자 모드 제거 동작에서 고친 문서는 같은 커밋에 넣는다. 설정 변경(사용자 모드)이 담는 파일은 `overrides.yaml`이며, 사용 기록 켜기가 `.gitignore`에 `/usage.jsonl`을 더했으면 `.gitignore`도 같은 커밋에 넣는다. 작업 트리의 다른 변경, 사용자가 손으로 바꾸고 커밋하지 않은 파일, 이미 스테이징된 다른 파일을 함께 담지 않는다. 경로를 지정한 `git commit`은 지정한 경로만 커밋한다.
 - 등록 변경 커밋에는 `meta.yaml`과, 같은 sync 실행으로 다시 만든 `index.yaml`, `routes.yaml`을 함께 넣는다.
 - author는 git 설정의 `user.name`, `user.email`이다. `--author`, `--no-verify`, `-a`를 쓰지 않고 `Co-Authored-By` 같은 트레일러를 붙이지 않는다. 실행 환경이 트레일러 추가를 안내해도 이 규칙이 우선한다.
-- 본문에는 대상 source의 전체 id를 한 줄에 하나씩 적는다(예: `pbakaus/impeccable`).
+- 본문에는 대상 source의 전체 id를 한 줄에 하나씩 적는다(예: `pbakaus/impeccable`). 설정 변경의 본문에는 바뀐 source id나 skill id를 한 줄에 하나씩 적고, 사용 기록을 켜거나 끈 커밋이면 `usage_log: true` 또는 `usage_log: false` 한 줄을 적는다.
 - `data_home.py`가 만드는 커밋(처음 준비, 배포 목록 갱신)은 제목이 영어로 고정되어 있으며(위 "CLI: data_home.py") 아래 제목 규칙의 대상이 아니다.
 
 ### 커밋 제목
@@ -541,6 +541,7 @@ managing-design-skills와 `data_home.py`는 데이터 폴더의 등록 변경을
   | 제거 | `chore(repo): <repo> source 제거` |
   | 미처리 제거 여러 개 | `chore(repo): source <N>개 제거` |
   | 최신화 | `chore(repo): source 최신화` |
+  | 설정 변경 (사용자 모드에만 있다) | `chore(repo): 스킬 설정 변경` |
 
   글자 수는 `printf '%s' "<제목>" | wc -m`으로 센다. 50자를 넘으면 이름을 빼고 `feat(repo): 디자인 스킬 source 추가`, `chore(repo): 디자인 스킬 source 제거`처럼 쓴다.
 - 사용자 모드: 같은 Conventional Commits 형식(`feat(repo):`, `chore(repo):`)을 쓰되 제목과 본문의 설명은 사용자의 언어로 쓴다. 한국어 사용자에게는 위 표의 제목을 그대로 쓴다. 예: 영어 사용자의 추가는 `feat(repo): add <repo> source`.
