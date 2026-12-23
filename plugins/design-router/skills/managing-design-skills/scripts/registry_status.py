@@ -4,6 +4,7 @@
 # ///
 """데이터 폴더의 meta.yaml, index.yaml, clone 폴더를 읽어 등록 현황을 출력한다. 파일을 기록하지 않는다.
 
+예외로, 앞선 실행이 배포 사본 교체나 인덱스 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다.
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정한다.
 .distributed/ 가 있으면 사용자 모드로 보고 배포 사본과 사용자 목록을 함께 보여 준다.
 
@@ -27,7 +28,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from common import (  # noqa: E402
-    git, home_mode, id_key, is_source_id, is_unknown_clone, read_generated, read_yaml, resolve_home,
+    git, id_key, is_source_id, is_unknown_clone, locked_home, read_generated, read_yaml, resolve_home,
 )
 
 OWNER = r"[A-Za-z0-9-]+"
@@ -170,15 +171,15 @@ def subfolders(folder: Path, problems: list[str]) -> list[Path]:
 
 
 def status(home: Path) -> dict:
-    mode = home_mode(home)
     problems: list[str] = []
-    declared, indexed = read_list(home, "", problems)
-    local_registry = "local" if mode == "user" else "distributed"
-
     dist_declared: dict[str, dict] = {}
     dist_indexed: list[dict] = []
-    if mode == "user":
-        dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
+    # 읽는 동안 다른 프로세스가 배포 사본을 교체하면 두 사본의 파일이 섞이므로 한 잠금 안에서 읽는다.
+    with locked_home(home) as mode:
+        declared, indexed = read_list(home, "", problems)
+        if mode == "user":
+            dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
+    local_registry = "local" if mode == "user" else "distributed"
     dist_keys = set(dist_declared) | {id_key(s["id"]) for s in dist_indexed}
 
     groups: dict[str, int] = {}

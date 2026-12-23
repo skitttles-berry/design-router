@@ -368,11 +368,11 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## CLI: managing-design-skills 보조 스크립트
 
-`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 어떤 파일도 쓰지 않는다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
+`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 파일을 쓰지 않는다. 예외는 `registry_status.py`의 복구 하나다. 앞선 실행이 배포 사본 교체나 `index.yaml`, `routes.yaml` 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다(위 "데이터 폴더", "CLI: sync.py"). 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
 
 ### registry_status.py
 
-- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다.
+- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 두 목록의 파일은 데이터 폴더 잠금 안에서 읽으므로, 다른 프로세스가 배포 사본을 교체하는 동안 실행해도 교체 전이나 후의 상태 하나만 본다.
 - 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 준다.
 - `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `problems[]`.
 - `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.

@@ -1,11 +1,13 @@
 """registry_status.py: --parse-url, 등록 현황 JSON, 사용자 모드, 읽을 수 없는 폴더."""
 
+import json
 import os
 import shutil
 import unittest
 
 from tests.helpers import (
-    REGISTRY_STATUS, ScriptTestCase, commit_files, init_repo, make_home, run_script, skill_md, sync, write_yaml,
+    PLUGIN, REGISTRY_STATUS, ScriptTestCase, commit_files, init_repo, make_home, run_module, run_script, skill_md, sync,
+    write_yaml,
 )
 
 
@@ -197,6 +199,48 @@ class UserHomeCase(ScriptTestCase):
         r = self.run_script(REGISTRY_STATUS, "--home", self.home, "--json")
         self.assertEqual(r.code, 0, r.err)
         return r.json(), r.err
+
+
+class SwapStatusTest(UserHomeCase):
+    def test_interrupted_swap_is_recovered(self):
+        stage = self.home / ".tmp-dist-abc"
+        stage.mkdir()
+        self.dist.rename(stage / "old")
+        s, _ = self.status()
+        self.assertEqual((s["mode"], [e["id"] for e in s["distributed_sources"]]), ("user", ["Dist/Kit", "dist/other"]))
+        self.assertEqual((self.dist.is_dir(), stage.exists()), (True, False))
+
+    def test_lists_come_from_one_copy(self):
+        """배포 사본의 meta.yaml을 읽은 직후 다른 프로세스가 사본을 교체해도 index.yaml은 같은 사본에서 읽는다."""
+        write_list(self.tmp / "next", {"new/kit": ["one"]})
+        swap = f"""
+import shutil
+from pathlib import Path
+import common
+common.swap_dist(Path({str(self.home)!r}), lambda dest: shutil.copytree({str(self.tmp / "next")!r}, dest))
+"""
+        r = run_module(REGISTRY_STATUS.parent, f"""
+import json, os, subprocess, sys
+from pathlib import Path
+import registry_status
+original, children = registry_status.read_yaml, []
+def read_yaml(path):
+    data = original(path)
+    if path.parent.name == ".distributed":
+        env = {{**os.environ, "PYTHONPATH": {str(PLUGIN / "scripts")!r}}}
+        children.append(subprocess.Popen([sys.executable, "-B", "-c", {swap!r}], env=env))
+        try:
+            children[0].wait(3)
+        except subprocess.TimeoutExpired:
+            pass
+    return data
+registry_status.read_yaml = read_yaml
+s = registry_status.status(Path({str(self.home)!r}))
+print(json.dumps([[e["id"] for e in s["distributed_sources"]], [c.wait(30) for c in children]]))
+""", env=self.env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(json.loads(r.out), [["Dist/Kit", "dist/other"], [0]])
+        self.assertEqual([e["id"] for e in self.status()[0]["distributed_sources"]], ["new/kit"])
 
 
 @unittest.skipIf(os.geteuid() == 0, "root는 권한과 관계없이 폴더를 읽는다")
