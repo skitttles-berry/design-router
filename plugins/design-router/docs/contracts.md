@@ -408,24 +408,46 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## CLI: managing-design-skills 보조 스크립트
 
-`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 어떤 파일도 쓰지 않는다. 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
+`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 파일을 쓰지 않는다. 예외는 `registry_status.py`의 복구 하나다. 앞선 실행이 배포 사본 교체나 `index.yaml`, `routes.yaml` 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다(위 "데이터 폴더", "CLI: sync.py"). 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
 
 ### registry_status.py
 
-- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 데이터 폴더에 `meta.yaml`이 없으면 오류와 함께 종료 코드 1이다.
-- 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 준다.
-- `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `problems[]`.
+- `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 두 목록의 파일은 데이터 폴더 잠금 안에서 읽으므로, 다른 프로세스가 배포 사본을 교체하는 동안 실행해도 교체 전이나 후의 상태 하나만 본다.
+- 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 주고, 사용자 설정이 있으면 문제 목록 앞에 `[사용자 설정]` 구역(끈 source, 끈 스킬, 우선순위, 사용 기록)을 더한다.
+- `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `overrides`, `problems[]`.
 - `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
 - 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나오고, clone이 없는 것은 정상이며 `problems`에 오르지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
-- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다).
+- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다). 읽을 수 없는 폴더는 건너뛰고 `problems`에 `<경로>: 폴더를 읽을 수 없어 건너뜀 (<오류 종류>)`을 올린다. 권한이 없어 clone 폴더가 있는지 확인할 수 없는 source의 `clone`은 `없음`이다.
+- `overrides`는 사용자 설정 `overrides.yaml`이다. 작성자 모드에서는 파일이 있어도 `null`이다. 사용자 모드에서는 `disabled_sources`(목록), `disabled_skills`(목록), `priority`(id에서 정수로 가는 매핑), `usage_log`(불리언)를 담은 매핑이며, id는 파일에 적힌 표기다. 설정 파일이 없거나 형식 오류로 적용하지 않았으면 빈 목록, 빈 매핑, `false`다. 나머지 키의 수치와 목록은 설정과 관계없이 등록 기준이다.
+- 설정의 문제는 `problems`에 오르며 종료 코드를 바꾸지 않는다. `meta.yaml`이나 `index.yaml` 가운데 하나에라도 있는 source id는 등록된 것으로 본다.
+
+  | `problems`의 문구 | 조건 |
+  |---|---|
+  | `overrides.yaml 을 적용하지 않음: <이유>` | 형식 오류. stderr의 `warn:` 줄도 함께 나온다(위 "overrides.yaml (사용자 설정)"). |
+  | `overrides.yaml: 등록 목록에 없는 id <id>` | `disable`이나 `priority`의 id가 두 목록에 source로도 스킬로도 없다. id마다 한 줄이다. |
+  | `overrides.yaml: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id <n>개` | 목록 파일 일부를 읽지 못했고, 읽은 목록에는 없는 id가 있다. 등록되어 있을 수 있으므로 없는 id로 알리지 않는다. |
+
 - 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
 - `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
-- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석해 `id`, `url`(`https://github.com/<owner>/<repo>.git`), `branch`(주소의 브랜치 힌트, 없으면 빈 값)를 출력한다. GitHub가 아니거나 해석할 수 없으면 종료 코드 1이다.
+- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. 출력 키는 다음과 같다.
+  - `id`: `<owner>/<repo>`. source id의 규칙(위 "meta.yaml (입력)")에 맞지 않으면 해석 실패다.
+  - `url`: `https://github.com/<owner>/<repo>.git`
+  - `branch`: 주소의 브랜치 힌트. `tree`나 `blob` 뒤의 첫 구간이며 없으면 빈 값이다.
+  - `branch_candidates`: 브랜치 이름일 수 있는 값의 목록. `tree`나 `blob` 뒤의 구간을 앞에서부터 이어 붙인 이름을 짧은 것부터 모두 담는다. `.../tree/feature/x/skills`이면 `feature`, `feature/x`, `feature/x/skills`다. `tree`나 `blob`이 없으면 빈 목록이다. 사람이 읽는 출력에는 둘 이상일 때만 쉼표로 이은 한 줄로 나온다.
+- `--parse-url`이 받는 주소는 `http://`나 `https://`의 `github.com`, `www.github.com` 주소, 스킴 없이 이 호스트로 시작하는 주소, `git@github.com:<owner>/<repo>`, `ssh://git@github.com/<owner>/<repo>`, `<owner>/<repo>`다. 끝의 `.git`과 `/`를 허용하고, 쿼리(`?...`)와 프래그먼트(`#...`)는 떼고 해석한다. `github.com` 주소에서 저장소 이름 뒤의 `tree`나 `blob`이 아닌 경로(`issues`, `pull/3` 등)는 무시한다.
+
+| 종료 코드 | 뜻 |
+|---|---|
+| 0 | 정상. 문제는 `problems`로 알리고 0을 유지한다. |
+| 1 | `--parse-url`: GitHub 주소가 아니거나 해석할 수 없다. |
+| 2 | 사용법 오류 |
+| 3 | 데이터 폴더가 없거나 `meta.yaml`이 없다. |
 
 ### inspect_clone.py
 
 - `inspect_clone.py <owner>/<repo> [--home <경로>] [--include <glob>]... [--exclude <glob>]... [--json]`: 상대 경로 `<owner>/<repo>`는 데이터 폴더 기준으로 해석하고, 절대 경로도 받는다. clone이 디렉토리가 아니거나 `--include` 없이 `--exclude`만 주면 종료 코드 1이다.
 - glob 없이 실행하면 clone 안의 모든 SKILL.md를 경로, 이름, description 요약(120자)과 함께 나열한다. 같은 이름이 여러 위치에 있으면 `[사본]`으로 표시하고 이름별 위치를 묶어 보여 준다.
+- 이름은 sync와 같은 규칙으로 정한다. frontmatter의 `name`을 쓰고, `name`이 없거나 쓸 수 없는 값이면(`/`, `\`, 제어 문자가 있거나, 앞뒤에 공백이 있거나, `.`이나 `..`) 스킬 폴더 이름을 쓴다. BOM으로 시작하는 파일도 읽고, UTF-8로 해석할 수 없는 바이트는 대체 문자로 읽는다. 이에 관한 경고는 내지 않는다.
 - `--include`, `--exclude`를 주면 `sync.py`와 같은 방식으로 인덱싱될 SKILL.md 목록과 `count`를 출력한다. 이 모드에서 같은 이름이 둘 이상이면 sync에서 스킬 id 중복 경고가 난다는 뜻이다. sync와 같은 조건의 `warn:` 줄(include 결과 없음, exclude 결과 없음)도 출력한다.
 - `--json` 키: `mode`(`all` 또는 `glob`), `count`, `skills[]`(`path`, `name`, `description`, `copy`), `duplicates[]`(`name`, `count`, `paths`), `warnings[]`.
 

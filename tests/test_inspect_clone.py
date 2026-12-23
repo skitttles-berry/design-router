@@ -2,7 +2,7 @@
 
 from pathlib import PurePosixPath
 
-from tests.helpers import INSPECT_CLONE, ScriptTestCase, load_yaml, make_home, skill_md, sync, write_yaml
+from tests.helpers import INSPECT_CLONE, ScriptTestCase, load_yaml, make_home, skill_md, sync, write_files, write_yaml
 
 FILES = {
     "skills/a/SKILL.md": skill_md("a", "A."),
@@ -100,3 +100,26 @@ class InspectCloneTest(ScriptTestCase):
         r = self.run_script(INSPECT_CLONE, self.home / SID, "--home", self.tmp, "--json")
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual(r.json()["count"], 6)
+
+    def test_name_rule(self):
+        """sync와 같은 규칙이다. 쓸 수 없는 name은 폴더 이름으로 바꾸고, 그 밖의 name은 그대로 쓴다."""
+        unusable = {"slash": "a/b", "backslash": "'a\\b'", "control": '"a\\x07b"', "newline": '"a\\nb"', "lead": "' a'",
+                    "trail": '"a "', "dot": "'.'", "dotdot": "'..'", "blank": "' '", "empty": "''"}
+        usable = {"space": "My Skill", "dots": "a..b", "korean": "디자인", "number": "123"}
+        root = self.tmp / "clone"
+        write_files(root, {
+            **{f"s/{folder}/SKILL.md": skill_md(name, "D.") for folder, name in {**unusable, **usable}.items()},
+            "s/bom/SKILL.md": b"\xef\xbb\xbf" + skill_md("with-bom", "D.").encode(),
+            "s/bytes/SKILL.md": skill_md("cp949", "D.").encode() + "본문".encode("cp949"),
+            "s/badname/SKILL.md": b"---\nname: a\xffb\ndescription: D.\n---\n",
+        })
+        expected = {**{folder: folder for folder in unusable}, **usable,
+                    "bom": "with-bom", "bytes": "cp949", "badname": "a\ufffdb"}
+        for args in ([], ["--include", "s/*/SKILL.md"]):
+            with self.subTest(args=args):
+                r = self.run_script(INSPECT_CLONE, root, "--home", self.tmp, *args, "--json")
+                self.assertEqual((r.code, r.err), (0, ""))
+                data = r.json()
+                self.assertEqual({PurePosixPath(s["path"]).parent.name: s["name"] for s in data["skills"]}, expected)
+                self.assertEqual({s["description"] for s in data["skills"]}, {"D."})
+                self.assertEqual((data["duplicates"], data["warnings"]), ([], []))
