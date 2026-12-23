@@ -19,6 +19,7 @@
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (BOM으로 시작하는 파일과 깨진 frontmatter의 fallback 포함)
 - frontmatter `name`을 스킬 이름으로 쓸 수 있는지 보는 `is_usable_name()`. 안내는 부르는 스크립트가 낸다.
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
+- 파일의 실제 경로가 clone 안인지 보는 `is_file_in()`. sync.py가 clone의 파일을 읽기 전에 쓴다.
 - 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`. 시간 제한(`timeout`)을 주면 초과할 때 git과 그 자식 프로세스를 모두 끝내고 `GitTimeout`(`git_ok()`는 거짓)으로 알린다. 기본은 제한 없음이다.
 - 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`

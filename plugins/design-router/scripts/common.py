@@ -70,6 +70,11 @@ def read_yaml(path: Path):
         raise ValueError(f"해석할 수 없는 값이 있음 ({type(e).__name__})") from None
 
 
+def is_file_in(path: Path, root: Path) -> bool:
+    """path가 실제 경로가 root 안인 파일인지 본다. clone의 링크가 clone 밖 파일을 가리키면 거짓이다."""
+    return path.is_file() and path.resolve().is_relative_to(root.resolve())
+
+
 def load_yaml(path: Path) -> dict | None:
     """YAML 파일을 읽어 딕셔너리를 돌려준다. 없거나 읽을 수 없으면 None이다."""
     try:
@@ -665,12 +670,21 @@ def is_usable_name(name: str) -> bool:
 
 
 def select_skill_files(root: Path, includes, excludes) -> tuple[list[Path], list[str]]:
-    """include glob 합집합에서 exclude glob 합집합을 뺀 SKILL.md를 정렬해 고른다. 경고 문구 목록도 돌려준다."""
-    included = {p for pattern in includes for p in root.glob(pattern)}
+    """include glob 합집합에서 exclude glob 합집합을 뺀 SKILL.md를 정렬해 고른다. 경고 문구 목록도 돌려준다.
+
+    폴더, 다른 이름의 파일, 깨진 링크, 실제 경로가 root 밖인 파일은 어느 glob에도 걸리지 않은 것으로 본다.
+    """
+    def skill_files(pattern: str) -> set[Path]:
+        try:
+            return {p for p in root.glob(pattern) if p.name == "SKILL.md" and is_file_in(p, root)}
+        except (ValueError, NotImplementedError):  # pathlib이 받지 않는 glob(".", "**foo" 등)
+            return set()
+
+    included = {p for pattern in includes for p in skill_files(pattern)}
     excluded = set()
     problems = []
     for pattern in excludes:
-        hits = set(root.glob(pattern))
+        hits = skill_files(pattern)
         if not hits:
             problems.append(f"exclude {pattern} 에 맞는 파일 없음")
         excluded |= hits

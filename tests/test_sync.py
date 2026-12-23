@@ -368,6 +368,20 @@ class SyncSeeAlsoTest(ScriptTestCase):
 
 
 class SyncRunTest(ScriptTestCase):
+    def test_links_out_of_the_clone_are_not_read(self):
+        """upstream이 넣은 링크로 clone 밖 파일의 내용이 인덱스에 들어가지 않게 한다."""
+        home, out = self.tmp / "home", self.tmp / "out"
+        write_files(out, {"openai.yaml": "interface:\n  default_prompt: Outside\n", "key.md": "OUT_API_KEY\n", "p.jpg": "x"})
+        make_home(home, {**META, "sources": META["sources"][:1]}, {"acme/kit": {"skills/a/SKILL.md": skill_md("a", "A.")}}, self.env)
+        skill = home / "acme" / "kit" / "skills" / "a"
+        (skill / "agents").mkdir()
+        for link, target in (("agents/openai.yaml", "openai.yaml"), ("key.md", "key.md"), ("preview.jpg", "p.jpg")):
+            (skill / link).symlink_to(out / target)
+        r = sync(home, self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        self.assertEqual(list(load_yaml(home / "index.yaml")["sources"][0]["skills"][0]),
+                         ["id", "name", "path", "category", "group", "invocation", "description"])
+
     def test_unusual_openai_yaml_is_ignored(self):
         for text in ("a: !!int ''\n", "a: !!bool x\n", "a: 2026-13-45\n", "[" * 5000):
             with self.subTest(text[:20]):

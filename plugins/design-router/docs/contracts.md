@@ -94,7 +94,7 @@ sources:
 - id: <owner>/<repo>          # 필수. clone 경로 <owner>/<repo>/와 같다.
   url: <git url>              # 필수
   branch: main                # 생략 시 main
-  include: [<glob>, ...]      # 필수. 저장소 루트 기준 SKILL.md glob
+  include: [<glob>, ...]      # 필수. 저장소 루트 기준 SKILL.md glob. SKILL.md 파일만 걸린다.
   exclude: [<glob>, ...]      # 선택. include와 같은 기준. 걸린 SKILL.md를 뺀다.
   category: <문자열>           # 선택. source의 모든 스킬에 붙일 분야
   category_from_path: <정수>   # 선택. 스킬 디렉토리 경로 segment 번호(0부터). 있으면 category 무시
@@ -295,7 +295,7 @@ clone이 아직 없는 source는 다음과 같이 처리한다.
 | 경고 | 조건 |
 |---|---|
 | `<source>: include 에 맞는 SKILL.md 없음` | include와 exclude를 적용한 결과가 비었다. |
-| `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 아무 파일에도 걸리지 않았다. |
+| `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 어느 SKILL.md에도 걸리지 않았다. 폴더만 가리키는 패턴도 해당한다. |
 | `<source>: clone 의 origin 이 meta.yaml 의 url 과 다름 (<origin>), 이 source 를 내려받는 실행에서 새 주소로 바꿈` | 내려받지 않는 source의 clone이 다른 주소에서 받은 것이다. 인덱스는 그 clone 기준으로 만든다. origin이 없는 clone은 경고하지 않는다. |
 | `<source>: git fetch 실패, 기존 clone 으로 계속 (<clone 경로>): <git 오류 원문>` | `--keep-going`에서 fetch가 실패했다. source마다 한 번 나온다. |
 | `<SKILL.md 경로>: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음` | SKILL.md에 UTF-8로 해석할 수 없는 바이트가 있다. |

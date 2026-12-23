@@ -89,6 +89,37 @@ class InspectCloneTest(ScriptTestCase):
         for line in expected:
             self.assertIn(line + "\n", human)
 
+    def test_globs_that_do_not_hit_a_skill_file(self):
+        """폴더, 다른 파일, 깨진 링크, clone 밖 파일을 가리키는 glob은 경고로 남고 나머지 스킬은 인덱싱된다."""
+        outside = self.tmp / "outside" / "SKILL.md"
+        outside.parent.mkdir()
+        outside.write_text(skill_md("outside", "Outside."), encoding="utf-8")
+        home = self.tmp / "home"
+        make_home(home, {"version": 1, "sources": []}, {SID: FILES}, self.env)
+        for name, target in (("dangling", "missing.md"), ("out", outside)):
+            (home / SID / "skills" / name).mkdir()
+            (home / SID / "skills" / name / "SKILL.md").symlink_to(target)
+        no_skill = "include 에 맞는 SKILL.md 없음"
+        for include, exclude, expected, warnings in (
+            (["skills/*"], [], 0, [no_skill]),
+            (["."], [], 0, [no_skill]),
+            (["**foo"], [], 0, [no_skill]),
+            (["skills/out/SKILL.md"], [], 0, [no_skill]),
+            (["skills/*/SKILL.md"], [], 4, []),
+            (["skills/*/SKILL.md"], ["skills/a"], 4, ["exclude skills/a 에 맞는 파일 없음"]),
+        ):
+            with self.subTest(include=include, exclude=exclude):
+                write_yaml(home / "meta.yaml", {"version": 1, "sources": [
+                    {"id": SID, "url": "u", "include": include, "exclude": exclude, "category": "ui"}]})
+                r = sync(home, self.env)
+                self.assertEqual(r.code, 0, r.err)
+                self.assertEqual(len(load_yaml(home / "index.yaml")["sources"][0]["skills"]), expected)
+                for text in warnings:
+                    self.assertIn(f"warn: {SID}: {text}", r.warnings())
+                args = [a for g in include for a in ("--include", g)] + [a for g in exclude for a in ("--exclude", g)]
+                r = self.run_script(INSPECT_CLONE, SID, "--home", home, *args, "--json")
+                self.assertEqual((r.code, r.json()["count"]), (0, expected), r.err)
+
     def test_exclude_without_include(self):
         self.assertEqual(self.inspect("--exclude", "skills/c/SKILL.md").code, 1)
 

@@ -35,8 +35,8 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_unknown_clone, is_usable_name, load_yaml,
-    locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, same_address, select_skill_files,
+    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_file_in, is_unknown_clone, is_usable_name,
+    load_yaml, locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, same_address, select_skill_files,
     warn as write_warning, write_generated_pair,
 )
 from meta_rules import meta_problem  # noqa: E402
@@ -164,8 +164,9 @@ def skill_name(home: Path, f: Path, fm: dict) -> str:
     return f.parent.name
 
 
-def openai_meta(skill_dir: Path) -> tuple[dict, dict]:
-    data = load_yaml(skill_dir / "agents" / "openai.yaml") or {}
+def openai_meta(clone: Path, skill_dir: Path) -> tuple[dict, dict]:
+    path = skill_dir / "agents" / "openai.yaml"
+    data = is_file_in(path, clone) and load_yaml(path) or {}
     iface, policy = data.get("interface"), data.get("policy")
     return (iface if isinstance(iface, dict) else {}), (policy if isinstance(policy, dict) else {})
 
@@ -239,7 +240,7 @@ def subcommands(text: str) -> list[dict]:
     return cmds
 
 
-def mentions_keys(skill_dir: Path) -> list[str]:
+def mentions_keys(clone: Path, skill_dir: Path) -> list[str]:
     keys = set()
     for dirpath, dirnames, filenames in os.walk(skill_dir):
         # 자체 SKILL.md를 가진 하위 디렉토리는 별도 스킬로 인덱싱되므로 건너뛴다.
@@ -249,7 +250,7 @@ def mentions_keys(skill_dir: Path) -> list[str]:
         )
         for name in sorted(filenames):
             f = Path(dirpath, name)
-            if f.suffix in KEY_EXTS and f.is_file():
+            if f.suffix in KEY_EXTS and is_file_in(f, clone):
                 keys.update(KEY_RE.findall(f.read_text(encoding="utf-8", errors="replace")))
     return sorted(keys)
 
@@ -273,10 +274,10 @@ def optional(value) -> str | None:
     return str(value) if value not in (None, "") else None
 
 
-def demo_file(home: Path, skill_dir: Path, name: str) -> str | None:
+def demo_file(home: Path, clone: Path, skill_dir: Path, name: str) -> str | None:
     # MengTo 일부 스킬은 demo/ 대신 스킬 디렉토리 바로 아래에 미리보기 파일을 둔다.
     for p in (skill_dir / "demo" / name, skill_dir / name):
-        if p.is_file():
+        if is_file_in(p, clone):
             return str(p.relative_to(home))
     return None
 
@@ -293,16 +294,17 @@ def group_map(meta: dict) -> dict[str, str]:
 
 
 def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
+    clone = home / src["id"]
     text = read_skill_md(home, f)
     fm = parse_frontmatter(text)
     name = skill_name(home, f, fm)
     desc = " ".join(str(fm.get("description") or "").split())
     if not desc:
         warn(f"{f.relative_to(home)}: description 없음")
-    cat = category(src, str(f.parent.relative_to(home / src["id"])))
+    cat = category(src, str(f.parent.relative_to(clone)))
     if not cat:
         warn(f"{f.relative_to(home)}: 분야 없음")
-    iface, policy = openai_meta(f.parent)
+    iface, policy = openai_meta(clone, f.parent)
     return {
         "id": f"{src['id']}/{name}",
         "name": name,
@@ -314,12 +316,12 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
         "short_description": optional(iface.get("short_description")),
         "default_prompt": optional(iface.get("default_prompt")),
         "argument_hint": optional(fm.get("argument-hint")),
-        "keywords": keywords(home / src["id"], f.parent),
+        "keywords": keywords(clone, f.parent),
         "subcommands": subcommands(text),
-        "mentions_keys": mentions_keys(f.parent),
+        "mentions_keys": mentions_keys(clone, f.parent),
         "see_also": [],  # source의 스킬 이름을 모두 알아야 하므로 index()가 채운다.
-        "preview": demo_file(home, f.parent, "preview.jpg"),
-        "demo_prompt": demo_file(home, f.parent, "PROMPT.md"),
+        "preview": demo_file(home, clone, f.parent, "preview.jpg"),
+        "demo_prompt": demo_file(home, clone, f.parent, "PROMPT.md"),
     }
 
 
