@@ -6,7 +6,7 @@
 
 예외로, 앞선 실행이 배포 사본 교체나 인덱스 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다.
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정한다.
-.distributed/ 가 있으면 사용자 모드로 보고 배포 사본과 사용자 목록을 함께 보여 준다.
+.distributed/ 가 있으면 사용자 모드로 보고 배포 사본, 사용자 목록, 사용자 설정 overrides.yaml을 함께 보여 준다.
 
 사용법:
     uv run registry_status.py [--home <path>] [--json]
@@ -28,7 +28,8 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from common import (  # noqa: E402
-    git, id_key, is_source_id, is_unknown_clone, locked_home, read_generated, read_yaml, resolve_home,
+    OVERRIDES_FILE, git, id_key, is_source_id, is_unknown_clone, locked_home, read_generated, read_overrides, read_yaml,
+    resolve_home, resolve_overrides,
 )
 
 OWNER = r"[A-Za-z0-9-]+"
@@ -112,8 +113,11 @@ def load_generated_yaml(home: Path, rel: str, problems: list[str]):
         return None
 
 
-def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict]]:
-    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다."""
+def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict], bool]:
+    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다.
+
+    셋째 값은 두 파일의 sources를 모두 읽었는가다. 거짓이면 앞의 두 값에 없는 id도 등록되어 있을 수 있다.
+    """
     meta_label, index_label = f"{prefix}meta.yaml", f"{prefix}index.yaml"
     meta = load_yaml(home, meta_label, problems)
     index = load_generated_yaml(home, index_label, problems)
@@ -147,7 +151,8 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
             continue
         skills = src.get("skills") if isinstance(src.get("skills"), list) else []
         indexed.append({"id": str(src["id"]), "commit": str(src.get("commit") or ""), "skills": skills})
-    return declared, indexed
+    complete = all(isinstance(data, dict) and isinstance(data.get("sources"), list) for data in (meta, index))
+    return declared, indexed, complete
 
 
 def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dict:
@@ -170,15 +175,31 @@ def subfolders(folder: Path, problems: list[str]) -> list[Path]:
         return []
 
 
+def read_settings(home: Path, mode: str, source_ids, skill_ids, complete: bool, problems: list[str]) -> dict | None:
+    """사용자 설정을 등록된 id에 맞추어 나눈다. 작성자 모드는 None이다. complete는 등록 목록을 모두 읽었는가다."""
+    if mode != "user":
+        return None
+    found = resolve_overrides(read_overrides(home, mode), source_ids, skill_ids)
+    if found.problem:
+        problems.append(f"{OVERRIDES_FILE} 을 적용하지 않음: {found.problem}")
+    if complete:
+        problems += [f"{OVERRIDES_FILE}: 등록 목록에 없는 id {i}" for i in found.unknown]
+    elif found.unknown:
+        problems.append(f"{OVERRIDES_FILE}: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id {len(found.unknown)}개")
+    return {"disabled_sources": found.disabled_sources, "disabled_skills": found.disabled_skills,
+            "priority": found.priority, "usage_log": found.usage_log}
+
+
 def status(home: Path) -> dict:
     problems: list[str] = []
     dist_declared: dict[str, dict] = {}
     dist_indexed: list[dict] = []
+    dist_complete = True
     # 읽는 동안 다른 프로세스가 배포 사본을 교체하면 두 사본의 파일이 섞이므로 한 잠금 안에서 읽는다.
     with locked_home(home) as mode:
-        declared, indexed = read_list(home, "", problems)
+        declared, indexed, complete = read_list(home, "", problems)
         if mode == "user":
-            dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
+            dist_declared, dist_indexed, dist_complete = read_list(home, ".distributed/", problems)
     local_registry = "local" if mode == "user" else "distributed"
     dist_keys = set(dist_declared) | {id_key(s["id"]) for s in dist_indexed}
 
@@ -232,6 +253,7 @@ def status(home: Path) -> dict:
         for d in subfolders(owner, problems)
         if is_unknown_clone(d, known)
     )
+    overrides = read_settings(home, mode, known, map(str, seen), complete and dist_complete, problems)
     return {
         "home": str(home),
         "mode": mode,
@@ -247,6 +269,7 @@ def status(home: Path) -> dict:
         "pending_add": pending_add,
         "pending_remove": sorted(pending_remove, key=lambda e: e["id"].lower()),
         "orphan_clones": orphans,
+        "overrides": overrides,
         "problems": problems,
     }
 
@@ -281,6 +304,13 @@ def print_human(s: dict) -> None:
     where = "배포 사본과 사용자 목록" if s["mode"] == "user" else "meta.yaml, index.yaml"
     print(f"[등록되지 않은 clone] {where} 어디에도 없음")
     print("\n".join(s["orphan_clones"]) or "없음")
+    o = s["overrides"]
+    if o and any(o.values()):
+        print("[사용자 설정] 위 수치에는 끈 스킬도 포함")
+        print(f"끈 source: {', '.join(o['disabled_sources']) or '없음'}")
+        print(f"끈 스킬: {', '.join(o['disabled_skills']) or '없음'}")
+        print(f"우선순위: {', '.join(f'{i}={n}' for i, n in o['priority'].items()) or '없음'}")
+        print(f"사용 기록: {'켜짐' if o['usage_log'] else '꺼짐'}")
     print("[문제]")
     print("\n".join(s["problems"]) or "없음")
 
