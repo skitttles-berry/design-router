@@ -30,7 +30,7 @@
 
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 각 도구의 캐시로 복사된다. 스킬은 스크립트와 규칙 문서를 SKILL.md 위치 기준의 상대 경로(`../../scripts/`, `../../docs/`)로 찾는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 등록 목록, 인덱스, clone은 데이터 폴더에 둔다.
-- 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `meta_edit.py`, `partial_clone.py`)이며 PEP 723 헤더가 없다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
+- 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)이며 PEP 723 헤더가 없다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
 - 스킬은 규칙 문서 전체가 아니라 필요한 절만 절 제목으로 가리켜 읽는다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다. 플러그인 `docs/`의 절 제목을 바꾸거나 절을 옮기면, 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 자동 테스트 `tests/test_doc_references.py`가 가리킨 절이 실제로 있는지 확인한다.
 - 스킬이 실행 중에 읽는 규칙은 플러그인 `docs/`에만 둔다. 저장소의 `docs/`는 같은 내용을 적지 않고 그 위치를 가리킨다. 스킬 본문은 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 실행 중에 읽지 않는다.
 - 두 정의 파일(`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`)의 이름, 설명, 저장소 주소는 같게 둔다(Codex 정의 파일은 저장소 주소를 `interface.websiteURL`에 적는다). `version`은 적지 않는다.
