@@ -10,7 +10,7 @@
 
 ## 결정성
 
-- 입력(meta.yaml, clone 상태)이 같으면 두 생성 파일의 바이트가 같아야 한다. 위반 여부는 두 번 연속 실행한 뒤 해시를 비교해 판단한다.
+- 입력(meta.yaml, clone 상태, 받아들인 커밋을 적은 기존 index.yaml)이 같으면 두 생성 파일의 바이트가 같아야 한다. 위반 여부는 두 번 연속 실행한 뒤 해시를 비교해 판단한다.
 - 파일 시스템 순회(`glob`, `os.walk`) 결과는 반드시 정렬해서 쓴다. 집합이나 사전의 순서에 출력이 의존하면 안 된다.
 - 시각, 난수, 실행 환경 경로를 생성 파일에 넣지 않는다.
 
@@ -30,7 +30,7 @@
 
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 각 도구의 캐시로 복사된다. 스킬은 스크립트와 규칙 문서를 SKILL.md 위치 기준의 상대 경로(`../../scripts/`, `../../docs/`)로 찾는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 등록 목록, 인덱스, clone은 데이터 폴더에 둔다.
-- 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)이며 PEP 723 헤더가 없다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
+- 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)이며 PEP 723 헤더가 없다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
 - 스킬은 규칙 문서 전체가 아니라 필요한 절만 절 제목으로 가리켜 읽는다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다. 플러그인 `docs/`의 절 제목을 바꾸거나 절을 옮기면, 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 자동 테스트 `tests/test_doc_references.py`가 가리킨 절이 실제로 있는지 확인한다.
 - 라우터가 시작할 때 읽는 분량은 38,000자를 넘지 않는다. 재는 대상은 `docs/tracking/decisions/0038-read-by-stage.md`에 있고 같은 테스트가 확인한다. 해당할 때만 쓰거나 나중 단계에서 쓰는 절차는 `using-design-skills`의 `references/`에 두고, 그 단계를 시작하는 곳에서 가리킨다.
 - 스킬이 실행 중에 읽는 규칙은 플러그인 `docs/`에만 둔다. 저장소의 `docs/`는 같은 내용을 적지 않고 그 위치를 가리킨다. 스킬 본문은 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 실행 중에 읽지 않는다.
@@ -39,7 +39,7 @@
 ## 경고와 종료 코드
 
 - 경고 목록과 종료 코드의 계약은 `plugins/design-router/docs/contracts.md`에 있다. managing-design-skills가 실행 중에 이 계약을 읽고 따른다.
-- 디버깅용 `print`를 남기지 않는다. sync.py의 stdout 출력은 source별 집계와 총계뿐이다.
+- 디버깅용 `print`를 남기지 않는다. sync.py의 stdout 출력은 source별 집계와 총계, 또는 `--report`와 `--check`의 JSON뿐이다.
 
 ## 검증 기준
 
@@ -66,7 +66,7 @@
 ## clone 미러
 
 - `repo/<owner>/<repo>/`는 git에서 추적하지 않는다(`.gitignore`의 `/repo/*/`).
-- clone 안의 파일을 고치지 않는다. sync가 `reset --hard FETCH_HEAD`로 덮어쓴다.
+- clone 안의 파일을 고치지 않는다. sync가 `reset --hard`로 덮어쓴다. 새 커밋은 sync가 검사한 뒤에 적용하므로 clone 폴더에서 `git pull`을 직접 실행하지 않는다.
 - meta.yaml에서 source를 빼도 clone은 자동 삭제되지 않는다. 필요하면 직접 지운다.
 - `repo/`에 일부 clone(스킬 폴더만 펼친 clone)과 `.distributed/`를 만들지 않는다. 일부 clone은 sync가 스킬 수를 줄여 기록하게 하고, `.distributed/`는 `repo/`를 사용자 모드로 바꾼다.
 

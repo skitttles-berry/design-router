@@ -7,6 +7,7 @@
 import fcntl
 import json
 import os
+import reprlib
 import shutil
 import signal
 import stat
@@ -60,10 +61,27 @@ def _warn_once(message: str) -> None:
     warn(message)
 
 
-def parse_yaml(text: str):
+class CloneLoader(yaml.SafeLoader):
+    """clone의 YAML을 읽는다. <<로 합치는 표기는 몇 줄만으로 값을 끝없이 늘려 검사를 멈추게 할 수 있으므로 버린다."""
+
+    def flatten_mapping(self, node):
+        node.value = [(k, v) for k, v in node.value if k.tag != "tag:yaml.org,2002:merge"]
+        super().flatten_mapping(node)
+
+
+_SHORT = reprlib.Repr()
+_SHORT.maxlevel, _SHORT.maxlist, _SHORT.maxdict, _SHORT.maxstring = 2, 20, 20, 200
+
+
+def as_line(value) -> str:
+    """clone의 YAML에서 읽은 값을 글로 바꾼다. 별칭으로 겹친 목록은 몇백 바이트로도 수백 MB로 펼쳐지므로 앞부분만 적는다."""
+    return _SHORT.repr(value) if isinstance(value, (list, dict)) else str(value)
+
+
+def parse_yaml(text: str, loader=yaml.SafeLoader):
     """YAML 원문을 해석한다. 해석하지 못하면 언제나 yaml.YAMLError나 ValueError를 낸다."""
     try:
-        return yaml.safe_load(text)
+        return yaml.load(text, loader)
     except (AttributeError, LookupError, RecursionError) as e:
         # PyYAML이 자신의 오류로 바꾸지 않는 경우다(태그에 맞지 않는 값, 지나치게 깊은 구조).
         raise ValueError(f"해석할 수 없는 값이 있음 ({type(e).__name__})") from None
@@ -79,10 +97,10 @@ def is_file_in(path: Path, root: Path) -> bool:
     return path.is_file() and path.resolve().is_relative_to(root.resolve())
 
 
-def load_yaml(path: Path) -> dict | None:
+def load_yaml(path: Path, loader=yaml.SafeLoader) -> dict | None:
     """YAML 파일을 읽어 딕셔너리를 돌려준다. 없거나 읽을 수 없으면 None이다."""
     try:
-        data = read_yaml(path)
+        data = parse_yaml(path.read_text(encoding="utf-8"), loader)
     except (OSError, ValueError, yaml.YAMLError):
         return None
     return data if isinstance(data, dict) else None
@@ -650,7 +668,7 @@ def parse_frontmatter(text: str) -> dict:
     if end == -1:
         return {}
     try:
-        data = parse_yaml(text[3:end])
+        data = parse_yaml(text[3:end], CloneLoader)
     except (ValueError, yaml.YAMLError):
         # 따옴표 없는 콜론 등으로 YAML이 깨졌거나 PyYAML이 바꾸지 못하는 값(없는 날짜 등)이 있는 frontmatter:
         # key: value 한 줄씩 읽는다.
@@ -768,6 +786,29 @@ def git(*args: str, cwd: Path | None = None, timeout: float | None = None) -> st
     done = _run_git(args, cwd, timeout, text=True)
     done.check_returncode()
     return done.stdout.strip()
+
+
+def ignore_attributes(clone: Path) -> None:
+    """clone을 풀 때 저장소의 .gitattributes가 파일 내용을 바꾸지 못하게 한다.
+
+    줄바꿈, 인코딩, filter(LFS 포함) 변환을 끄지 않으면 검사한 내용과 작업 트리의 내용이 달라질 수 있다.
+    .git/info/attributes는 저장소 안의 어떤 속성 파일보다 우선한다.
+    """
+    info = clone / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("* -text !eol !filter !ident !working-tree-encoding\n", encoding="utf-8")
+    # git은 파일의 시각과 크기가 index의 기록과 같으면 다시 쓰지 않으므로, 앞서 .gitattributes를 적용해 풀어 둔 내용이 남는다.
+    # index의 시각을 과거로 돌려 모든 파일의 내용을 비교하게 한다.
+    index = clone / ".git" / "index"
+    if index.exists():
+        os.utime(index, (1, 1))
+
+
+def unpack(clone: Path, commit: str) -> None:
+    """clone의 HEAD와 추적 파일을 commit의 내용 그대로 맞춘다. 로컬 변경은 버린다."""
+    ignore_attributes(clone)
+    # .git이 손상된 clone에서 git이 상위 폴더의 저장소를 바꾸지 않게 한다. fsmonitor가 켜져 있으면 git이 파일의 내용을 비교하지 않는다.
+    git("--git-dir=.git", "-c", "core.fsmonitor=false", "reset", "--hard", commit, cwd=clone)
 
 
 def git_error(e: subprocess.CalledProcessError) -> str:

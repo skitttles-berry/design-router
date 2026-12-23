@@ -2,7 +2,7 @@
 
 ## 개요
 
-여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하고, 디자인 요청을 등록 스킬로 라우팅하는 Claude Code, Codex 겸용 플러그인 `design-router`다. 서버나 네트워크 서비스가 없다. 플러그인 폴더 `plugins/design-router/`에 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서가 있다. Python 스크립트 `plugins/design-router/scripts/sync.py`가 데이터 폴더의 선언 파일 `meta.yaml`을 읽어 상세 인덱스 `index.yaml`과 라우팅용 축약 인덱스 `routes.yaml`을 생성한다. 데이터 폴더는 `--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정하며, 작성자의 데이터 폴더(배포 목록 원본)는 이 저장소의 `repo/`다. `.distributed/`가 있는 데이터 폴더는 다른 설치자의 사용자 모드 폴더이고, `plugins/design-router/scripts/data_home.py`가 준비, 배포 사본 갱신, 필요 시 내려받기, 사용 기록을 맡는다. 사용자 모드의 설정 파일 `overrides.yaml`로 스킬을 끄거나 우선순위를 바꾼다. source의 추가, 제거, 최신화와 사용자 설정은 스킬 `managing-design-skills`가, 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 일은 라우터 스킬 `using-design-skills`가 맡는다. 두 스킬은 Claude Code에서 `/design-router:<스킬 이름>`, Codex에서 `$design-router:<스킬 이름>`으로 부른다.
+여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하고, 디자인 요청을 등록 스킬로 라우팅하는 Claude Code, Codex 겸용 플러그인 `design-router`다. 서버나 네트워크 서비스가 없다. 플러그인 폴더 `plugins/design-router/`에 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서가 있다. Python 스크립트 `plugins/design-router/scripts/sync.py`가 데이터 폴더의 선언 파일 `meta.yaml`을 읽어 상세 인덱스 `index.yaml`과 라우팅용 축약 인덱스 `routes.yaml`을 생성한다. 데이터 폴더는 `--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정하며, 작성자의 데이터 폴더(배포 목록 원본)는 이 저장소의 `repo/`다. `.distributed/`가 있는 데이터 폴더는 다른 설치자의 사용자 모드 폴더이고, `plugins/design-router/scripts/data_home.py`가 준비, 배포 사본 갱신, 필요 시 내려받기, 사용 기록을 맡는다. 사용자 모드의 설정 파일 `overrides.yaml`로 스킬을 끄거나 우선순위를 바꾼다. source의 추가, 제거, 최신화와 사용자 설정은 스킬 `managing-design-skills`가, 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 일은 라우터 스킬 `using-design-skills`가 맡는다. 추가하거나 최신화할 때 새로 받은 커밋은 공용 모듈 `skill_scan.py`로 악성 신호를 검사한 뒤에 적용한다. 두 스킬은 Claude Code에서 `/design-router:<스킬 이름>`, Codex에서 `$design-router:<스킬 이름>`으로 부른다.
 
 ## 프로젝트 구조
 
@@ -42,6 +42,7 @@ design-router/
 │   │   ├── meta_edit.py          ← 공용 모듈: meta.yaml 줄 단위 편집
 │   │   ├── partial_clone.py      ← 공용 모듈: 일부 clone 준비
 │   │   ├── doctor.py             ← 공용 모듈: 점검 항목
+│   │   ├── skill_scan.py         ← 공용 모듈: 악성 신호 검사 규칙과 판정
 │   │   └── AGENTS.md             ← 스크립트의 범위, 불변 조건, 테스트 기준
 │   └── docs/                     ← 실행 중에 읽는 규칙 문서
 │       ├── business-rules.md     ← 수집, 분야, 자동 호출, 요약, 우선순위, 데이터 폴더 모드 규칙
@@ -58,7 +59,7 @@ design-router/
 ## 반드시 지킬 규칙
 
 - `repo/index.yaml`과 `repo/routes.yaml`은 손으로 고치지 않는다. `uv run plugins/design-router/scripts/sync.py --home repo`만 이 두 파일을 기록한다.
-- `repo/<owner>/<repo>/` clone은 수정하지 않는다. upstream 미러이며 sync가 `reset --hard`로 로컬 변경을 덮어쓴다.
+- `repo/<owner>/<repo>/` clone은 수정하지 않는다. upstream 미러이며 sync가 `reset --hard`로 로컬 변경을 덮어쓴다. clone에서 `git pull`을 직접 실행하지 않는다. 새 커밋은 sync가 악성 신호를 검사한 뒤에만 적용한다.
 - 입력이 같으면 sync 출력은 바이트 단위로 같아야 한다. 파일 시스템 순회 결과는 반드시 정렬한다.
 - 의존성은 PEP 723 인라인 `pyyaml>=6` 하나만 쓴다. 테스트는 표준 라이브러리만 쓴다.
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 복사된다. 스킬은 실행 중에 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 읽지 않는다.
@@ -73,6 +74,7 @@ design-router/
 - `data_home.py`나 데이터 폴더 구성을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "데이터 폴더", "CLI: data_home.py", `plugins/design-router/docs/business-rules.md`의 데이터 폴더 모드 규칙
 - 사용자 설정이나 사용 기록을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "overrides.yaml (사용자 설정)", `plugins/design-router/docs/security.md`의 라우터 쓰기 범위. 두 기능은 사용자 모드에서만 동작한다.
 - source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-design-skills` 스킬을 쓴다. 손으로 고칠 때는 `plugins/design-router/docs/engineering-notes.md`의 배포용 사본 함정, `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴, `docs/operations.md`를 본다.
+- 악성 검사를 고칠 때: `plugins/design-router/docs/security.md`의 "악성 스킬 검사", `plugins/design-router/docs/contracts.md`의 "CLI: sync.py"(커밋 검사), `plugins/design-router/skills/managing-design-skills/references/scan.md`. 규칙은 `skill_scan.py`에만 둔다.
 - 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 두고 스크립트끼리는 import하지 않는다. import 전에 `__pycache__`를 막는 순서를 지킨다.
 - 스킬이나 플러그인 `docs/`를 고칠 때: 스킬은 규칙 문서를 절 제목으로 가리켜 필요한 절만 읽는다. 절 제목을 바꾸거나 절을 옮기면 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다.
 - `managing-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/managing-design-skills/SKILL.md`, 같은 폴더의 `references/`

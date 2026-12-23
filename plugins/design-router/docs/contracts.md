@@ -239,43 +239,81 @@ skills:
 
 | 호출 | 동작 |
 |---|---|
-| `uv run <플러그인>/scripts/sync.py [--home <데이터 폴더>]` | 모든 source를 clone 또는 fetch한 뒤 두 인덱스를 다시 쓴다. |
+| `uv run <플러그인>/scripts/sync.py [--home <데이터 폴더>]` | 모든 source를 clone 또는 fetch하고, 받아들인 적 없는 커밋을 검사해 적용한 뒤(아래 "커밋 검사") 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --offline [--home <데이터 폴더>]` | 네트워크 접근 없이 기존 clone으로 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --source <id> [--source <id> ...] [--home <데이터 폴더>]` | 지정한 source만 clone 또는 fetch하고, 나머지는 기존 clone으로 인덱싱해 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고>] [--home <데이터 폴더>]` | 위와 같이 두 인덱스를 다시 쓰고, 최신화 판정 자료(아래 "최신화 보고")를 stdout에 JSON으로 낸다. |
+| `uv run <플러그인>/scripts/sync.py --check [--source <id> ...] [--keep-going] [--home <데이터 폴더>]` | clone 또는 fetch한 새 커밋을 검사만 하고 결과(아래 "커밋 검사")를 stdout에 JSON으로 낸다. 새 커밋을 적용하지 않고 두 인덱스를 쓰지 않는다. |
+| `uv run <플러그인>/scripts/sync.py --offline --accept <id>@<커밋> [--accept-stops <id>@<커밋>] [--report ...] [--home <데이터 폴더>]` | 앞서 받아 검토한 커밋을 적용하고 두 인덱스를 다시 쓴다. |
 
-`--source`와 `--keep-going`은 서로, 그리고 `--report`와 함께 쓸 수 있다.
+`--source`와 `--keep-going`은 서로, 그리고 `--report`나 `--check`와 함께 쓸 수 있다.
 
 | 옵션 | 동작 |
 |---|---|
 | `--source <id>` (여러 번 가능) | 지정한 source만 내려받는다. id는 대소문자를 무시한다. `meta.yaml`에 없는 id가 하나라도 있으면 아무것도 내려받지 않고 종료 코드 1로 끝낸다. `--offline`과 함께 쓰면 사용법 오류(종료 코드 2)다. |
-| `--keep-going` | 기존 clone이 있는 source의 fetch가 실패하면 중단하지 않고 경고를 낸 뒤 그 clone으로 계속한다. 하나라도 실패했으면 두 인덱스를 기록한 뒤 종료 코드 4로 끝낸다. `--offline`과 함께 쓸 수 있고 이때는 효과가 없다. |
+| `--keep-going` | 내려받는 source 가운데 기존 clone이 있는 source의 fetch가 실패하거나, 새 커밋이 검사에 걸리면(정지 신호가 있거나 검사를 끝내지 못함) 중단하지 않고 경고를 낸 뒤 이전 상태로 계속한다. 하나라도 그랬으면 두 인덱스를 기록한 뒤 종료 코드 4로 끝낸다. 인덱스에 커밋이 기록되지 않았거나 그 커밋을 받을 수 없는 source는 돌아갈 상태가 없으므로 검사에 걸리면 종료 코드 1이다. `--offline`과 함께 쓸 수 있고 이때는 효과가 없다. |
+| `--check` | 새 커밋을 적용하지 않고 검사 결과만 낸다. clone은 인덱스에 기록된 커밋에 맞춰지고, 그 커밋이 없거나 받을 수 없으면 받은 그대로 남는다(`base`가 `null`). `--offline`, `--report`와 함께 쓰면 사용법 오류(종료 코드 2)다. |
+| `--accept <id>@<커밋>` (여러 번 가능) | 그 source에 이 커밋을 적용한다. 검토를 마쳤다는 뜻이므로 검토 단서의 경고를 내지 않는다. 정지 신호가 있으면 적용하지 않는다. 커밋은 id 전체를 적는다. `--offline` 없이 쓰면 사용법 오류(종료 코드 2)다. |
+| `--accept-stops <id>@<커밋>` (여러 번 가능) | `--accept`와 같고, 정지 신호가 있어도 적용한다. 사용자가 그 신호를 보고 받아들였을 때만 쓴다. |
 
 clone이 아직 없는 source는 다음과 같이 처리한다.
 
-- 내려받는 source(`--source`로 지정한 source, `--source`가 없으면 모든 source)이면 새로 clone한다. 이 clone이 실패하면 `--keep-going`이어도 종료 코드 1이다.
-- 내려받지 않는 source(`--offline`의 모든 source, `--source`로 지정하지 않은 source)이면 `clone 없음` 오류와 종료 코드 1로 끝내고 두 인덱스를 쓰지 않는다. source는 `meta.yaml` 순서로 처리하므로, 앞에 있는 지정한 source의 clone은 이미 최신화되었을 수 있다. 문구의 `--offline 없이 실행하면 내려받음`은 `--source` 없이 실행하거나 그 source도 `--source`로 지정하라는 뜻으로 읽는다.
+- 내려받는 source(`--source`로 지정한 source, `--source`가 없으면 모든 source)이면 새로 clone한다. 인덱스에 기록된 커밋이 있으면 그 커밋도 받아 비교 기준으로 쓴다. 이 clone이 실패하면 `--keep-going`이어도 종료 코드 1이다.
+- 내려받지 않는 source(`--offline`의 모든 source, `--source`로 지정하지 않은 source)이면 `clone 없음` 오류와 종료 코드 1로 끝내고 두 인덱스를 쓰지 않는다. 새 커밋은 모든 source의 확인이 끝난 뒤에 적용하므로 이때 clone은 이전 상태다. 문구의 `--offline 없이 실행하면 내려받음`은 `--source` 없이 실행하거나 그 source도 `--source`로 지정하라는 뜻으로 읽는다.
 
-그 밖의 동작은 다음과 같다.
+### 커밋 검사
 
+sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 없이 적용하거나 인덱싱하지 않는다. 검사는 커밋을 git 객체로만 읽으며, 그 결과로 적용할 커밋이 정해진 뒤에 작업 트리에 푼다.
+
+- **받아들인 커밋**: 데이터 폴더의 `index.yaml`에 source의 `commit`으로 기록된 커밋이다. 다시 검사하지 않는다. `--report --against`로 준 인덱스에 기록된 커밋도 같다. `index.yaml`이 없거나 읽을 수 없으면 기록이 없는 것으로 보고 모든 파일을 검사한다.
+- **검사하는 커밋**: 내려받은 새 커밋, `--accept`나 `--accept-stops`로 지정한 커밋, 내려받지 않는 source에서 clone의 HEAD가 기록된 커밋과 다를 때의 그 HEAD(clone 폴더에서 직접 `git pull`한 경우 등)다. 기록된 커밋이 clone에 있으면 그 커밋과 경로, 모드, 내용이 모두 같은 파일은 건너뛴다.
+- **정지 신호**가 하나라도 있으면 적용하지 않는다. `--accept-stops`로 지정한 커밋만 예외다.
+- **검토 단서**는 적용을 막지 않는다. `--accept` 없이 적용하면 경고 한 줄을 낸다. 사람이 옵션 없이 직접 실행한 sync는 스크립트 검사만 거치며 에이전트의 의미 검토를 거치지 않는다.
+- 내려받는 source의 clone은 먼저 기록된 커밋에 맞춘다. 검사나 적용이 실패하면 어떤 source에도 새 커밋을 남기지 않으며, 이미 푼 clone도 기록된 커밋으로 되돌린다. 예외는 둘이다. 기록된 커밋이 없거나 받을 수 없는 source는 돌아갈 상태가 없어 받은 그대로 남는다. 생성 파일을 쓰지 못하면 clone은 새 커밋에 남고, 다음 실행이 그 커밋을 다시 검사한다.
+- 커밋의 내용만 인덱싱한다. 내려받지 않는 source도 추적 파일이 HEAD와 다르면(직접 고친 파일, 풀지 않은 clone) HEAD의 내용으로 다시 푼다. 커밋에 없는 SKILL.md(직접 만든 파일, 서브모듈 안의 파일)는 경고를 내고 건너뛰고, `agents/openai.yaml`, 매니페스트, 데모 파일처럼 함께 읽는 파일도 커밋에 있는 것만 읽는다. 저장소 안의 링크를 거친 파일은 링크가 가리키는 실제 파일이 커밋에 있으면 읽는다.
+- 작업 트리에 풀 때 저장소의 `.gitattributes`는 적용하지 않는다(clone의 `.git/info/attributes`에 끄는 설정을 쓴다). 줄바꿈, 인코딩, filter(LFS 포함) 변환을 거치면 검사한 내용과 풀린 내용이 달라지기 때문이다. 전에 변환을 거쳐 풀린 파일도 다시 쓴다. LFS로 관리하는 파일은 포인터 글로 남는다.
+
+`--check`의 stdout JSON이다.
+
+| 키 | 값 |
+|---|---|
+| `sources` | 받아들인 적 없는 커밋이 있는 source만, `meta.yaml` 순서로. 항목은 `id`와 아래 검사 결과의 키다. |
+| `failed_sources` | `--keep-going`에서 받지 못했거나 검사를 끝내지 못한 source의 id 목록. 비어 있지 않으면 종료 코드가 4다. 정지 신호가 있는 source는 여기에 넣지 않고 `sources`에 싣는다. |
+
+검사 결과의 키다. `scan_clone.py`도 같은 키를 쓴다.
+
+| 키 | 값 |
+|---|---|
+| `commit` | 검사한 커밋 id |
+| `base` | 비교한 커밋 id. 모든 파일을 검사했으면 `null` |
+| `text_files`, `media_files` | 검사한 글 파일 수, 이미지와 글꼴 등 미디어 파일 수. 미디어 파일은 안에 든 읽을 수 있는 글만 검사한다. |
+| `scripts` | 검사한 파일 가운데 실행할 수 있는 것의 경로, 정렬한 목록 |
+| `findings` | 걸린 곳의 목록. 정지 신호가 먼저다. 항목은 `level`(`stop`, `review`), `rule`(규칙 이름), `path`(내용이 같은 파일이 여럿이면 처음 것), `line`(파일 자체가 신호이면 `null`), `excerpt`(최대 160자, 보이지 않는 문자는 번호로 바꿈), `count`(그 파일에서 걸린 횟수), `copies`(내용이 같은 파일 수)다. |
+| `omitted` | 규칙마다 `findings`에 싣지 않은 검토 단서 수. 규칙마다 앞의 20건만 싣는다. 정지 신호는 모두 싣는다. |
+
+규칙의 목록과 조건은 `skill_scan.py`에만 둔다. 같은 커밋과 같은 기준이면 결과가 같다.
+
+### 그 밖의 동작
+
+- UTF-8로 쓸 수 없는 문자(짝이 맞지 않는 surrogate)는 대체 문자로 바꾸어 기록한다. YAML에 `\ud83c\udfa8`처럼 나누어 적은 이모지는 원래 글자로 기록한다.
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 인덱싱하는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다. 다만 중단된 배포 사본 교체가 남아 있으면 이전 사본을 `.distributed/`로 되돌린 뒤 읽는다(위 "데이터 폴더").
 - 배포 사본에서는 `meta.yaml`만 읽으며, 미등록 clone과 그룹 차이의 경고에 쓴다. 이때만 데이터 폴더 잠금을 잡고, git을 실행하는 동안에는 잡지 않는다. 그 파일을 읽을 수 없거나 형식이 달라도 오류로 끝내지 않는다. 알아볼 수 없는 source는 배포 사본에 없는 것으로 본다.
 - 내려받거나 쓰기 전에 `meta.yaml` 전체를 확인한다(위 "meta.yaml (입력)"). 문제가 있으면 git을 실행하지 않는다.
 - 기존 clone을 내려받을 때 origin이 `meta.yaml`의 `url`과 다르면(origin이 없는 경우도 포함) origin을 그 `url`로 바꾼 뒤 받는다. 끝의 `/`와 `.git`만 다른 주소는 같은 주소로 본다.
 - clone에서 실행하는 git은 그 clone의 `.git`만 쓴다. `.git`이 없거나 손상되었으면 상위 폴더의 저장소를 찾지 않고 git 실패로 처리한다.
 - clone의 텍스트 파일에서 UTF-8로 해석할 수 없는 바이트는 대체 문자(U+FFFD)로 읽는다. SKILL.md이면 경고를 낸다. `agents/openai.yaml`이면 YAML 오류와 같이 파일이 없는 것으로 처리한다.
-- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
+- stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`나 `--check`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 두 생성 파일의 내용, 기존 파일 사본과 복구 기록을 데이터 폴더 안 임시 폴더에 준비한다. sync와 지원 reader는 데이터 폴더의 디렉터리 잠금을 공유한다. 쓰기 오류나 프로세스 종료가 기록 도중 발생하면 다음 지원 reader가 기존 파일 쌍을 복원한 뒤 반환한다. 동시에 시작한 지원 reader는 잠금이 풀릴 때까지 기다린다. 완료 기록이 남아 있으면 새 파일 쌍을 유지하고 임시 자료를 정리한다. 기존 출력 파일의 심볼릭 링크와 권한은 유지한다.
 - 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 같은 잠금 안에서 디렉터리 전체를 교체하므로 reader는 한 사본의 두 파일을 읽는다.
-- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. `--keep-going`의 fetch 실패가 아니면 git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. `--keep-going`의 fetch 실패와 검사에 걸린 경우가 아니면 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
-| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류), 형식이 "meta.yaml (입력)"의 규칙에 맞지 않거나, `--source`로 지정한 id가 `meta.yaml`에 없거나, 내려받지 않는 source의 clone이 없거나, git 명령(clone, config, fetch, reset, rev-parse)이 실패했거나(`--keep-going`의 fetch 실패는 제외), `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
-| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`, `--offline`과 함께 쓴 `--source`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
-| 4 | `--keep-going`으로 실행했고 source 하나 이상을 최신화하지 못했다. 두 인덱스는 그 source의 기존 clone 기준으로 기록했다. stdout은 종료 코드 0일 때와 같다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류), 형식이 "meta.yaml (입력)"의 규칙에 맞지 않거나, `--source`로 지정한 id가 `meta.yaml`에 없거나, 내려받지 않는 source의 clone이 없거나, 적용할 커밋에 정지 신호가 있거나 검사를 끝내지 못했거나(`--keep-going`으로 넘어간 경우는 제외), `--accept`나 `--accept-stops`의 값이 맞지 않거나 그 커밋이 clone에 없거나, git 명령(clone, config, fetch, reset, rev-parse, status, ls-tree)이 실패했거나(`--keep-going`의 fetch 실패는 제외), `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`, `--offline`과 함께 쓴 `--source`, `--offline`이나 `--report`와 함께 쓴 `--check`, `--offline` 없이 쓴 `--accept`나 `--accept-stops`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+| 4 | `--keep-going`으로 실행했고 source 하나 이상을 최신화하지 못했다. 두 인덱스는 그 source의 이전 상태 기준으로 기록했다(`--check`이면 쓰지 않았다). stdout은 종료 코드 0일 때와 같다. |
 
 - stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
 
@@ -285,7 +323,12 @@ clone이 아직 없는 source는 다음과 같이 처리한다.
 | `meta.yaml 의 <문제> (<경로>)`, `meta.yaml 의 <문제> (<경로>): <이유>` | 형식이 규칙에 맞지 않는다. 문구와 조건은 위 "meta.yaml (입력)"의 표에 있다. |
 | `--source <id> 가 meta.yaml 에 없음 (<경로>)` | `--source`로 지정한 id가 없다. 여럿이면 처음 지정한 하나를 적는다. 아무것도 내려받지 않았다. |
 | `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | 내려받지 않는 source(`--offline`이거나 `--source`로 지정하지 않음)의 clone 폴더가 없다. |
-| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, config(origin 주소 변경), fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+| `<source>: 커밋 <id> 에 악성으로 의심되는 정지 신호 <n>건이 있어 적용하지 않음: <규칙> <경로>:<줄>, ...` | 적용할 커밋이 검사에 걸렸다. 앞의 다섯 건을 적고 더 있으면 ` 외 <k>건`을 붙인다. |
+| `<source>: 커밋 <id> 의 악성 신호 검사를 끝내지 못해 적용하지 않음 (<clone 경로>): <원인>` | git 객체를 읽지 못했거나, 파일 내용이 clone에 없거나, 커밋의 파일 목록이 너무 크다. |
+| `<source>: 커밋 <id> 이 clone 에 없음 (<clone 경로>), --check 로 먼저 받아야 함` | `--accept`나 `--accept-stops`로 지정한 커밋을 아직 받지 않았다. |
+| `--accept <값> 는 meta.yaml 에 있는 <id>@<커밋 id 전체> 가 아님` | id가 등록되지 않았거나 커밋 id가 전체 길이의 16진수가 아니다. `--accept-stops`도 같다. |
+| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, config(origin 주소 변경), fetch, reset, rev-parse, status다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+| `<source>: 커밋의 파일 목록을 읽을 수 없음 (<clone 경로>): <원인>` | 인덱싱할 clone에서 `git ls-tree`가 실패했거나, 커밋의 파일 목록이 32MB를 넘거나, 폴더가 너무 깊다. |
 | `비교할 인덱스를 읽을 수 없음 (<경로>): <원인>`, `비교할 인덱스의 최상위가 매핑이 아님 (<경로>)` | `--against`로 준 파일을 읽을 수 없다. |
 | `앞선 보고를 읽을 수 없음 (<경로>): <원인>` | `--baseline`으로 준 파일이 JSON이 아니거나 `baseline_warnings` 목록이 없다. |
 | `인덱스 기록 준비 실패 (<경로>): <원인>`, `인덱스 기록 실패 (<경로>): <원인>` | 임시 파일이나 기존 파일을 읽거나 쓸 수 없다. 복구에도 실패하면 해당 경로와 임시 폴더를 함께 알린다. |
@@ -298,6 +341,9 @@ clone이 아직 없는 source는 다음과 같이 처리한다.
 | `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 어느 SKILL.md에도 걸리지 않았다. 폴더만 가리키는 패턴도 해당한다. |
 | `<source>: clone 의 origin 이 meta.yaml 의 url 과 다름 (<origin>), 이 source 를 내려받는 실행에서 새 주소로 바꿈` | 내려받지 않는 source의 clone이 다른 주소에서 받은 것이다. 인덱스는 그 clone 기준으로 만든다. origin이 없는 clone은 경고하지 않는다. |
 | `<source>: git fetch 실패, 기존 clone 으로 계속 (<clone 경로>): <git 오류 원문>` | `--keep-going`에서 fetch가 실패했다. source마다 한 번 나온다. |
+| `<source>: 커밋 <id> 에 악성으로 의심되는 정지 신호 ..., 이전 상태로 계속`, `<source>: 커밋 <id> 의 악성 신호 검사를 끝내지 못해 ..., 이전 상태로 계속` | `--keep-going`에서 새 커밋이 검사에 걸렸다. 앞부분은 위 오류 문구와 같다. |
+| `<source>: 커밋에 없는 파일이라 건너뜀: <경로>` | `include`에 맞는 SKILL.md가 clone의 커밋에 없다. |
+| `<source>: 에이전트의 검토를 거치지 않은 커밋 <커밋 7자> 을 적용함, 검토 단서 <n>건` | `--accept` 없이 적용한 새 커밋에 검토 단서가 있다. `--check` 결과가 없으면 `scan_clone.py`로 단서를 볼 수 있다. |
 | `<SKILL.md 경로>: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음` | SKILL.md에 UTF-8로 해석할 수 없는 바이트가 있다. |
 | `<SKILL.md 경로>: name <값> 을 쓸 수 없어 폴더 이름 사용` | frontmatter `name`을 스킬 이름으로 쓸 수 없다(`business-rules.md`의 "수집 규칙"). 제어 문자가 든 값은 따옴표로 감싸고 이스케이프해 적는다. |
 | `<SKILL.md 경로>: description 없음` | frontmatter에 description이 없다. |
@@ -317,14 +363,14 @@ clone이 아직 없는 source는 다음과 같이 처리한다.
 |---|---|
 | `total` | 고유 스킬 id 수 |
 | `deterministic` | 두 인덱스를 쓴 뒤 내려받지 않고 한 번 더 인덱싱한 결과가 쓴 내용과 같으면 `true` |
-| `baseline_warnings` | 경고 기준선. `--baseline`이 있으면 그 보고의 `baseline_warnings`이고, 없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 `warn:` 줄이다(clone이 없어 인덱싱할 수 없으면 빈 목록). 정렬한 목록이다. |
+| `baseline_warnings` | 경고 기준선. `--baseline`이 있으면 그 보고의 `baseline_warnings`이고, 없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 `warn:` 줄이다(clone이 없어 인덱싱할 수 없으면 빈 목록이고, 풀지 않은 clone의 경고는 넣지 않는다). 정렬한 목록이다. |
 | `new_warnings` | 이번 실행의 `warn:` 줄 가운데 기준선에 없는 것. 정렬한 목록이다. |
 | `sources` | 비교 기준과 스킬 id 집합이나 커밋이 다른 source만, id(대소문자 무시) 순서로. 항목은 `id`, `before`, `after`(스킬 수, 한쪽에 없으면 `null`), `commit_before`, `commit_after`(없으면 `null`), `added`(새 스킬의 `id`, `category`, `group`, `description`, id 순서), `removed`(사라진 스킬 id, 정렬)다. |
 | `failed_sources` | `--keep-going`에서 최신화하지 못한 source의 id 목록, `meta.yaml` 순서. 항상 있는 키이고 없으면 빈 목록이다. 비어 있지 않으면 종료 코드가 4다. |
 
 - 비교 기준은 `--against`로 준 `index.yaml`이고, 없으면 실행 전의 데이터 폴더 `index.yaml`(없으면 빈 인덱스)이다.
 - `warn:`, `error:` 줄은 보통 실행과 같이 stderr로 나온다. 기준선과 결정성 확인을 위한 인덱싱의 경고는 내지 않는다.
-- `--keep-going`의 fetch 실패 경고도 `new_warnings`에 들어간다. 최신화하지 못한 source는 커밋과 스킬이 그대로이므로 비교 기준이 실행 전 인덱스이면 `sources`에 나오지 않는다.
+- `--keep-going`의 fetch 실패 경고와 검사 경고도 `new_warnings`에 들어간다. 최신화하지 못한 source는 커밋과 스킬이 그대로이므로 비교 기준이 실행 전 인덱스이면 `sources`에 나오지 않는다.
 - 생성 파일을 쓰기 전의 실패는 보통 실행과 같이 종료 코드 1이다. 쓴 뒤의 다시 인덱싱이 실패하면 종료 코드 0과 `deterministic: false`다.
 
 ## CLI: data_home.py
@@ -451,7 +497,7 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## CLI: managing-design-skills 보조 스크립트
 
-`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`는 읽기 전용이며 파일을 쓰지 않는다. 예외는 `registry_status.py`의 복구 하나다. 앞선 실행이 배포 사본 교체나 `index.yaml`, `routes.yaml` 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다(위 "데이터 폴더", "CLI: sync.py"). 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
+`<플러그인>/skills/managing-design-skills/scripts/`의 `registry_status.py`, `inspect_clone.py`, `scan_clone.py`는 파일을 쓰지 않는다. 예외는 `scan_clone.py --unpack`과 `registry_status.py`의 복구 둘이다. 앞선 실행이 배포 사본 교체나 `index.yaml`, `routes.yaml` 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다(위 "데이터 폴더", "CLI: sync.py"). 현재 폴더가 아니라 데이터 폴더를 대상으로 하며, 데이터 폴더는 "데이터 폴더"의 순서로 정한다(`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router`).
 
 ### registry_status.py
 
@@ -494,7 +540,13 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 - `--include`, `--exclude`를 주면 `sync.py`와 같은 방식으로 인덱싱될 SKILL.md 목록과 `count`를 출력한다. 이 모드에서 같은 이름이 둘 이상이면 sync에서 스킬 id 중복 경고가 난다는 뜻이다. sync와 같은 조건의 `warn:` 줄(include 결과 없음, exclude 결과 없음)도 출력한다.
 - `--json` 키: `mode`(`all` 또는 `glob`), `count`, `skills[]`(`path`, `name`, `description`, `copy`), `duplicates[]`(`name`, `count`, `paths`), `warnings[]`.
 
-두 스크립트의 JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
+### scan_clone.py
+
+- `scan_clone.py <owner>/<repo> [--home <경로>] [--commit <커밋>]`: 등록하기 전의 clone에서 커밋 하나(생략하면 HEAD)의 모든 파일을 검사한다. 작업 트리를 읽지 않으므로 `--no-checkout`으로 받은 clone도 검사한다. 출력은 JSON이며 키는 `clone`(clone의 절대 경로)과 위 "커밋 검사"의 검사 결과 키다. `base`는 언제나 `null`이다. 정지 신호가 있어도 종료 코드는 0이다.
+- `scan_clone.py <owner>/<repo> [--home <경로>] --commit <커밋> --unpack`: 검사하지 않고 그 커밋을 작업 트리에 푼다. 저장소의 `.gitattributes`는 적용하지 않는다. 출력 키는 `clone`, `unpacked`(커밋 id)다. `--commit`이 없으면 종료 코드 2다.
+- clone이 없거나, 커밋이 없거나, 끝까지 읽지 못하면 stderr에 `error:` 한 줄을 내고 종료 코드 1로 끝낸다.
+
+세 스크립트의 JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 
 ## CLI: read_sections.py
 

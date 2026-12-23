@@ -6,7 +6,7 @@
 
 1. git, `uv`가 설치되어 있어야 한다. Python과 PyYAML은 `uv`가 PEP 723 인라인 의존성으로 자동 설치한다.
 2. 저장소를 받는다: `git clone https://github.com/skitttles-berry/design-router.git ~/mydev/design-router && cd ~/mydev/design-router`
-3. 처음 한 번 `uv run plugins/design-router/scripts/sync.py --home repo`를 실행해 모든 source를 clone한다. clone은 git에서 추적하지 않으므로, 새로 받은 저장소에서는 이 단계를 건너뛰면 `--offline` 실행이 `git rev-parse` 단계에서 실패한다.
+3. 처음 한 번 `uv run plugins/design-router/scripts/sync.py --check --home repo`를 실행해 모든 source를 clone하고 `repo/index.yaml`에 기록된 커밋에 맞춘다. 기록된 뒤에 생긴 새 커밋은 검사만 하고 적용하지 않는다. clone은 git에서 추적하지 않으므로, 새로 받은 저장소에서는 이 단계를 건너뛰면 `--offline` 실행이 `clone 없음` 오류로 실패한다.
 4. 작성자 데이터 폴더를 기본 위치에 연결한다: `ln -s ~/mydev/design-router/repo ~/.design-router`. 같은 이름이 이미 있으면 만들지 않고 무엇인지 먼저 확인한다. 연결하면 인자와 환경 변수 없이 실행한 스크립트가 `repo/`를 작성자 모드로 쓴다.
 5. 로컬 저장소를 마켓플레이스로 등록하고 플러그인을 설치한다.
    ```bash
@@ -24,15 +24,16 @@
 uv run plugins/design-router/scripts/sync.py --home repo            # 모든 source를 clone 또는 fetch한 뒤 index.yaml, routes.yaml 재생성
 uv run plugins/design-router/scripts/sync.py --offline --home repo  # fetch 없이 index.yaml, routes.yaml만 재생성 (meta.yaml 수정 확인용)
 uv run plugins/design-router/scripts/sync.py --source <owner>/<repo> --home repo  # 지정한 source만 받고 나머지는 기존 clone으로 재생성
+uv run plugins/design-router/scripts/sync.py --check --home repo    # 새 커밋을 받아 악성 신호만 검사하고 적용하지 않음
 uv run plugins/design-router/scripts/data_home.py status --json     # 데이터 폴더 위치와 모드 확인
 uv run plugins/design-router/scripts/data_home.py doctor            # 데이터 폴더와 실행 환경 점검 (읽기 전용)
 uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 자동 테스트 전체 (저장소 최상위에서)
 UV_PYTHON=3.10 uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .   # 최소 버전으로 시험. -p 3.10은 테스트가 실행하는 스크립트에 적용되지 않는다
 ```
 
-- 옵션 없는 실행은 clone이 없는 source를 clone하고, 있는 source는 fetch 후 `reset --hard FETCH_HEAD`로 upstream 상태에 맞춘다.
+- 옵션 없는 실행은 clone이 없는 source를 clone하고, 있는 source는 fetch한다. 새 커밋은 악성 신호를 검사한 뒤 적용하고, 정지 신호가 있으면 아무것도 적용하지 않고 종료 코드 1로 끝낸다. 직접 실행하면 스크립트 검사만 거치므로, 최신화는 에이전트의 의미 검토까지 하는 `managing-design-skills`로 한다.
 - `--offline`은 clone이 이미 있어야 한다. clone이 없는 source가 meta.yaml에 있으면 실패한다. `--source`로 지정하지 않은 source도 같다.
-- `--keep-going`은 기존 clone이 있는 source를 받지 못해도 멈추지 않고 그 clone으로 계속한 뒤 종료 코드 4로 끝낸다.
+- `--keep-going`은 기존 clone이 있는 source를 받지 못하거나 새 커밋이 검사에 걸려도 멈추지 않고 이전 상태로 계속한 뒤 종료 코드 4로 끝낸다. 인덱스에 기록된 커밋이 없는 source가 검사에 걸리면 종료 코드 1이다.
 - `--home repo`를 빼면 `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 데이터 폴더를 정한다. 작성자 환경에서는 `~/.design-router`가 `repo/`를 가리킨다.
 - `data_home.py`의 다른 하위 명령(`setup`, `refresh-dist`, `ensure`, `record-usage`)은 사용자 모드용이다. 계약은 `plugins/design-router/docs/contracts.md`에 있다.
 
@@ -45,18 +46,19 @@ source 추가, 제거, 최신화는 `managing-design-skills` 스킬로 한다. �
 | 주소로 추가 | `/design-router:managing-design-skills https://github.com/<owner>/<repo>` (여러 개 가능, `<owner>/<repo>`도 받음) |
 | meta.yaml에 직접 적은 항목 마무리 | `repo/meta.yaml`에 `url`(또는 `id`)만 적고 `/design-router:managing-design-skills`를 입력 없이 실행 |
 | 제거 | `/design-router:managing-design-skills remove <owner>/<repo>` |
-| 전체 최신화 | `/design-router:managing-design-skills refresh` |
+| 전체 최신화 | `/design-router:managing-design-skills refresh` (`git pull`이라고 적어도 된다) |
 | 지정한 저장소만 최신화 | `/design-router:managing-design-skills refresh <owner>/<repo>` (여러 개 가능) |
 | 스킬 끄기와 켜기, 우선순위 (사용자 모드) | `disable <id>`, `enable <id>`, `priority <id> <정수>`, `priority <id> clear` |
 | 사용 기록 켜기와 끄기 (사용자 모드) | `usage-log on`, `usage-log off` |
 | 점검 | `/design-router:managing-design-skills doctor` |
 | 등록 현황 | `/design-router:managing-design-skills status` 또는 입력 없이 실행 |
 
+- 추가와 최신화는 새로 받은 내용을 적용하기 전에 악성 스킬인지 검사한다. 규칙과 한계는 `plugins/design-router/docs/security.md`의 "악성 스킬 검사"에 있다.
 - 스킬은 동작마다 분석 결과를 한 번 보여 주고 승인을 받은 뒤 등록이나 제거, 커밋까지 한다. push는 하지 않는다.
 - Codex에서는 같은 스킬을 `$design-router:managing-design-skills`로 부른다.
 - 스킬은 현재 폴더가 아니라 데이터 폴더를 대상으로 한다. 작성자 환경에서는 `~/.design-router` 링크를 따라 `repo/`를 쓴다.
 
-손으로 등록할 때는 `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴과 `repo/AGENTS.md`의 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
+손으로 등록할 때는 clone을 `--no-checkout`으로 받아 `uv run plugins/design-router/skills/managing-design-skills/scripts/scan_clone.py <owner>/<repo> --home repo`의 결과를 먼저 확인한다. 이어 `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴과 `repo/AGENTS.md`의 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
 
 ## 디자인 작업
 

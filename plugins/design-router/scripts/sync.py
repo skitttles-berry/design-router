@@ -4,12 +4,18 @@
 # ///
 """데이터 폴더 meta.yaml의 sources를 clone/최신화하고 index.yaml과 routes.yaml을 다시 생성한다.
 
+index.yaml에 기록된 커밋은 이미 받아들인 것으로 본다. 그와 다른 커밋은 어떤 실행이든 악성 신호를 검사한 뒤에만 작업 트리에
+풀고 인덱싱한다. 정지 신호가 있으면 적용하지 않는다.
+
 사용법:
-    uv run sync.py                          # fetch 후 인덱싱
+    uv run sync.py                          # fetch, 검사 후 인덱싱
     uv run sync.py --offline                # fetch 없이 인덱싱만 (meta.yaml 수정 후 확인용)
     uv run sync.py --home <데이터 폴더>      # 데이터 폴더 지정
     uv run sync.py --source <owner>/<repo>  # 지정한 source만 fetch하고 나머지는 기존 clone으로 인덱싱 (여러 번 가능)
     uv run sync.py --keep-going             # 기존 clone의 fetch가 실패하면 그 clone으로 계속 (종료 코드 4)
+    uv run sync.py --check [--source <id>]  # fetch와 검사만 하고 결과를 JSON으로 (새 커밋을 적용하지 않음)
+    uv run sync.py --offline --accept <id>@<커밋>        # 앞서 받아 검토한 커밋을 적용 (여러 번 가능)
+    uv run sync.py --offline --accept-stops <id>@<커밋>  # 정지 신호를 사용자가 승인한 커밋을 적용
     uv run sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고 JSON>]
                                             # 인덱싱 뒤 최신화 판정 자료를 JSON으로
 
@@ -28,18 +34,22 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_file_in, is_unknown_clone, is_usable_name,
-    load_yaml, locked_home, parse_frontmatter, parse_yaml, read_generated, read_yaml, resolve_home, same_address,
-    select_skill_files, warn as write_warning, write_generated_pair,
+    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, CloneLoader, as_line, git, git_error, id_key, is_file_in, is_unknown_clone,
+    is_usable_name, load_yaml, locked_home, parse_frontmatter, parse_yaml, read_generated, read_yaml, resolve_home, same_address,
+    select_skill_files, unpack, warn as write_warning, write_generated_pair,
 )
 from meta_rules import meta_problem  # noqa: E402
+from skill_scan import REVIEW, Scan, ScanError, has_commit, read_tree, scan_commit  # noqa: E402
 
 HEADER = """\
 # 생성 파일: design-router 플러그인의 sync.py 가 meta.yaml 을 읽어 기록한다. 직접 고치지 않는다.
@@ -59,6 +69,7 @@ ROUTES_HEADER = """\
 # - 값이 없는 category, group, mentions_keys, subcommands 는 키를 생략한다.
 """
 SUMMARY_MAX = 200
+COMMIT_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_API_KEY\b")
 KEY_EXTS = {".md", ".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".yaml", ".yml", ".json", ".toml"}
 # 추천 관계의 세 경우: 백틱으로 감싼 토큰, 동사 바로 뒤의 토큰, 하이픈이 든 독립 토큰.
@@ -79,6 +90,17 @@ class GitFailure(SyncError):
     def __init__(self, src: dict, op: str, dest: Path, detail: str):
         super().__init__(f"{src['id']}: git {op} 실패 ({dest}): {detail}")
         self.detail = detail
+
+
+class Rejected(SyncError):
+    """새 커밋에 정지 신호가 있거나 검사를 끝내지 못해 적용하지 않음."""
+
+
+class Accept(NamedTuple):
+    """--accept, --accept-stops로 지정한 커밋. stops이면 사용자가 정지 신호를 승인한 것이다."""
+
+    commit: str
+    stops: bool
 
 
 def warn(message: str) -> None:
@@ -110,27 +132,80 @@ def clone_origin(home: Path, src: dict) -> str:
         return ""
 
 
-def fetch(home: Path, src: dict, keep_going: bool) -> bool:
-    """source를 clone하거나 최신화한다. keep_going이면 기존 clone의 fetch 실패를 경고로 알리고 거짓을 돌려준다."""
+def receive(home: Path, src: dict) -> str:
+    """upstream의 커밋을 git 객체로만 받아 그 id를 돌려준다. 받은 내용은 작업 트리에 풀지 않는다."""
     dest = home / src["id"]
     branch = src.get("branch") or "main"
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         # "--"가 없으면 git이 -로 시작하는 url과 branch를 옵션(--upload-pack 등)으로 읽어 명령을 실행할 수 있다.
-        run_git(home, src, "clone", "--depth", "1", "--branch", branch, "--", src["url"], str(dest))
-        return True
+        run_git(home, src, "clone", "--depth", "1", "--no-checkout", "--branch", branch, "--", src["url"], str(dest))
+        return run_git(home, src, "rev-parse", "HEAD")
     if not same_address(clone_origin(home, src), src["url"]):
         run_git(home, src, "config", "--replace-all", "remote.origin.url", src["url"])
+    run_git(home, src, "fetch", "--depth", "1", "--", "origin", branch)
+    # 검사한 커밋과 적용할 커밋이 같도록 이름(FETCH_HEAD)은 여기서 한 번만 읽고 이후에는 id를 쓴다.
+    return run_git(home, src, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+
+
+def unpack_source(home: Path, src: dict, commit: str) -> None:
+    dest = home / src["id"]
     try:
-        run_git(home, src, "fetch", "--depth", "1", "--", "origin", branch)
-    except GitFailure as e:
-        if not keep_going:
+        unpack(dest, commit)
+    except subprocess.CalledProcessError as e:
+        raise GitFailure(src, "reset", dest, git_error(e)) from None
+    except OSError as e:
+        raise GitFailure(src, "reset", dest, str(e)) from None
+
+
+def restore_recorded(home: Path, src: dict, commit: str | None) -> str | None:
+    """clone을 index.yaml에 기록된 커밋으로 맞추고 그 커밋을 돌려준다. 기록이 없거나 그 커밋을 받을 수 없으면 None이다.
+
+    최신화가 어디에서 끝나더라도 clone이 이미 받아들인 상태에 있게 한다. 기록만 있고 clone이 없던 컴퓨터도 같은 상태가 된다.
+    """
+    if not commit:
+        return None
+    if not has_commit(home / src["id"], commit):
+        try:
+            run_git(home, src, "fetch", "--depth", "1", "--", "origin", commit)
+        except GitFailure:
+            return None
+    unpack_source(home, src, commit)
+    return commit
+
+
+def apply_plan(home: Path, plan: list[tuple[dict, str]], recorded: dict[str, str]) -> None:
+    """검사를 마친 커밋을 작업 트리에 푼다. 하나라도 실패하면 받아들인 상태로 모두 되돌린 뒤 그 실패를 올린다."""
+    for i, (src, commit) in enumerate(plan):
+        try:
+            unpack_source(home, src, commit)
+        except GitFailure:
+            for done, new in plan[:i + 1]:
+                old = recorded.get(id_key(done["id"]))
+                if old and has_commit(home / done["id"], old):
+                    try:
+                        # 풀다가 만 파일도 새 커밋의 파일로 알아보고 지우게 한다.
+                        run_git(home, done, "read-tree", new)
+                        unpack_source(home, done, old)
+                    except GitFailure:
+                        pass  # 다음 실행이 작업 트리를 다시 맞춘다.
             raise
-        warn(f"{src['id']}: git fetch 실패, 기존 clone 으로 계속 ({dest}): {e.detail}")
-        return False
-    # clone은 upstream 미러이므로 로컬 변경을 보존하지 않는다(force push에도 대응).
-    run_git(home, src, "reset", "--hard", "FETCH_HEAD")
-    return True
+
+
+def examine(home: Path, src: dict, commit: str, base: str | None) -> Scan:
+    """받아들인 커밋(base)과 다른 파일을 검사한다. base가 clone에 없으면 모든 파일을 검사한다."""
+    dest = home / src["id"]
+    try:
+        return scan_commit(dest, commit, base if base and has_commit(dest, base) else None)
+    except (ScanError, OSError) as e:
+        raise Rejected(f"{src['id']}: 커밋 {commit} 의 악성 신호 검사를 끝내지 못해 적용하지 않음 ({dest}): {e}") from None
+
+
+def require_no_stops(src: dict, scan: Scan) -> None:
+    if scan.stops:
+        listed = ", ".join(f"{f.rule} {f.path}" + (f":{f.line}" if f.line else "") for f in scan.stops[:5])
+        more = f" 외 {len(scan.stops) - 5}건" if len(scan.stops) > 5 else ""
+        raise Rejected(f"{src['id']}: 커밋 {scan.commit} 에 악성으로 의심되는 정지 신호 {len(scan.stops)}건이 있어 적용하지 않음: {listed}{more}")
 
 
 def check_clone(home: Path, src: dict) -> None:
@@ -156,7 +231,7 @@ def skill_name(home: Path, f: Path, fm: dict) -> str:
     """frontmatter의 name을 돌려준다. 없거나 id에 쓸 수 없는 값이면 스킬 폴더 이름이다."""
     if not fm.get("name"):
         return f.parent.name
-    name = str(fm["name"])
+    name = as_line(fm["name"])
     if is_usable_name(name):
         return name
     # 제어 문자가 든 값은 경고가 한 줄로 남도록 repr로 적는다.
@@ -164,18 +239,40 @@ def skill_name(home: Path, f: Path, fm: dict) -> str:
     return f.parent.name
 
 
-def openai_meta(clone: Path, skill_dir: Path) -> tuple[dict, dict]:
+def committed_files(home: Path, src: dict) -> Callable[[Path], bool]:
+    """실제 경로가 clone의 커밋에 있는 파일인지 보는 함수를 만든다.
+
+    커밋에 없는 파일(직접 만든 파일, 중단된 적용이 남긴 파일, 서브모듈 안의 파일)은 검사하지 않았으므로 읽지 않는다.
+    macOS는 이름의 대소문자와 유니코드 표기를 구분하지 않으므로 맞춘 이름으로 비교한다.
+    """
+    clone = (home / src["id"]).resolve()
+
+    def folded(path: str) -> str:
+        return unicodedata.normalize("NFC", path).lower()
+
+    try:
+        names = {folded(path) for path in read_tree(clone, "HEAD")}
+    except ScanError as e:
+        raise SyncError(f"{src['id']}: 커밋의 파일 목록을 읽을 수 없음 ({clone}): {e}") from None
+
+    def committed(path: Path) -> bool:
+        return is_file_in(path, clone) and folded(path.resolve().relative_to(clone).as_posix()) in names
+
+    return committed
+
+
+def openai_meta(skill_dir: Path, committed: Callable[[Path], bool]) -> tuple[dict, dict]:
     path = skill_dir / "agents" / "openai.yaml"
-    data = is_file_in(path, clone) and load_yaml(path) or {}
+    data = committed(path) and load_yaml(path, CloneLoader) or {}
     iface, policy = data.get("interface"), data.get("policy")
     return (iface if isinstance(iface, dict) else {}), (policy if isinstance(policy, dict) else {})
 
 
 def invocation(fm: dict, policy: dict) -> str:
     # fallback 파서는 값을 문자열로 돌려주므로 truthy 대신 문자열로 비교한다.
-    if str(fm.get("disable-model-invocation")).lower() == "true":
+    if as_line(fm.get("disable-model-invocation")).lower() == "true":
         return "manual"
-    if str(policy.get("allow_implicit_invocation")).lower() == "false":
+    if as_line(policy.get("allow_implicit_invocation")).lower() == "false":
         return "manual"
     return "auto"
 
@@ -188,11 +285,10 @@ def category(src: dict, rel_dir: str) -> str | None:
     return src.get("category")
 
 
-def manifest_keywords(path: Path, root: Path) -> list[str] | None:
-    """매니페스트의 keywords를 정규화해 돌려준다. 읽을 수 없거나, 실제 경로가 root 밖이거나, 문자열이 든 목록이 아니면 None이다."""
+def manifest_keywords(path: Path, committed: Callable[[Path], bool]) -> list[str] | None:
+    """매니페스트의 keywords를 정규화해 돌려준다. 커밋에 없거나, 읽을 수 없거나, 문자열이 든 목록이 아니면 None이다."""
     try:
-        real = path.resolve()
-        data = json.loads(real.read_text(encoding="utf-8", errors="replace")) if real.is_relative_to(root) else None
+        data = json.loads(path.read_text(encoding="utf-8", errors="replace")) if committed(path) else None
     except (OSError, ValueError, RuntimeError):  # RuntimeError: 순환 링크, 지나치게 깊은 JSON
         return None
     values = data.get("keywords") if isinstance(data, dict) else None
@@ -206,12 +302,11 @@ def manifest_keywords(path: Path, root: Path) -> list[str] | None:
     return list(found.values())
 
 
-def keywords(clone: Path, skill_dir: Path) -> list[str]:
+def keywords(clone: Path, skill_dir: Path, committed: Callable[[Path], bool]) -> list[str]:
     """스킬 폴더에서 clone 루트까지 올라가며 유효한 keywords를 가진 가장 가까운 매니페스트의 값을 돌려준다."""
-    root = clone.resolve()
     for folder in (skill_dir, *skill_dir.parents):
         for tool in (".claude-plugin", ".codex-plugin"):
-            found = manifest_keywords(folder / tool / "plugin.json", root)
+            found = manifest_keywords(folder / tool / "plugin.json", committed)
             if found is not None:
                 return found
         if folder == clone:
@@ -240,17 +335,17 @@ def subcommands(text: str) -> list[dict]:
     return cmds
 
 
-def mentions_keys(clone: Path, skill_dir: Path) -> list[str]:
+def mentions_keys(skill_dir: Path, committed: Callable[[Path], bool]) -> list[str]:
     keys = set()
     for dirpath, dirnames, filenames in os.walk(skill_dir):
         # 자체 SKILL.md를 가진 하위 디렉토리는 별도 스킬로 인덱싱되므로 건너뛴다.
         dirnames[:] = sorted(
             d for d in dirnames
-            if d not in ("node_modules", "test", "tests") and not (Path(dirpath, d) / "SKILL.md").exists()
+            if d not in ("node_modules", "test", "tests") and not committed(Path(dirpath, d) / "SKILL.md")
         )
         for name in sorted(filenames):
             f = Path(dirpath, name)
-            if f.suffix in KEY_EXTS and is_file_in(f, clone):
+            if f.suffix in KEY_EXTS and committed(f):
                 keys.update(KEY_RE.findall(f.read_text(encoding="utf-8", errors="replace")))
     return sorted(keys)
 
@@ -271,13 +366,13 @@ def summarize(text: str) -> str:
 
 
 def optional(value) -> str | None:
-    return str(value) if value not in (None, "") else None
+    return as_line(value) if value not in (None, "") else None
 
 
-def demo_file(home: Path, clone: Path, skill_dir: Path, name: str) -> str | None:
+def demo_file(home: Path, skill_dir: Path, name: str, committed: Callable[[Path], bool]) -> str | None:
     # MengTo 일부 스킬은 demo/ 대신 스킬 디렉토리 바로 아래에 미리보기 파일을 둔다.
     for p in (skill_dir / "demo" / name, skill_dir / name):
-        if is_file_in(p, clone):
+        if committed(p):
             return str(p.relative_to(home))
     return None
 
@@ -293,18 +388,18 @@ def group_map(meta: dict) -> dict[str, str]:
     return groups
 
 
-def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
+def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str], committed: Callable[[Path], bool]) -> dict:
     clone = home / src["id"]
     text = read_skill_md(home, f)
     fm = parse_frontmatter(text)
     name = skill_name(home, f, fm)
-    desc = " ".join(str(fm.get("description") or "").split())
+    desc = " ".join(as_line(fm.get("description") or "").split())
     if not desc:
         warn(f"{f.relative_to(home)}: description 없음")
     cat = category(src, str(f.parent.relative_to(clone)))
     if not cat:
         warn(f"{f.relative_to(home)}: 분야 없음")
-    iface, policy = openai_meta(clone, f.parent)
+    iface, policy = openai_meta(f.parent, committed)
     return {
         "id": f"{src['id']}/{name}",
         "name": name,
@@ -316,26 +411,39 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
         "short_description": optional(iface.get("short_description")),
         "default_prompt": optional(iface.get("default_prompt")),
         "argument_hint": optional(fm.get("argument-hint")),
-        "keywords": keywords(clone, f.parent),
+        "keywords": keywords(clone, f.parent, committed),
         "subcommands": subcommands(text),
-        "mentions_keys": mentions_keys(clone, f.parent),
+        "mentions_keys": mentions_keys(f.parent, committed),
         "see_also": [],  # source의 스킬 이름을 모두 알아야 하므로 index()가 채운다.
-        "preview": demo_file(home, clone, f.parent, "preview.jpg"),
-        "demo_prompt": demo_file(home, clone, f.parent, "PROMPT.md"),
+        "preview": demo_file(home, f.parent, "preview.jpg", committed),
+        "demo_prompt": demo_file(home, f.parent, "PROMPT.md", committed),
     }
 
 
+def well_formed(value):
+    """UTF-8로 쓸 수 없는 문자열을 고친다. YAML과 JSON의 \\ud83c\\udfa8 표기는 짝을 맞추고, 짝이 없는 것은 대체 문자로 바꾼다."""
+    if isinstance(value, str):
+        return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if isinstance(value, list):
+        return [well_formed(v) for v in value]
+    return {k: well_formed(v) for k, v in value.items()} if isinstance(value, dict) else value
+
+
 def index(home: Path, src: dict, groups: dict[str, str]) -> list[dict]:
-    files, problems = select_skill_files(home / src["id"], src["include"], src.get("exclude") or [])
+    clone = home / src["id"]
+    found, problems = select_skill_files(clone, src["include"], src.get("exclude") or [])
+    committed = committed_files(home, src)
+    files = [f for f in found if committed(f)]
+    problems += [f"커밋에 없는 파일이라 건너뜀: {f.relative_to(clone)}" for f in found if f not in files]
     for problem in problems:
         warn(f"{src['id']}: {problem}")
-    skills = [skill_entry(home, src, f, groups) for f in files]
+    skills = [skill_entry(home, src, f, groups, committed) for f in files]
     ids: dict[str, str] = {}
     for s in skills:
         ids.setdefault(s["name"].lower(), s["id"])  # 같은 name이 여럿이면 먼저 나온 스킬을 가리킨다.
     for s in skills:
         s["see_also"] = see_also(s["description"], s["name"], ids)
-    return [{k: v for k, v in s.items() if v not in (None, [])} for s in skills]
+    return [{k: well_formed(v) for k, v in s.items() if v not in (None, [])} for s in skills]
 
 
 def route(skill: dict, priority: int) -> dict:
@@ -367,21 +475,74 @@ def distributed_meta(home: Path) -> dict | None:
         return load_yaml(home / DIST_DIR / "meta.yaml") if mode == "user" else None
 
 
-def index_sources(home: Path, meta: dict, targets: set[str], keep_going: bool) -> tuple[list[dict], list[dict], int, list[str]]:
-    """source마다 clone을 맞추고 인덱싱해 (index 항목, routes 항목, 고유 스킬 id 수, 최신화하지 못한 id)를 돌려준다.
+def prepare(home: Path, meta: dict, targets: set[str], keep_going: bool = False, accepts: dict[str, Accept] | None = None,
+            trusted: dict[str, str] | None = None, check: bool = False) -> tuple[list[dict], list[str]]:
+    """source마다 적용할 커밋을 정해 검사하고, 거부할 것이 없을 때만 작업 트리에 푼다.
 
-    targets(id_key로 맞춘 source id)에 있는 source만 내려받는다.
+    targets(id_key로 맞춘 source id)에 있는 source만 내려받는다. index.yaml에 기록된 커밋과 trusted의 커밋은 이미
+    받아들인 것이므로 다시 검사하지 않는다. keep_going이면 새 커밋을 받지 못했거나 적용할 수 없는 source를 받아들인 상태로
+    두고 이어 간다. check이면 새 커밋을 적용하지 않는다. (check의 검사 결과, 최신화하지 못한 id)를 돌려준다.
     """
+    recorded = recorded_commits(home, home / "index.yaml")
+    plan, scans, failed = [], [], []
+    for src in meta.get("sources") or []:
+        sid, key = src["id"], id_key(src["id"])
+        base = recorded.get(key)
+        accept = (accepts or {}).get(key)
+        if key in targets:
+            existing = (home / sid / ".git").exists()
+            try:
+                commit = receive(home, src)
+            except GitFailure as e:
+                if not (keep_going and existing):
+                    raise
+                warn(f"{sid}: git fetch 실패, 기존 clone 으로 계속 ({home / sid}): {e.detail}")
+                failed.append(sid)
+                commit = None
+            base = restore_recorded(home, src, base)
+            commit = commit or base or run_git(home, src, "rev-parse", "HEAD")
+        elif check:
+            continue
+        else:
+            check_clone(home, src)
+            head = run_git(home, src, "rev-parse", "HEAD")
+            commit = accept.commit if accept else head
+            # 커밋만 되돌리고 파일은 남긴 경우 등 작업 트리가 HEAD와 다르면 다시 푼다. 검사한 것은 커밋의 내용이다.
+            if commit == head == base and not run_git(home, src, "status", "--porcelain", "--untracked-files=no"):
+                continue
+            if not has_commit(home / sid, commit):
+                raise SyncError(f"{sid}: 커밋 {commit} 이 clone 에 없음 ({home / sid}), --check 로 먼저 받아야 함")
+        if commit not in (base, (trusted or {}).get(key)):
+            try:
+                scan = examine(home, src, commit, base)
+                if check:
+                    scans.append({"id": sid, **scan.as_dict()})
+                elif not (accept and accept.stops):
+                    require_no_stops(src, scan)
+            except Rejected as e:
+                # 내려받지 않는 source의 clone은 받아들인 상태로 맞춰 두지 않았으므로 이어 가면 막은 내용을 인덱싱한다.
+                if not (keep_going and base and key in targets):
+                    raise
+                warn(f"{e}, 이전 상태로 계속")
+                failed.append(sid)
+                continue
+            leads = sum(f.level == REVIEW for f in scan.findings)
+            if leads and not accept and not check:
+                warn(f"{sid}: 에이전트의 검토를 거치지 않은 커밋 {commit[:7]} 을 적용함, 검토 단서 {leads}건")
+        if not check:
+            plan.append((src, commit))
+    apply_plan(home, plan, recorded)
+    return scans, failed
+
+
+def index_sources(home: Path, meta: dict) -> tuple[list[dict], list[dict], int]:
+    """clone의 지금 내용을 인덱싱해 (index 항목, routes 항목, 고유 스킬 id 수)를 돌려준다. clone을 바꾸지 않는다."""
     seen: dict[str, str] = {}
     names: dict[str, str] = {}
     groups = group_map(meta)
     ungrouped: set[str] = set()
-    sources, routes, failed = [], [], []
+    sources, routes = [], []
     for src in meta.get("sources") or []:
-        if id_key(src["id"]) not in targets:
-            check_clone(home, src)
-        elif not fetch(home, src, keep_going):
-            failed.append(src["id"])
         commit = run_git(home, src, "rev-parse", "HEAD")
         priority = src.get("priority") or 0
         skills = index(home, src, groups)
@@ -400,7 +561,7 @@ def index_sources(home: Path, meta: dict, targets: set[str], keep_going: bool) -
 
     for cat in sorted(ungrouped):
         warn(f"분야 {cat} 가 category_groups 에 없음")
-    return sources, routes, len(seen), failed
+    return sources, routes, len(seen)
 
 
 def warn_group_mismatch(meta: dict, dist: dict | None) -> None:
@@ -461,19 +622,19 @@ def write_outputs(home: Path, texts: dict[str, str]) -> None:
         warn(warning)
 
 
-def index_pass(home: Path, meta: dict, targets: set[str], keep_going: bool) -> tuple[list[dict], list[dict], int, list[str]]:
-    result = index_sources(home, meta, targets, keep_going)
+def index_pass(home: Path, meta: dict) -> tuple[list[dict], list[dict], int]:
+    result = index_sources(home, meta)
     dist = distributed_meta(home)
     warn_group_mismatch(meta, dist)
     warn_unknown_clones(home, meta, dist)
     return result
 
 
-def captured(home: Path, meta: dict, targets: set[str], keep_going: bool = False) -> tuple[tuple, str]:
-    """index_pass의 stdout은 버리고 stderr는 모아 (결과, stderr 원문)으로 돌려준다."""
+def captured(step, *args) -> tuple[tuple, str]:
+    """step의 stdout은 버리고 stderr는 모아 (결과, stderr 원문)으로 돌려준다."""
     err = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-        result = index_pass(home, meta, targets, keep_going)
+        result = step(*args)
     return result, err.getvalue()
 
 
@@ -497,6 +658,31 @@ def read_index(path: Path, home: Path | None = None, missing_ok: bool = False) -
     if not isinstance(data, dict):
         raise SyncError(f"비교할 인덱스의 최상위가 매핑이 아님 ({path})")
     return data
+
+
+def recorded_commits(home: Path, path: Path) -> dict[str, str]:
+    """인덱스에 기록된 source별 커밋을 id_key 표기로 돌려준다. 이미 검사를 거쳐 받아들인 커밋이다.
+
+    파일이 없거나 읽을 수 없으면 기록이 없는 것으로 보고 모두 검사하게 한다. 손상된 인덱스를 다시 만드는 실행을 막지 않는다.
+    """
+    try:
+        sources = read_index(path, home, missing_ok=True).get("sources")
+    except SyncError:
+        return {}
+    return {id_key(s["id"]): str(s.get("commit")) for s in (sources if isinstance(sources, list) else [])
+            if isinstance(s, dict) and isinstance(s.get("id"), str) and COMMIT_RE.fullmatch(str(s.get("commit")))}
+
+
+def parse_accepts(meta: dict, accept: list[str] | None, accept_stops: list[str] | None) -> dict[str, Accept]:
+    known = {id_key(s["id"]) for s in meta.get("sources") or []}
+    accepts = {}
+    for option, values, stops in (("--accept", accept, False), ("--accept-stops", accept_stops, True)):
+        for value in values or []:
+            sid, _, commit = value.rpartition("@")
+            if id_key(sid) not in known or not COMMIT_RE.fullmatch(commit):
+                raise SyncError(f"{option} {value} 는 meta.yaml 에 있는 <id>@<커밋 id 전체> 가 아님")
+            accepts[id_key(sid)] = Accept(commit, stops)
+    return accepts
 
 
 def source_changes(old: dict, new_sources: list[dict]) -> list[dict]:
@@ -536,11 +722,17 @@ def read_baseline(path: Path) -> list[str]:
     return [str(line) for line in lines]
 
 
-def report(home: Path, meta: dict, targets: set[str], keep_going: bool, against: Path | None,
+def index_current(home: Path, meta: dict) -> tuple[list[dict], list[dict], int]:
+    for src in meta.get("sources") or []:
+        check_clone(home, src)
+    return index_pass(home, meta)
+
+
+def report(home: Path, meta: dict, targets: set[str], keep_going: bool, accepts: dict[str, Accept], against: Path | None,
            baseline: Path | None) -> dict:
     """인덱싱하고 두 생성 파일을 쓴 뒤, 최신화 판정에 쓰는 자료를 돌려준다.
 
-    비교 기준은 against(없으면 실행 전의 index.yaml)다. 경고 기준선은 baseline으로 준 앞선 보고의 기준선이고,
+    비교 기준은 against(없으면 실행 전의 index.yaml)다. against에 기록된 커밋도 이미 받아들인 커밋으로 본다. 경고 기준선은 baseline으로 준 앞선 보고의 기준선이고,
     없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 warn: 줄이다. 새 경고는 기준선에 없던 warn: 줄이다.
     결정성은 쓴 뒤 내려받지 않고 한 번 더 인덱싱해 두 생성 파일의 내용이 같은지로 본다.
     """
@@ -550,15 +742,21 @@ def report(home: Path, meta: dict, targets: set[str], keep_going: bool, against:
         base_lines = read_baseline(baseline)
     else:
         try:
-            base_lines = warn_lines(captured(home, meta, set())[1])
+            base_lines = warn_lines(captured(index_current, home, meta)[1])
         except SyncError:
             base_lines = []  # 새로 더한 source처럼 clone이 아직 없으면 기준선 없이 모든 경고를 새 경고로 본다.
-    (sources, routes, total, failed), err = captured(home, meta, targets, keep_going)
+        # 풀지 않은 clone에는 파일이 없어 모든 include와 exclude에 경고가 난다. 실행 전의 상태가 아니므로 기준선에 넣지 않는다.
+        bare = tuple(f"warn: {s['id']}: " for s in meta.get("sources") or [] if not (home / s["id"] / ".git" / "index").exists())
+        base_lines = [line for line in base_lines if not line.startswith(bare)]
+    trusted = recorded_commits(home, against) if against else {}
+    (_, failed), err = captured(prepare, home, meta, targets, keep_going, accepts, trusted)
+    (sources, routes, total), index_err = captured(index_pass, home, meta)
+    err += index_err
     sys.stderr.write(err)
     texts = outputs(sources, routes)
     write_outputs(home, texts)
     try:
-        (again_sources, again_routes, *_), _ = captured(home, meta, set())
+        (again_sources, again_routes, _), _ = captured(index_pass, home, meta)
         deterministic = outputs(again_sources, again_routes) == texts
     except SyncError:
         deterministic = False  # 생성 파일을 쓴 뒤이므로 오류로 끝내지 않고 결정성 실패로 알린다.
@@ -579,6 +777,9 @@ def main() -> None:
     parser.add_argument("--home")
     parser.add_argument("--source", action="append")
     parser.add_argument("--keep-going", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--accept", action="append")
+    parser.add_argument("--accept-stops", action="append")
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--against")
     parser.add_argument("--baseline")
@@ -587,24 +788,33 @@ def main() -> None:
         parser.error("--against 와 --baseline 은 --report 와 함께 쓴다")
     if args.source and args.offline:
         parser.error("--source 는 --offline 과 함께 쓸 수 없다")
+    if args.check and (args.offline or args.report):
+        parser.error("--check 는 --offline, --report 와 함께 쓸 수 없다")
+    if (args.accept or args.accept_stops) and not args.offline:
+        parser.error("--accept 와 --accept-stops 는 --offline 과 함께 쓴다")
     home = resolve_home(args.home)
     try:
         meta = load_meta(home)
         targets = download_targets(home, meta, args.offline, args.source)
-        if args.report:
+        accepts = parse_accepts(meta, args.accept, args.accept_stops)
+        if args.check:
+            scans, failed = prepare(home, meta, targets, args.keep_going, check=True)
+            print(json.dumps({"sources": scans, "failed_sources": failed}, ensure_ascii=False, indent=2))
+        elif args.report:
             against, baseline = (Path(a).expanduser().resolve() if a else None for a in (args.against, args.baseline))
-            data = report(home, meta, targets, args.keep_going, against, baseline)
+            data = report(home, meta, targets, args.keep_going, accepts, against, baseline)
             failed = data["failed_sources"]
             print(json.dumps(data, ensure_ascii=False, indent=2))
         else:
-            sources, routes, total, failed = index_pass(home, meta, targets, args.keep_going)
+            _, failed = prepare(home, meta, targets, args.keep_going, accepts)
+            sources, routes, total = index_pass(home, meta)
             write_outputs(home, outputs(sources, routes))
             print(f"total: {total} skills")
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
     if failed:
-        sys.exit(4)  # 인덱스는 기록했지만 내려받지 못한 source가 있다(--keep-going).
+        sys.exit(4)  # 나머지는 끝냈지만 최신화하지 못한 source가 있다(--keep-going).
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 # sync.py와 같은 함수로 SKILL.md를 고르고 frontmatter를 읽어야 이름 판정이 sync 결과와 일치한다.
-from common import is_file_in, is_usable_name, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
+from common import as_line, is_file_in, is_usable_name, parse_frontmatter, resolve_home, select_skill_files  # noqa: E402
 
 DESC_MAX = 120
 
@@ -39,8 +39,8 @@ def all_skill_files(root: Path) -> list[Path]:
 
 def describe(root: Path, f: Path) -> dict:
     fm = parse_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
-    name = str(fm.get("name") or "")
-    desc = " ".join(str(fm.get("description") or "").split())
+    name = as_line(fm.get("name") or "")
+    desc = " ".join(as_line(fm.get("description") or "").split())
     return {
         "path": f.relative_to(root).as_posix(),
         "name": name if is_usable_name(name) else f.parent.name,
@@ -49,6 +49,7 @@ def describe(root: Path, f: Path) -> dict:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(errors="backslashreplace")  # SKILL.md의 값에는 UTF-8로 쓸 수 없는 문자가 있을 수 있다.
     ap = argparse.ArgumentParser(description="clone 안의 SKILL.md를 읽기 전용으로 조사한다.")
     ap.add_argument("clone", help="clone 경로. 상대 경로는 데이터 폴더 기준 (예: <owner>/<repo>)")
     ap.add_argument("--home", help="데이터 폴더. 생략하면 DESIGN_ROUTER_HOME, 그다음 ~/.design-router")

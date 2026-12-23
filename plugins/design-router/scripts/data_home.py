@@ -532,7 +532,10 @@ def clean_local(home: Path, dist_text: str) -> tuple[list[str], bool]:
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-local-", dir=home))
     try:
         (tmp / "meta.yaml").write_bytes(new)
-        # sync가 남은 source의 clone을 읽도록 임시 폴더에 링크를 둔다. clone 자체는 건드리지 않는다.
+        # sync는 index.yaml에 기록된 커밋을 이미 검사한 것으로 본다. 없으면 정지 신호를 승인한 source에서 정리가 멈춘다.
+        if (home / "index.yaml").is_file():
+            shutil.copyfile(home / "index.yaml", tmp / "index.yaml")
+        # sync가 남은 source의 clone을 읽도록 임시 폴더에 링크를 둔다. sync는 추적 파일이 HEAD와 다른 clone만 커밋의 내용으로 다시 푼다.
         for s in keep:
             link = tmp / s["id"]
             link.parent.mkdir(parents=True, exist_ok=True)

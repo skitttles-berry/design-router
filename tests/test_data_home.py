@@ -422,6 +422,50 @@ class EnsureTest(DataHomeCase):
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_content_is_what_the_author_scanned(self):
+        """저장소의 속성 파일이 내용을 바꾸지 못하고, 커밋 id를 이름으로 쓴 브랜치 대신 기록된 커밋을 푼다."""
+        d = self.own_dist()
+        text = skill_md("a", "A.")
+        pinned = d.add_source("acme/attr", {"s/SKILL.md": text, ".gitattributes": "*.md text eol=crlf\n"},
+                              include=["s/SKILL.md"], category="ui")
+        d.publish()
+        self.assertEqual(self.dh("refresh-dist").code, 0)
+        up = d.upstream / "acme" / "attr"
+        git(up, "checkout", "-q", "-b", pinned, env=self.env)
+        commit_files(up, {"s/SKILL.md": text + "changed\n"}, self.env)
+        r = self.dh("ensure", "acme/attr/a")
+        self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+        clone = self.home / "acme" / "attr"
+        self.assertEqual(git(clone, "rev-parse", "HEAD^{commit}", env=self.env), pinned)
+        self.assertEqual((clone / "s" / "SKILL.md").read_bytes(), text.encode())
+
+    def test_clone_unpacked_with_attributes_can_move_to_a_new_commit(self):
+        """이 검사가 없던 판이 저장소의 속성을 적용해 푼 clone은 파일이 고쳐진 것으로 보인다."""
+        d = self.own_dist()
+        files = {"s/SKILL.md": skill_md("a", "A."), "s/x.cmd": "a\n", ".gitattributes": "*.cmd text eol=crlf\n"}
+        d.add_source("acme/attr", files, include=["s/SKILL.md"], category="ui")
+        d.publish()
+        self.assertEqual((self.dh("refresh-dist").code, self.dh("ensure", "acme/attr/a").code), (0, 0))
+        clone = self.home / "acme" / "attr"
+        cmd = clone / "s" / "x.cmd"
+        (clone / ".git" / "info" / "attributes").unlink()
+        cmd.unlink()
+        git(clone, "checkout", "-q", "--", ".", env=self.env)
+        self.assertEqual(cmd.read_bytes(), b"a\r\n")
+        with self.subTest("쓸 것이 없으면 데이터 폴더에 쓸 수 없어도 된다"):
+            info = clone / ".git" / "info"
+            info.chmod(0o500)
+            r = self.dh("ensure", "acme/attr/a")
+            info.chmod(0o700)
+            self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+        new = commit_files(d.upstream / "acme" / "attr", {"s/x.cmd": "a\nb\n"}, self.env)
+        git(d.home / "acme" / "attr", "pull", "-q", env=self.env)
+        d.publish()
+        self.assertEqual(self.dh("refresh-dist").code, 0)
+        r = self.dh("ensure", "acme/attr/a")
+        self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+        self.assertEqual((git(clone, "rev-parse", "HEAD", env=self.env), cmd.read_bytes()), (new, b"a\nb\n"))
+
     def test_extra_path_and_existing_clone(self):
         r = self.dh("ensure", "acme/kit/foo", "--extra", "acme/kit/foo=shared")
         self.assertEqual(r.code, 0, r.err)

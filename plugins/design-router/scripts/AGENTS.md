@@ -2,9 +2,9 @@
 
 ## 범위
 
-이 디렉토리에는 플러그인 공용 스크립트 세 개(`sync.py`, `data_home.py`, `read_sections.py`)와 공용 모듈 여섯 개(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
+이 디렉토리에는 플러그인 공용 스크립트 세 개(`sync.py`, `data_home.py`, `read_sections.py`)와 공용 모듈 일곱 개(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
 
-`common.py`가 하는 일 (`sync.py`, `data_home.py`와 스킬 폴더의 세 스크립트가 import한다):
+`common.py`가 하는 일 (`sync.py`, `data_home.py`와 스킬 폴더의 네 스크립트가 import한다):
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`). 데이터 폴더 잠금 안에서 판정하고, 중단된 배포 사본 교체를 먼저 되돌린다.
 - 데이터 폴더 잠금 `locked_home()`: 모드 판정과 그 모드에 따른 파일 읽기, 읽은 뒤 고쳐 쓰기를 한 상태에서 하게 한다.
@@ -16,12 +16,14 @@
 - 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 알리지 않고 건너뛰고 registry_status.py는 `problems`에 적기 때문이다.
 - 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. 검색, 상세 조회와 스킬 준비가 같은 스킬을 쓰도록 routes 항목도 같은 순서로 중복을 제거한다. `meta_rules.is_source_id()`에 맞지 않는 id의 source는 빼고 `warn:` 한 줄을 쓴다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
 - 사용자 설정 적용: `load_registry()`는 사용자 모드에서 `read_overrides()`로 `overrides.yaml`을 읽어 우선순위를 바꾸고 꺼진 스킬을 뺀다. `include_disabled=True`이면 꺼진 스킬을 남기며, 그 결과에 `drop_disabled()`를 쓰면 기본 목록이 된다. 꺼진 스킬은 `Registry.disabled`, 해석한 설정은 `Registry.overrides`에 있다.
+- clone의 YAML을 읽는 `CloneLoader`와, 읽은 값을 글로 바꾸는 `as_line()`. 별칭으로 부풀린 값이 펼쳐지지 않게 한다.
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (BOM으로 시작하는 파일과 깨진 frontmatter의 fallback 포함)
 - frontmatter `name`을 스킬 이름으로 쓸 수 있는지 보는 `is_usable_name()`. 안내는 부르는 스크립트가 낸다.
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
 - 파일의 실제 경로가 clone 안인지 보는 `is_file_in()`. sync.py가 clone의 파일을 읽기 전에 쓴다.
 - 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`. 시간 제한(`timeout`)을 주면 초과할 때 git과 그 자식 프로세스를 모두 끝내고 `GitTimeout`(`git_ok()`는 거짓)으로 알린다. 기본은 제한 없음이다.
+- 검사한 커밋을 작업 트리에 푸는 `unpack()`과, 저장소의 속성 파일을 무시하게 하는 `ignore_attributes()`
 - 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
 - sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `read_list()`와 `load_registry()`는 한 잠금 안에서 원문을 모두 읽고 잠금 밖에서 해석한다.
 
@@ -35,10 +37,12 @@
 
 `doctor.py`가 하는 일: `data_home.py doctor`가 쓰는 점검 `run_checks()`와 커밋 서명 설정 확인 `signing_on()`. 데이터 폴더를 바꾸지 않는다.
 
+`skill_scan.py`가 하는 일: clone의 커밋 하나를 git 객체로 읽어 악성 신호를 찾는 `scan_commit()`. 규칙, 단계(`STOP`, `REVIEW`), 출력 형식을 모두 여기에 둔다. `sync.py`와 `scan_clone.py`가 쓴다. clone을 바꾸지 않고 네트워크를 쓰지 않는다. 적용할지는 부르는 쪽이 정한다.
+
 `sync.py`가 하는 일:
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 데이터 폴더 meta.yaml 읽기
-- clone 최신화 (git CLI). `--source`이면 지정한 source만 받고, `--keep-going`이면 기존 clone의 fetch 실패를 건너뛴다. 주소가 바뀐 source는 origin을 바꾼 뒤 받는다.
+- clone 최신화 (git CLI). 새 커밋을 받아 검사한 뒤 적용한다(`prepare()`). `--check`이면 검사까지만 한다. `--source`이면 지정한 source만 받고, `--keep-going`이면 기존 clone의 fetch 실패와 검사에 걸린 source를 건너뛴다. 주소가 바뀐 source는 origin을 바꾼 뒤 받는다.
 - SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 플러그인 매니페스트의 `keywords`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - 설명이 가리키는 같은 source의 다른 스킬(추천 관계 `see_also`) 추출. 상세 인덱스에만 기록한다.
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
@@ -75,7 +79,11 @@
 - 값이 `None`이거나 빈 리스트인 선택 필드는 기록 직전에 걸러 키를 생략한다.
 - 불리언 의미의 frontmatter 값은 `str(v).lower()`로 비교한다. 깨진 frontmatter의 fallback 파서가 모든 값을 문자열로 돌려주기 때문이다.
 - source id는 clone 경로로 쓰인다. 등록 목록이나 `meta.yaml`에서 읽은 id로 경로를 만들기 전에 `meta_problem()`이나 `load_registry()`를 거쳐, 규칙에 맞지 않는 id가 데이터 폴더 밖의 경로가 되지 않게 한다.
-- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. `meta.yaml`을 읽을 수 없거나, 형식이 틀리거나, clone이 없거나, git 명령이 실패하면 `SyncError`로 `main()`까지 올려 `error:` 한 줄과 종료 코드 1로 끝내고 생성 파일을 쓰지 않는다. git 실패를 삼키고 이전 clone으로 계속하지 않는다. 예외는 `--keep-going`에서 기존 clone이 있는 source의 fetch 실패 하나다. 이때는 경고를 내고 그 clone으로 계속한 뒤 종료 코드 4로 끝낸다. clone, config, reset, rev-parse의 실패는 이 옵션이 있어도 종료 코드 1이다.
+- sync.py는 `index.yaml`에 기록된 커밋과 다른 커밋을 `scan_commit()`으로 검사하기 전에 작업 트리에 풀거나 인덱싱하지 않는다. 정지 신호가 있으면 `--accept-stops`로 지정한 커밋이 아닌 한 거부한다. `--report --against`로 준 인덱스에 기록된 커밋도 받아들인 커밋으로 본다. 커밋에 없는 파일은 인덱싱에 쓰지 않는다. 스킬 폴더에서 읽을 파일을 더하면 `committed_files()`가 만든 함수로 먼저 확인한다. 커밋을 푸는 곳은 `unpack_source()` 하나이고, 인덱싱하는 `index_pass()`는 `prepare()` 뒤에만 부른다(`--report`의 경고 기준선은 결과를 기록하지 않으므로 예외다).
+- 커밋을 작업 트리에 풀다가 실패하면 이미 푼 source까지 기록된 커밋으로 되돌린다(`apply_plan()`).
+- 커밋을 작업 트리에 푸는 코드는 `ignore_attributes()`를 먼저 부르고, 이름이 아니라 커밋 id를 쓴다. 검사한 내용과 풀린 내용이 같아야 한다.
+- `skill_scan.py`가 커밋을 끝까지 읽지 못하면 `ScanError`를 낸다. 부르는 쪽은 그 커밋을 쓰지 않는다. 발췌는 `shown()`을 거쳐 보이지 않는 문자를 번호로 바꾼 뒤 출력한다.
+- 데이터 문제는 `warn:` stderr로 알리고 계속 진행한다. `meta.yaml`을 읽을 수 없거나, 형식이 틀리거나, clone이 없거나, git 명령이 실패하면 `SyncError`로 `main()`까지 올려 `error:` 한 줄과 종료 코드 1로 끝내고 생성 파일을 쓰지 않는다. git 실패를 삼키고 이전 clone으로 계속하지 않는다. 예외는 `--keep-going`에서 내려받는 source의 fetch 실패와, 새 커밋이 검사에 걸린 경우 둘이다. 이때는 경고를 내고 이전 상태로 계속한 뒤 종료 코드 4로 끝낸다. 돌아갈 상태가 없는 source의 처리는 `../docs/contracts.md`의 "CLI: sync.py"에 있다. clone, config, reset, rev-parse, status의 실패는 이 옵션이 있어도 종료 코드 1이다.
 - sync.py가 clone에서 실행하는 git은 `--git-dir=.git`을 준다. `.git`이 손상된 clone에서 상위 폴더의 저장소를 찾아 origin을 바꾸거나 `reset --hard`하지 않게 하려는 것이다.
 - sync.py는 배포 사본의 `meta.yaml`을 읽을 때만 `locked_home()`을 쓰고 git을 실행하는 동안에는 잠금을 잡지 않는다. 배포 사본은 설치자가 고칠 수 없으므로 그 파일을 읽을 수 없거나 id가 문자열이 아니어도 끝까지 실행한다.
 - clone 순회에서 점으로 시작하는 폴더(`.git`, `.distributed`)는 건너뛴다. 사용자 모드에서 배포 사본에 있는 source id의 clone은 미등록 clone으로 경고하지 않는다.
@@ -96,7 +104,7 @@
 
 ## 구현 패턴
 
-- 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`로만 읽는다.
+- 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`나 `yaml.SafeLoader`를 상속한 loader로만 읽는다.
 - 추출 규칙 하나당 작은 함수 하나를 둔다 (`skill_name`, `openai_meta`, `invocation`, `category`, `keywords`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
 - 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
 - sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
@@ -114,6 +122,7 @@ sync.py를 바꾼 뒤 확인할 사항:
 - 수치를 직전 커밋의 생성 파일과 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(2026-12-05 기준 index 24, routes 23), `see_also`가 있는 스킬 수와 가리킴 수(2026-12-13 기준 122개, 165건).
 - `sources: []`인 meta.yaml로 실행하면 종료 코드 0과 source 없는 인덱스 두 개가 나온다.
 - 부분 최신화를 바꿀 때는 `tests/test_sync_report.py`에서 지정하지 않은 source의 clone과 인덱스가 그대로인지, `--keep-going`의 종료 코드와 `failed_sources`, 두 옵션이 없을 때 첫 실패에서 끝나는지를 확인한다.
+- 커밋을 받거나 적용하는 코드를 바꿀 때는 `tests/test_sync_scan.py`에서 정지 신호가 있는 커밋이 어떤 옵션 조합으로도 적용되거나 인덱싱되지 않는지, 거부한 뒤 clone과 생성 파일이 그대로인지 확인한다.
 - 추출 함수를 바꿀 때 확인할 경계 사례:
   - 매니페스트 키워드: 가까운 폴더 우선, 같은 폴더에서는 `.claude-plugin` 우선, 유효하지 않은 매니페스트 건너뛰기, clone 밖(링크 포함)은 읽지 않음, 정규화와 중복 제거, 없으면 키 생략, `argument_hint` 다음 위치, routes.yaml에 없음
   - 문자열 `"false"`인 `disable-model-invocation`은 `auto`
@@ -123,6 +132,11 @@ sync.py를 바꾼 뒤 확인할 사항:
   - `test`, `tests` 디렉토리와 중첩 SKILL.md 디렉토리 건너뛰기
   - `category_from_path` 범위 밖이면 분야 없음
   - 추천 관계: 세 경우(백틱, 동사 뒤, 하이픈이 든 독립 토큰), 대소문자 무시, `the`, 토큰 끝의 마침표, 처음 나온 순서와 중복 제거, 자기 자신 제외, 같은 source의 같은 `name`은 먼저 나온 스킬, 다른 source와 등록되지 않은 스킬과 하위 명령의 이름은 무시, 없으면 키 생략, `mentions_keys` 다음 위치, routes.yaml에 없음, 새 경고 없음
+
+skill_scan.py를 바꾼 뒤 확인할 사항:
+- 규칙의 글자 목록은 정규식의 모든 갈래를 포함해야 한다. 빠진 갈래는 실행되지 않는다. `test_literals_cover_every_branch`는 표본에 든 갈래만 확인하므로 갈래마다 표본을 둔다.
+- 규칙을 더하면 `tests/test_skill_scan.py`에 걸려야 하는 표본과 걸리지 않아야 하는 정상 표현을 함께 더한다. 표본은 실행하지 않는 문자열이고 주소는 `example.invalid`만 쓴다.
+- 작성자 데이터 폴더의 clone을 `scan_clone.py`로 검사해 정지 신호가 늘지 않았는지 본다. 기준은 `../docs/engineering-notes.md`의 "커밋 검사와 적용"에 있다.
 
 data_home.py를 바꾼 뒤 확인할 사항:
 - 모든 시험은 임시 폴더에서 한다. `DESIGN_ROUTER_HOME`에 임시 데이터 폴더를, `DESIGN_ROUTER_DIST`에 배포 저장소의 임시 복사본(로컬 git 경로)을 지정한다. 기본 경로 `~/.design-router`와 작성자 데이터 폴더를 시험 대상으로 쓰지 않는다.

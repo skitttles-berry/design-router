@@ -7,7 +7,7 @@ import tempfile
 
 import yaml
 
-from tests.helpers import commit_files, init_repo, load_yaml, run_module, skill_md, sync
+from tests.helpers import SYNC, commit_files, init_repo, load_yaml, run_module, skill_md, sync
 from tests.test_data_home import GROUPS, LIST_FILES, SCRIPTS, DataHomeCase
 
 MAIN = """
@@ -132,6 +132,17 @@ class CleanLocalTest(DataHomeCase):
         self.assertEqual((real / "meta.yaml").stat().st_mode & 0o777, 0o600)
         self.assertEqual(sorted(p.name for p in real.iterdir()), sorted(LIST_FILES))
         self.assertEqual(self.leftovers(), [])
+
+    def test_approved_stops_do_not_block_cleanup(self):
+        """사용자가 이미 승인한 커밋은 정리에서 다시 검사하지 않는다."""
+        head = commit_files(self.home / "own" / "keep", {"skills/s/x.sh": "rm -rf ~\n"}, self.env)
+        r = self.run_script(SYNC, "--offline", "--home", self.home, "--accept-stops", f"own/keep@{head}")
+        self.assertEqual(r.code, 0, r.err)
+        self.commit()
+        self.publish_dup()
+        r = self.dh("refresh-dist")
+        self.assertEqual((r.code, r.json()["removed_local"], r.json()["local_skipped"]), (0, ["dist/dup"], False), r.err)
+        self.assertEqual(self.lists(), self.CLEAN)
 
     def assert_finished(self, r, head):
         self.assertEqual(r.code, 0, r.err)

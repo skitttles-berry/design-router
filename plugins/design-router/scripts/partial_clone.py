@@ -10,7 +10,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from common import CLONE_FETCH_TIMEOUT, REMOTE_CHECK_TIMEOUT, GitTimeout, git, git_error, git_ok, same_address, warn
+from common import (
+    CLONE_FETCH_TIMEOUT, REMOTE_CHECK_TIMEOUT, GitTimeout, git, git_error, git_ok, ignore_attributes, same_address, warn,
+)
 
 REF_RE = re.compile(r"\]\((\.\./[^)\s#?]+)|`(\.\./[^`\s]+)`")
 
@@ -82,8 +84,9 @@ def new_partial_clone(home: Path, dest: Path, url: str, commit: str, patterns: l
                      str(tmp / "c"))
         repo = tmp / "c"
         fetch_commit(repo, commit)
+        ignore_attributes(repo)  # 작성자가 검사한 내용과 같은 내용을 푼다.
         fetching_git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
-        fetching_git("checkout", "-q", "--detach", commit, cwd=repo)
+        fetching_git("checkout", "-q", "--detach", f"{commit}^{{commit}}", cwd=repo)
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.rename(repo, dest)
@@ -103,16 +106,20 @@ def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str])
         if not (dest / ".git").exists():
             new_partial_clone(home, dest, url, commit, patterns)
         # .git이 깨진 clone이면 아래의 git이 상위인 데이터 폴더의 저장소를 바꿀 수 있으므로 여기서 실패하게 한다.
-        git("--git-dir=.git", "rev-parse", "HEAD", cwd=dest)
+        moved = git("--git-dir=.git", "rev-parse", "HEAD", cwd=dest) != commit
         align_origin(dest, url)
+        missing = []
         if git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and \
                 git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true":
             missing = sorted(set(patterns) - set(git("sparse-checkout", "list", cwd=dest).splitlines()))
-            if missing:
-                fetching_git("sparse-checkout", "add", *missing, cwd=dest)
-        if git("rev-parse", "HEAD", cwd=dest) != commit:
+        if missing or moved:  # 풀 것이 없으면 아무것도 쓰지 않아, 데이터 폴더에 쓸 수 없어도 받아 둔 스킬을 쓸 수 있다.
+            ignore_attributes(dest)
+        if missing:
+            fetching_git("sparse-checkout", "add", *missing, cwd=dest)
+        if moved:
             fetch_commit(dest, commit)
-            fetching_git("checkout", "-q", "--detach", commit, cwd=dest)
+            # 앞서 .gitattributes를 적용해 풀어 둔 파일은 고친 파일로 보이므로 --force가 없으면 바꾸지 못한다.
+            fetching_git("checkout", "-q", "--force", "--detach", f"{commit}^{{commit}}", cwd=dest)
     except GitTimeout as e:
         # CalledProcessError이기도 하므로 먼저 잡는다. 이유가 분명하므로 원격을 다시 확인하지 않는다.
         warn(f"{sid}: {git_error(e)}")

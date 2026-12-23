@@ -12,7 +12,7 @@
 | `<owner>/<repo>/` | upstream shallow clone, git 미추적 | git (sync가 clone, fetch, reset) |
 
 범위가 아닌 것:
-- clone 안의 파일 편집. sync가 `reset --hard FETCH_HEAD`로 덮어쓴다.
+- clone 안의 파일 편집. sync가 `reset --hard`로 덮어쓴다. 새 커밋을 받으려고 `git pull`을 직접 실행하지 않는다. 악성 검사를 거치지 않은 내용이 라우팅 대상이 된다.
 - `index.yaml`, `routes.yaml` 손 편집. 다음 sync에서 사라진다.
 - 이 디렉토리 아래에 새 디렉토리 추가. `/repo/*/`가 gitignore되어 있어 새 디렉토리는 추적되지 않고, sync가 "meta.yaml 에 없는 clone" 경고를 낸다.
 - `.distributed/` 만들기. 만들면 이 폴더가 사용자 모드로 바뀐다.
@@ -34,7 +34,7 @@
 ## 확인 기준
 
 meta.yaml을 고친 뒤 확인할 사항:
-- `uv run plugins/design-router/scripts/sync.py --offline --home repo`를 실행한다. 손으로 새 source를 추가했다면 clone이 없으므로 `--offline` 없이 실행한다. managing-design-skills 스킬은 clone을 먼저 받아 두므로 `--offline`으로 검증한다.
+- `uv run plugins/design-router/scripts/sync.py --offline --home repo`를 실행한다. 손으로 새 source를 추가할 때는 `docs/operations.md`의 "source 관리"대로 clone을 `--no-checkout`으로 받아 검사한 뒤 `--offline --accept <id>@<검사한 커밋>`으로 실행한다.
 - 고친 source의 스킬 수를 확인한다.
 - include 결과 없음, exclude 결과 없음, 분야 없음, 그룹 없음 경고가 없는지 확인한다.
 - 고치지 않은 source의 스킬 수가 그대로인지 확인한다.

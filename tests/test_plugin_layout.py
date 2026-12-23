@@ -4,7 +4,7 @@ import ast
 import unittest
 
 from tests.helpers import (
-    DATA_HOME, FIND_SKILLS, INSPECT_CLONE, PLUGIN, REGISTRY_STATUS, SYNC, ScriptTestCase, make_env, make_home, skill_md,
+    DATA_HOME, FIND_SKILLS, INSPECT_CLONE, PLUGIN, REGISTRY_STATUS, SCAN_CLONE, SYNC, ScriptTestCase, make_env, make_home, skill_md,
 )
 
 SID = "acme/repo"
@@ -17,8 +17,8 @@ class ImportRuleTest(unittest.TestCase):
         files = sorted([*PLUGIN.glob("scripts/*.py"), *PLUGIN.glob("skills/*/scripts/*.py")])
         # 단독으로 실행하는 스크립트에는 PEP 723 헤더가 있고 공용 모듈에는 없다.
         scripts = {f.stem for f in files if f.read_text(encoding="utf-8").startswith("# /// script")}
-        self.assertLessEqual({"sync", "data_home", "find_skills", "registry_status", "inspect_clone"}, scripts)
-        self.assertFalse({"common", "meta_edit", "meta_rules", "overrides", "partial_clone"} & scripts)
+        self.assertLessEqual({"sync", "data_home", "find_skills", "registry_status", "inspect_clone", "scan_clone"}, scripts)
+        self.assertFalse({"common", "meta_edit", "meta_rules", "overrides", "partial_clone", "skill_scan"} & scripts)
         for f in files:
             imported = set()
             for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
@@ -40,13 +40,14 @@ class NoBytecodeTest(ScriptTestCase):
     def assertNoPycache(self):
         self.assertEqual(sorted(str(p) for p in PLUGIN.rglob("__pycache__")), [])
 
-    def test_five_scripts_leave_no_pycache(self):
+    def test_scripts_leave_no_pycache(self):
         calls = [
             (SYNC, "--offline", "--home", self.home),
             (DATA_HOME, "status", "--home", self.home, "--json"),
             (FIND_SKILLS, "groups", "--home", self.home, "--json"),
             (REGISTRY_STATUS, "--home", self.home, "--json"),
             (INSPECT_CLONE, SID, "--home", self.home, "--json"),
+            (SCAN_CLONE, SID, "--home", self.home),
         ]
         for script, *args in calls:
             r = self.run_script(script, *args)
@@ -61,6 +62,7 @@ class NoBytecodeTest(ScriptTestCase):
             (FIND_SKILLS, "groups", "--home", self.home, "--json"),
             (REGISTRY_STATUS, "--home", self.home, "--json"),
             (INSPECT_CLONE, SID, "--home", self.home, "--json"),
+            (SCAN_CLONE, SID, "--home", self.home),
         ]:
             r = self.run_script(link / script.relative_to(PLUGIN), *args)
             self.assertEqual(r.code, 0, f"{script.name}: {r.err}")
