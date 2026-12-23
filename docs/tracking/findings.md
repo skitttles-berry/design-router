@@ -77,3 +77,23 @@ Claude Code 2.1.353의 새 임시 프로젝트 실행은 권한 확인에서 막
 처음 준비(`setup`)와 배포 사본 갱신(`refresh-dist`)은 `plugins/design-router/scripts/data_home.py`의 `download_dist`로 배포 목록을 받는다. `download_dist`는 임시 bare 저장소에서 `git fetch --depth 1`을 blob 필터 없이 실행한다. 쓰는 것은 `repo/` 아래 목록 파일 세 개(meta.yaml, index.yaml, routes.yaml)뿐인데, main의 최신 커밋에 든 파일 전체를 받는다. 받는 양은 README 이미지를 더하기 전 약 290KiB, 더한 뒤 약 460KiB다(2026-12-14, 같은 방식의 `git fetch --depth 1`로 측정). 같은 스크립트의 `ensure`(필요 시 내려받기)는 `--filter=blob:none`을 쓴다.
 
 처음 준비의 확인 문구(`plugins/design-router/docs/first-setup.md`의 "확인")에 적은 "수십 KB"는 목록 파일 세 개의 크기로 적은 값이며, 실제로 받는 양은 이보다 크다. 목록 파일 세 개만 해도 2026-12-14 기준으로 압축하면 약 80KB, 저장하면 약 330KB다. 고치는 방법은 정하지 않았다.
+
+## CI와 새 스킬 절차의 실제 실행 미확인
+
+2026-12-23에 자동 테스트 워크플로 `.github/workflows/test.yml`과 두 스킬의 새 절차를 더했다. 다음은 확인하지 못했다.
+
+- GitHub Actions에서의 실행. 워크플로의 명령은 macOS의 Python 3.10에서만 실행했고 Linux에서는 실행하지 않았다.
+- Claude Code와 Codex에서의 대화 흐름: 스킬 끄기와 켜기, 우선순위, 사용 기록, 점검, 지정 최신화, 꺼 둔 스킬을 이름으로 지정했을 때의 질문. 스크립트의 동작은 자동 테스트로 확인했다.
+- 실제 GPG나 SSH 서명 도구가 암호를 묻는 상황. 서명 실패는 항상 실패하는 서명 프로그램으로 재현했다. 데이터 폴더 커밋은 잠금 안에서 하므로, 서명 도구가 입력을 기다리면 같은 데이터 폴더를 쓰는 다른 명령도 기다린다(0036).
+
+## 심볼릭 링크인 clone 폴더에서 링크 대상을 바꿈
+
+데이터 폴더의 `<owner>/<repo>`를 다른 저장소를 가리키는 심볼릭 링크로 바꾸어 두면 sync가 링크 대상에서 `git reset --hard`를 실행한다. sync는 이런 링크를 만들지 않으며, 사용자가 직접 만들었을 때만 일어난다. 막을지는 정하지 않았다.
+
+## origin 불일치 경고에 clone의 주소가 그대로 나옴
+
+clone의 origin이 `meta.yaml`의 `url`과 다르면 sync가 두 주소를 경고에 적는다. origin에 인증 값이 든 주소(`https://<토큰>@github.com/...`)를 사용자가 직접 넣어 두었으면 그 값이 터미널에 나온다. sync가 만드는 clone에는 `meta.yaml`의 주소만 들어간다.
+
+## 라우터가 매번 읽는 분량이 정한 상한을 넘음
+
+0021과 0024는 라우터가 매번 읽는 분량의 상한을 38,000자로 정했다. 재는 방법은 적혀 있지 않지만 두 결정의 커밋에서 `SKILL.md`, 스킬 조사 전에 항상 읽는 규칙 문서의 절, `references/draft-flow.md`, `references/running-skills.md`를 합하면 37,803자와 37,954자다. 같은 방법으로 재면 2026-12-23의 변경 전에 이미 43,357자였고, 변경 뒤에는 46,726자다. 사용자 설정과 사용 기록의 절차 가운데 조건부로만 쓰는 부분은 `references/user-settings.md`로 옮겼다. 상한을 올릴지, 다른 절도 필요할 때만 읽게 나눌지는 정하지 않았다.

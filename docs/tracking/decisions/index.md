@@ -31,3 +31,11 @@
 | 0027 | [필수 도구를 확인하고 빠진 도구만 승인받아 설치한다](0027-approved-tool-install.md) |
 | 0028 | [design-router의 사용 흐름과 승인 경계를 명확히 한다](0028-design-router-ux.md) |
 | 0029 | [생성 인덱스 쌍을 잠금과 복구 기록으로 게시한다](0029-generated-index-transaction.md) |
+| 0030 | [공용 모듈을 여러 개 두고 스크립트끼리는 import하지 않는다](0030-shared-modules.md) |
+| 0031 | [meta.yaml을 쓰기 전에 검증하고, id가 잘못된 source는 목록에서 뺀다](0031-meta-validation.md) |
+| 0032 | [사용자 설정은 목록을 읽을 때 적용하고 사용자 모드에서만 읽는다](0032-user-overrides.md) |
+| 0033 | [최신화할 source를 지정할 수 있게 하고, 실패한 source를 건너뛰는 동작은 옵션으로 둔다](0033-partial-refresh.md) |
+| 0034 | [사용 기록은 사용자가 켰을 때만 등록 목록의 값으로 남긴다](0034-usage-log.md) |
+| 0035 | [규칙 문서의 절을 읽기 전용 스크립트로 뽑는다](0035-read-sections.md) |
+| 0036 | [배포 사본 교체는 잠금 안에서 하고 점검 명령은 복구하지 않는다](0036-doctor-and-dist-swap.md) |
+| 0037 | [플러그인 매니페스트의 키워드를 상세 인덱스에 담는다](0037-manifest-keywords.md) |
