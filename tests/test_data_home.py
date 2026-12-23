@@ -86,7 +86,7 @@ class SetupTest(DataHomeCase):
         self.assertEqual(git(home, "status", "--porcelain", env=env), "")
         self.assertEqual(git(home, "config", "--local", "user.name", env=env), "design-router")
         gitignore = (home / ".gitignore").read_text(encoding="utf-8").splitlines()
-        for line in ("/*/", "!/.distributed/", "/.distributed/checked_at", "/.tmp*"):
+        for line in ("/*/", "!/.distributed/", "/.distributed/checked_at", "/usage.jsonl", "/.tmp*"):
             self.assertIn(line, gitignore)
         meta = load_yaml(home / "meta.yaml")
         self.assertEqual(meta["sources"], [])

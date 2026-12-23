@@ -308,6 +308,7 @@ skills:
 | `setup` | 사용자 모드 데이터 폴더를 준비한다. 확인은 스킬이 먼저 받는다(`first-setup.md`). | `home`, `dist_commit`, `git_identity_set`(데이터 폴더에 사용자 정보를 설정했는가) |
 | `refresh-dist [--if-stale]` | 배포 사본을 갱신하고 사용자 목록을 정리한다(중복 항목 빼기, `category_groups` 맞추기). `--if-stale`이면 마지막 확인에서 24시간이 지났고 마지막 실패에서 1시간이 지났을 때만 한다. | `checked`(최신 커밋을 확인했는가), `changed`(사본을 바꿨는가), `dist_commit`, `removed_local`(id 목록), `local_skipped`(사용자 목록 정리를 건너뛰었는가. 이유는 stderr), `commit`(데이터 폴더에 만든 커밋, 없으면 `null`) |
 | `ensure <스킬 id>... [--extra <스킬 id>=<경로>]... [--include-disabled]` | 필요 시 내려받기. `--extra`의 경로는 그 스킬이 속한 저장소의 최상위 기준 상대 경로이며, 절대 경로나 저장소 밖으로 나가는 경로는 사용법 오류다. 사용자 설정에서 끈 스킬은 `--include-disabled`를 줄 때만 받는다. | `ready[]`(`id`, `skill_dir`, `skill_md`, 받은 참조 파일이 있으면 `followed`), `skipped[]`(`id`, `reason`) |
+| `record-usage --kind create\|run --skill <id>... [--group <그룹>]... [--drafts <N>] [--chosen <N>]` | 사용 기록이 켜져 있으면 `usage.jsonl`에 한 줄을 더한다. 꺼져 있거나 작성자 모드이면 아무것도 쓰지 않는다. | `recorded`(기록했는가), `path`(기록한 파일의 절대 경로, 기록하지 않았으면 `null`) |
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 대상 경로에 빈 폴더가 있으면 그 권한을 지키며 채운다. 다른 파일 시스템이거나 빈 폴더 위로 이름을 바꿀 수 없으면(마운트 지점, 쓸 수 없는 상위 폴더) 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다. 이미 있던 빈 폴더는 빈 채로 남는다.
 - `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
@@ -330,9 +331,24 @@ skills:
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
 | `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-design-skills 최신화 안내) |
 
+`usage.jsonl`의 한 줄은 다음 키를 이 순서로 담은 JSON이다.
+
+| 키 | 값 |
+|---|---|
+| `at` | 기록한 시각 (UTC, ISO 8601, 초 단위) |
+| `kind` | `create`(제작형) 또는 `run`(실행형) |
+| `groups` | 검색에 쓴 그룹 목록. `--group`이 없으면 빈 목록 |
+| `skills` | 실제로 쓴 스킬 id 목록 |
+| `drafts` | 시안 수. `--drafts`를 주지 않으면 키가 없다 |
+| `chosen` | 고른 시안 번호. `--chosen`을 주지 않으면 키가 없다 |
+
+- 요청 문장, 프로젝트 경로, 파일 이름은 기록하지 않으며 이 값을 받는 인자가 없다. `--skill`은 등록 목록에 있는 스킬 id(끈 스킬 포함), `--group`은 배포 사본의 `category_groups`에 있는 이름만 받는다. 스킬 id는 대소문자를 무시하고 찾아 등록된 표기로 적는다. 목록에 없는 값이 하나라도 있으면 아무것도 적지 않고 사용법 오류로 끝낸다.
+- `--skill`이 없거나, `--drafts`가 1보다 작거나, `--chosen`이 `--drafts` 없이 왔거나 1과 `--drafts` 사이가 아니어도 사용법 오류다. 이 확인은 기록이 꺼져 있어도 한다. id와 그룹이 목록에 있는지는 기록할 때만 확인한다.
+- 여러 프로세스가 함께 기록해도 줄이 섞이지 않는다. 이 파일은 데이터 폴더 저장소에 커밋하지 않는다.
+
 | 종료 코드 | 뜻 |
 |---|---|
-| 0 | 정상. `status`는 데이터 폴더가 없어도 0이다. `ensure`는 모든 스킬이 준비됨. |
+| 0 | 정상. `status`는 데이터 폴더가 없어도 0이다. `ensure`는 모든 스킬이 준비됨. `record-usage`는 기록이 꺼져 있어도 0이다. |
 | 1 | `ensure`에서 일부 스킬을 건너뜀 (`skipped`에 이유). |
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
 | 3 | `setup`: 대상 경로에 내용이 있는 폴더나 폴더가 아닌 것이 있음. 그 밖(`status` 제외): 데이터 폴더가 없거나 `meta.yaml`이 없거나 등록 목록을 읽을 수 없음 |

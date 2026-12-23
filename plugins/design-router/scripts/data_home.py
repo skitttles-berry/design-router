@@ -9,6 +9,8 @@
     uv run data_home.py setup [--home <경로>] [--json]
     uv run data_home.py refresh-dist [--if-stale] [--home <경로>] [--json]
     uv run data_home.py ensure <스킬 id>... [--extra <스킬 id>=<경로>]... [--include-disabled] [--home <경로>] [--json]
+    uv run data_home.py record-usage --kind create|run --skill <스킬 id>... [--group <그룹>]... [--drafts <N>]
+        [--chosen <N>] [--home <경로>] [--json]
 
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하며 링크를 따라간다.
 배포 목록 주소는 환경 변수 DESIGN_ROUTER_DIST, .distributed/source.yaml 의 url, 기본 주소 순서로 정한다.
@@ -50,14 +52,16 @@ STALE_AFTER = timedelta(hours=24)
 RETRY_AFTER = timedelta(hours=1)  # refresh-dist --if-stale이 실패한 뒤 원격을 다시 확인하기까지의 간격
 REFRESH_FAILED = ".tmp-refresh-failed"
 LOCAL_MARKER = ".tmp-local-publish"  # 사용자 목록 정리의 게시가 끝나지 않았다는 표시. 새 meta.yaml의 내용을 담는다.
+USAGE_FILE = "usage.jsonl"
 TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
 SYNC = Path(os.path.realpath(__file__)).parent / "sync.py"
 GIT_NAME, GIT_EMAIL = "design-router", "design-router@localhost"
 GITIGNORE = """\
-# design-router 데이터 폴더: clone 폴더, 확인 시각, 임시 폴더는 추적하지 않는다.
+# design-router 데이터 폴더: clone 폴더, 확인 시각, 사용 기록, 임시 폴더는 추적하지 않는다.
 /*/
 !/.distributed/
 /.distributed/checked_at
+/usage.jsonl
 /.tmp*
 """
 LOCAL_META_HEADER = """\
@@ -688,6 +692,54 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
     return {"ready": ready, "skipped": skipped}, 1 if skipped else 0
 
 
+# ---------------------------------------------------------------- record-usage
+
+
+def cmd_record_usage(home: Path, args) -> tuple[dict, int]:
+    """사용 기록 한 줄을 더한다. 요청 문장, 프로젝트 경로, 파일 이름을 받는 인자는 두지 않는다."""
+    if args.drafts is not None and args.drafts < 1:
+        raise Fail(2, "--drafts 는 1 이상이어야 합니다.")
+    if args.chosen is not None and not (args.drafts and 1 <= args.chosen <= args.drafts):
+        raise Fail(2, "--chosen 은 --drafts 와 함께 주며 1과 --drafts 사이여야 합니다.")
+    m = require_mode(home)
+    if not read_overrides(home, m).usage_log:
+        return {"recorded": False, "path": None}, 0
+    # 등록된 id와 그룹만 등록된 표기로 적으므로, 이 인자로 요청 문장이나 경로가 기록에 들어가지 않는다.
+    reg = read_registry(home)
+    known = {id_key(s["id"]): s["id"] for _, src in reg.sources for s in src["skills"]}
+    groups = list(dict.fromkeys(args.group or []))
+    unknown = [i for i in args.skill if id_key(i) not in known]
+    if unknown:
+        raise Fail(2, f"등록 목록에 없는 스킬 id입니다: {', '.join(unknown)}")
+    unknown = [g for g in groups if g not in (reg.meta.get("category_groups") or {})]
+    if unknown:
+        raise Fail(2, f"등록 목록에 없는 그룹입니다: {', '.join(unknown)}")
+    entry = {"at": now(), "kind": args.kind, "groups": groups,
+             "skills": list(dict.fromkeys(known[id_key(i)] for i in args.skill))}
+    entry.update({key: value for key, value in (("drafts", args.drafts), ("chosen", args.chosen)) if value is not None})
+    path = home / USAGE_FILE
+    try:
+        append_line(home, path, json.dumps(entry, ensure_ascii=False))
+    except OSError as e:
+        raise fail("사용 기록을 쓰지 못했습니다", e)
+    return {"recorded": True, "path": str(path)}, 0
+
+
+def append_line(home: Path, path: Path, line: str) -> None:
+    """여러 프로세스가 함께 써도 줄이 섞이지 않게 잠금 안에서 한 번에 쓴다."""
+    data = f"{line}\n".encode()
+    with locked_home(home):
+        fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o666)
+        try:
+            size = os.fstat(fd).st_size
+            if size and os.pread(fd, 1, size - 1) != b"\n":
+                data = b"\n" + data  # 쓰다가 중단된 줄에 이어 쓰면 두 줄을 모두 읽을 수 없다.
+            if os.write(fd, data) != len(data):
+                raise OSError(f"일부만 기록함 ({path})")
+        finally:
+            os.close(fd)
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -727,6 +779,13 @@ def main() -> int:
     p.add_argument("--extra", action="append", metavar="SKILL_ID=PATH")
     p.add_argument("--include-disabled", action="store_true")
     p.set_defaults(func=cmd_ensure)
+    p = sub.add_parser("record-usage", parents=[common])
+    p.add_argument("--kind", required=True, choices=("create", "run"))
+    p.add_argument("--skill", required=True, action="extend", nargs="+", metavar="SKILL_ID")
+    p.add_argument("--group", action="append")
+    p.add_argument("--drafts", type=int, metavar="N")
+    p.add_argument("--chosen", type=int, metavar="N")
+    p.set_defaults(func=cmd_record_usage)
     args = parser.parse_args()
     home = resolve_home(args.home)
     try:
