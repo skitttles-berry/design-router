@@ -383,8 +383,8 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
   | 강도 | 키워드가 걸린 자리 |
   |---|---|
   | 3 | id |
-  | 2 | category, summary, index.yaml의 `keywords`, 하위 명령의 name과 summary |
-  | 1 | index.yaml의 `description`, 하위 명령의 `description` |
+  | 2 | category, summary, 하위 명령의 name과 summary |
+  | 1 | index.yaml의 `description`과 `keywords`, 하위 명령의 `description` |
 
   강도는 키워드마다 걸린 자리 가운데 가장 강한 것 하나를 쓰고 키워드끼리 더한다. 값은 조정할 수 있는 기본값이며 출력에는 나오지 않는다. 폐기되어 routes.yaml에 없는 하위 명령의 이름과 설명에서는 찾지 않는다. `keywords`가 없는 옛 목록은 나머지 자리에서만 찾는다.
 - `search`의 그룹 밖 후보: `--group`과 `--keyword`를 함께 주면, 고른 그룹(준 `--group` 모두)과 `general` 그룹에 속하지 않으면서 키워드가 하나 이상 걸린 스킬(그룹이 없는 스킬 포함)을 따로 모은다. 키워드 판정과 순서는 위와 같고 최대 10건이며 `--limit`과 무관하다. JSON의 `outside_matched`는 그 전체 건수, `outside`는 목록이고 항목 모양은 `skills[]`와 같다. 두 키는 항상 있으며 `--group`이나 `--keyword`가 없으면 0과 빈 목록이다. 사람이 읽는 출력은 기존 목록 뒤에 `그룹 밖 후보: N건`(잘렸으면 `그룹 밖 후보: 전체 N건 중 M건 표시`) 한 줄과 같은 형식의 항목을 잇고, 후보가 없으면 이 구역을 출력하지 않는다.

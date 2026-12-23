@@ -208,16 +208,16 @@ class SearchFieldsTest(ScriptTestCase):
         })
         data = self.search("nova")
         self.assertEqual([s["id"].rsplit("/", 1)[1] for s in data["skills"]],
-                         ["nova", "keywords", "category", "summary", "subname", "subsummary", "desc", "subdesc"])
+                         ["nova", "category", "summary", "subname", "subsummary", "desc", "subdesc", "keywords"])
         self.assertEqual({s["score"] for s in data["skills"]}, {1})
         self.assertEqual(self.search("nova"), data)
 
     def test_strength_is_strongest_place_summed_per_keyword(self):
         write_list(self.tmp / "home", {
             "alpha-all": ({"description": "Alpha beta."}, {"summary": "Alpha."}),  # 3 + 1
-            "tie": ({"keywords": ["beta"]}, {"summary": "Alpha.", "priority": 1}),  # 2 + 2
+            "tie": ({}, {"summary": "Alpha.", "category": "beta", "priority": 1}),  # 2 + 2
             "alpha-two": ({"description": "alpha"}, {"summary": "beta", "priority": -1}),  # 3 + 2
-            "weak": ({"description": "Alpha beta."}, {"priority": 9}),  # 1 + 1
+            "weak": ({"description": "Alpha.", "keywords": ["beta"]}, {"priority": 9}),  # 1 + 1
             "alpha": ({}, {"priority": 9}),  # 3, 키워드 하나
         })
         self.assertEqual(self.names("alpha", "beta"), ["alpha-two", "tie", "alpha-all", "weak", "alpha"])
@@ -231,7 +231,7 @@ class SearchFieldsTest(ScriptTestCase):
             "out-gone": ({"subcommands": [{"name": "old", "description": "Deprecated nova."}]}, {"group": "motion"}),
         })
         self.assertEqual(self.names("nova", groups=["ui"]), ["in"])
-        self.assertEqual(self.names("nova", key="outside", groups=["ui"]), ["out-key", "out-desc"])
+        self.assertEqual(self.names("nova", key="outside", groups=["ui"]), ["out-desc", "out-key"])
         self.assertEqual(self.search("nova", groups=["ui"])["outside_matched"], 2)
 
 

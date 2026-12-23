@@ -33,8 +33,8 @@ DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
 # 키워드가 걸린 자리의 강도(조정값). 키워드마다 걸린 자리 가운데 가장 강한 것을 쓴다.
 ID_STRENGTH = 3
-LABEL_STRENGTH = 2  # category, summary, keywords, 하위 명령의 name과 summary
-DETAIL_STRENGTH = 1  # description, 하위 명령의 description
+LABEL_STRENGTH = 2  # category, summary, 하위 명령의 name과 summary
+DETAIL_STRENGTH = 1  # description, 하위 명령의 description, 묶음 단위라 스킬을 구분하지 못하는 keywords
 
 
 def load(home: Path, include_disabled: bool) -> Registry:
@@ -117,9 +117,10 @@ def cmd_search(home: Path, reg: Registry, args) -> int:
         sub_details = {c.get("name"): c.get("description") for c in detail.get("subcommands") or []}
         places = [
             (ID_STRENGTH, joined([s.get("id")])),
-            (LABEL_STRENGTH, joined([s.get("category"), s.get("summary"), *(detail.get("keywords") or []),
+            (LABEL_STRENGTH, joined([s.get("category"), s.get("summary"),
                                      *(v for c in subs for v in (c["name"], c["summary"]))])),
-            (DETAIL_STRENGTH, joined([detail.get("description"), *(sub_details.get(c["name"]) for c in subs)])),
+            (DETAIL_STRENGTH, joined([detail.get("description"), *(detail.get("keywords") or []),
+                                      *(sub_details.get(c["name"]) for c in subs)])),
         ]
         strengths = [max((n for n, text in places if k in text), default=0) for k in keywords]
         score = sum(1 for n in strengths if n)
