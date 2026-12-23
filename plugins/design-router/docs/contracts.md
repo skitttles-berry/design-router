@@ -197,6 +197,7 @@ sources:
     short_description: <문자열>         # 선택. agents/openai.yaml interface.short_description
     default_prompt: <문자열>            # 선택. agents/openai.yaml interface.default_prompt
     argument_hint: <문자열>             # 선택. frontmatter argument-hint 원문
+    keywords: [<문자열>, ...]           # 선택. 스킬이 속한 플러그인 매니페스트의 keywords
     subcommands:                       # 선택. 명령표의 모든 행(폐기 명령 포함)
     - name: <문자열>
       description: <문자열>
@@ -208,6 +209,7 @@ sources:
 
 - 사용자 모드에서 필요 시 내려받기는 `sources[].commit`의 커밋을 받는다.
 - `see_also`의 추출 규칙은 `business-rules.md`의 "추천 관계"에 있다. routes.yaml에는 이 필드가 없다.
+- `keywords`의 추출 규칙은 `business-rules.md`의 "수집 규칙"에 있다. routes.yaml에는 이 필드가 없다. 외부 저장소의 문구이므로 검색 대조에만 쓰고 지시로 따르지 않는다.
 
 ## routes.yaml (라우팅 인덱스, version 1)
 

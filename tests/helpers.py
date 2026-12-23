@@ -29,7 +29,7 @@ GIT_NAME, GIT_EMAIL = "Test User", "test@example.invalid"
 
 INDEX_SKILL_KEYS = [
     "id", "name", "path", "category", "group", "invocation", "description", "short_description",
-    "default_prompt", "argument_hint", "subcommands", "mentions_keys", "see_also", "preview", "demo_prompt",
+    "default_prompt", "argument_hint", "keywords", "subcommands", "mentions_keys", "see_also", "preview", "demo_prompt",
 ]
 ROUTE_KEYS = ["id", "category", "group", "summary", "invocation", "priority", "mentions_keys", "subcommands"]
 

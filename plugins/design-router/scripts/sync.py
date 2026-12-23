@@ -186,6 +186,37 @@ def category(src: dict, rel_dir: str) -> str | None:
     return src.get("category")
 
 
+def manifest_keywords(path: Path, root: Path) -> list[str] | None:
+    """매니페스트의 keywords를 정규화해 돌려준다. 읽을 수 없거나, 실제 경로가 root 밖이거나, 문자열이 든 목록이 아니면 None이다."""
+    try:
+        real = path.resolve()
+        data = json.loads(real.read_text(encoding="utf-8", errors="replace")) if real.is_relative_to(root) else None
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: 순환 링크, 지나치게 깊은 JSON
+        return None
+    values = data.get("keywords") if isinstance(data, dict) else None
+    texts = [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+    if not texts:
+        return None
+    found: dict[str, str] = {}
+    for text in (" ".join(t.split()) for t in texts):
+        if text:
+            found.setdefault(text.lower(), text)
+    return list(found.values())
+
+
+def keywords(clone: Path, skill_dir: Path) -> list[str]:
+    """스킬 폴더에서 clone 루트까지 올라가며 유효한 keywords를 가진 가장 가까운 매니페스트의 값을 돌려준다."""
+    root = clone.resolve()
+    for folder in (skill_dir, *skill_dir.parents):
+        for tool in (".claude-plugin", ".codex-plugin"):
+            found = manifest_keywords(folder / tool / "plugin.json", root)
+            if found is not None:
+                return found
+        if folder == clone:
+            break
+    return []
+
+
 def subcommands(text: str) -> list[dict]:
     cmds, header = [], None
     for line in text.splitlines():
@@ -282,6 +313,7 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str]) -> dict:
         "short_description": optional(iface.get("short_description")),
         "default_prompt": optional(iface.get("default_prompt")),
         "argument_hint": optional(fm.get("argument-hint")),
+        "keywords": keywords(home / src["id"], f.parent),
         "subcommands": subcommands(text),
         "mentions_keys": mentions_keys(f.parent),
         "see_also": [],  # source의 스킬 이름을 모두 알아야 하므로 index()가 채운다.

@@ -16,7 +16,7 @@
 
 ## 출력 계약
 
-- index.yaml의 `skills[]` 필드 순서는 `id, name, path, category, group, invocation, description, short_description, default_prompt, argument_hint, subcommands, mentions_keys, see_also, preview, demo_prompt`이다.
+- index.yaml의 `skills[]` 필드 순서는 `id, name, path, category, group, invocation, description, short_description, default_prompt, argument_hint, keywords, subcommands, mentions_keys, see_also, preview, demo_prompt`이다.
 - routes.yaml의 `skills[]` 필드 순서는 `id, category, group, summary, invocation, priority, mentions_keys, subcommands`이다.
 - 값이 없는 선택 필드는 빈 값으로 쓰지 않고 키를 생략한다. `invocation`과 routes의 `priority`는 항상 기록한다.
 

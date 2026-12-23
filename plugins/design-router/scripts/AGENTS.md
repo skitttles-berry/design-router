@@ -36,7 +36,7 @@
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
 - 데이터 폴더 meta.yaml 읽기
 - clone 최신화 (git CLI). `--source`이면 지정한 source만 받고, `--keep-going`이면 기존 clone의 fetch 실패를 건너뛴다. 주소가 바뀐 source는 origin을 바꾼 뒤 받는다.
-- SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
+- SKILL.md frontmatter, 명령표, `agents/openai.yaml`, 플러그인 매니페스트의 `keywords`, 텍스트 파일 내 API 키 이름, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래) 경로 추출
 - 설명이 가리키는 같은 source의 다른 스킬(추천 관계 `see_also`) 추출. 상세 인덱스에만 기록한다.
 - 데이터 폴더의 `index.yaml`, `routes.yaml` 기록
 - stderr 경고
@@ -87,7 +87,7 @@
 ## 구현 패턴
 
 - 의존성은 PEP 723 헤더의 `pyyaml>=6` 하나다. 표준 라이브러리로 되는 일에 패키지를 추가하지 않는다. YAML은 `yaml.safe_load`로만 읽는다.
-- 추출 규칙 하나당 작은 함수 하나를 둔다 (`skill_name`, `openai_meta`, `invocation`, `category`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
+- 추출 규칙 하나당 작은 함수 하나를 둔다 (`skill_name`, `openai_meta`, `invocation`, `category`, `keywords`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
 - 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
 - sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
 - 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`, `REMOTE_CHECK_TIMEOUT`, `LIST_FETCH_TIMEOUT`, `CLONE_FETCH_TIMEOUT`)는 모듈 상단에 둔다.
@@ -105,6 +105,7 @@ sync.py를 바꾼 뒤 확인할 사항:
 - `sources: []`인 meta.yaml로 실행하면 종료 코드 0과 source 없는 인덱스 두 개가 나온다.
 - 부분 최신화를 바꿀 때는 `tests/test_sync_report.py`에서 지정하지 않은 source의 clone과 인덱스가 그대로인지, `--keep-going`의 종료 코드와 `failed_sources`, 두 옵션이 없을 때 첫 실패에서 끝나는지를 확인한다.
 - 추출 함수를 바꿀 때 확인할 경계 사례:
+  - 매니페스트 키워드: 가까운 폴더 우선, 같은 폴더에서는 `.claude-plugin` 우선, 유효하지 않은 매니페스트 건너뛰기, clone 밖(링크 포함)은 읽지 않음, 정규화와 중복 제거, 없으면 키 생략, `argument_hint` 다음 위치, routes.yaml에 없음
   - 문자열 `"false"`인 `disable-model-invocation`은 `auto`
   - openai.yaml이 없거나 딕셔너리가 아님
   - 명령표 행의 칸 부족

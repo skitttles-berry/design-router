@@ -61,6 +61,7 @@ KIT = {
     "skills/full/SKILL.md": skill_md("full", "Full skill. More text; see demo.", 'argument-hint: "[target]"',
                                      body="| Command | Description |\n|---|---|\n| `go` | Go now. |\n\nDELTA_API_KEY\n"),
     "skills/full/agents/openai.yaml": "interface:\n  short_description: Short full\n  default_prompt: Use full\n",
+    "skills/full/.claude-plugin/plugin.json": '{"keywords": ["full kit"]}',
     "skills/full/demo/preview.jpg": b"jpg",
     "skills/full/demo/PROMPT.md": "prompt\n",
     "README.md": "not a skill\n",
@@ -548,6 +549,92 @@ class SyncTextTest(ScriptTestCase):
 
     def test_every_stderr_line_is_a_warning(self):
         self.assertTrue(all(ln.startswith("warn:") for ln in self.result.err.splitlines()), self.result.err)
+
+
+def manifest(*keywords, **fields) -> str:
+    return json.dumps({"name": "x", "keywords": list(keywords), **fields})
+
+
+KEYWORDS = {
+    ".codex-plugin/plugin.json": manifest("root codex"),
+    "loose/SKILL.md": skill_md("loose", "Root manifest applies."),
+    "p/.claude-plugin/plugin.json": manifest("  Glass \t morphism ", 7, "", "  ", "glass MORPHISM", None, "ui", ["x"], "UI", "한글"),
+    "p/.codex-plugin/plugin.json": manifest("codex loses"),
+    "p/skills/one/SKILL.md": skill_md("one", "One."),
+    "p/skills/two/SKILL.md": skill_md("two", "Two."),
+    "p/skills/near/SKILL.md": skill_md("near", "Near.", 'argument-hint: "[x]"',
+                                       body="| Command | Description |\n|---|---|\n| `go` | Go. |\n"),
+    "p/skills/near/.codex-plugin/plugin.json": manifest("near codex"),
+    # 유효한 keywords가 없는 매니페스트는 건너뛴다.
+    "bad/.claude-plugin/plugin.json": "{not json",
+    "bad/.codex-plugin/plugin.json": manifest("bad codex"),
+    "bad/a/.claude-plugin/plugin.json": '{"name": "none"}',
+    "bad/a/.codex-plugin/plugin.json": '{"keywords": "text"}',
+    "bad/a/b/.claude-plugin/plugin.json": "[1, 2]",
+    "bad/a/b/.codex-plugin/plugin.json": manifest(1, None),
+    "bad/a/b/c/.claude-plugin/plugin.json": manifest(),
+    "bad/a/b/c/.codex-plugin/plugin.json": "[" * 200000,
+    "bad/a/b/c/SKILL.md": skill_md("deep", "Deep."),
+}
+
+
+class SyncKeywordsTest(ScriptTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.home = cls.ctmp / "home"
+        source = {"url": "u", "include": ["**/SKILL.md"], "category": "ui"}
+        make_home(cls.home, {"category_groups": {"ui": ["ui"]}, "sources": [
+            {"id": "k/kit", **source}, {"id": "k/none", **source}, {"id": "k/links", **source}]}, {
+            "k/kit": KEYWORDS,
+            "k/none": {"s/SKILL.md": skill_md("plain", "No manifest in this clone.")},
+            "k/links": {"s/SKILL.md": skill_md("linked", "Linked."), "in/SKILL.md": skill_md("inside", "Inside."),
+                        "in/real.json": manifest("inside link")},
+        }, cls.cenv)
+        # clone 폴더 밖(owner 폴더와 데이터 폴더)의 매니페스트는 읽지 않는다.
+        write_files(cls.home, {".claude-plugin/plugin.json": manifest("home"), "k/.claude-plugin/plugin.json": manifest("owner")})
+        write_files(cls.ctmp, {"outside/plugin.json": manifest("outside")})
+        links = cls.home / "k" / "links"
+        (links / ".claude-plugin").symlink_to(cls.ctmp / "outside")
+        (links / "in" / ".claude-plugin").mkdir()
+        (links / "in" / ".claude-plugin" / "plugin.json").symlink_to("../real.json")
+        for name in ("s/.claude-plugin", "s/.codex-plugin"):
+            (links / name).mkdir()
+        (links / "s/.claude-plugin/plugin.json").symlink_to(cls.ctmp / "outside" / "plugin.json")
+        (links / "s/.codex-plugin/plugin.json").symlink_to("plugin.json")  # 자기 자신을 가리키는 링크
+        cls.result = sync(cls.home, cls.cenv)
+        cls.skills = {s["name"]: s for src in load_yaml(cls.home / "index.yaml")["sources"] for s in src["skills"]}
+
+    def test_normalized_values_of_claude_manifest_for_every_skill_below(self):
+        for name in ("one", "two"):
+            self.assertEqual(self.skills[name]["keywords"], ["Glass morphism", "ui", "한글"])
+
+    def test_nearest_manifest_wins(self):
+        self.assertEqual(self.skills["near"]["keywords"], ["near codex"])
+        self.assertEqual(self.skills["loose"]["keywords"], ["root codex"])
+
+    def test_invalid_manifests_are_skipped_without_warning(self):
+        self.assertEqual(self.skills["deep"]["keywords"], ["bad codex"])
+        self.assertEqual((self.result.code, self.result.err), (0, ""))
+
+    def test_nothing_outside_the_clone_is_read(self):
+        self.assertNotIn("keywords", self.skills["plain"])
+        self.assertNotIn("keywords", self.skills["linked"])
+        self.assertEqual(self.skills["inside"]["keywords"], ["inside link"])
+
+    def test_field_position_and_omission(self):
+        self.assertEqual(list(self.skills["near"]), ["id", "name", "path", "category", "group", "invocation",
+                                                     "description", "argument_hint", "keywords", "subcommands"])
+        self.assertNotRegex((self.home / "index.yaml").read_text(encoding="utf-8"), r"keywords: (null|\[\])")
+
+    def test_routes_and_version_are_unchanged(self):
+        self.assertNotIn("keywords", (self.home / "routes.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(load_yaml(self.home / "index.yaml")["version"], 2)
+
+    def test_same_bytes_on_rerun(self):
+        before = [(self.home / n).read_bytes() for n in ("index.yaml", "routes.yaml")]
+        self.assertEqual(sync(self.home, self.cenv).code, 0)
+        self.assertEqual([(self.home / n).read_bytes() for n in ("index.yaml", "routes.yaml")], before)
 
 
 class SyncUserModeTest(ScriptTestCase):
