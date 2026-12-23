@@ -35,7 +35,7 @@ def skill_refs(home: Path, source: str, path: str) -> list[str]:
 
 def reachable(sid: str, url: str) -> bool:
     try:
-        git("ls-remote", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
+        git("ls-remote", "--", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
     except GitTimeout as e:
         warn(f"{sid}: {git_error(e)}")
         return False
@@ -47,7 +47,8 @@ def reachable(sid: str, url: str) -> bool:
 def fetching_git(*args: str, cwd: Path | None = None) -> str:
     """원격에서 받을 수 있는 git을 시간 제한을 두고 실행한다.
 
-    일부 clone에서는 cat-file, sparse-checkout, checkout도 없는 객체를 그때 받는다.
+    일부 clone에서는 cat-file, sparse-checkout, checkout도 없는 객체를 그때 받는다. 목록에서 읽은 url과 commit을
+    clone, fetch에 넘길 때는 앞에 "--"를 둔다. 없으면 git이 -로 시작하는 값을 옵션으로 읽어 명령을 실행할 수 있다.
     """
     return git(*args, cwd=cwd, timeout=CLONE_FETCH_TIMEOUT)
 
@@ -58,7 +59,7 @@ def fetch_commit(repo: Path, commit: str) -> None:
     except GitTimeout:
         raise
     except subprocess.CalledProcessError:
-        fetching_git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit, cwd=repo)
+        fetching_git("fetch", "-q", "--depth", "1", "--filter=blob:none", "--", "origin", commit, cwd=repo)
 
 
 def align_origin(repo: Path, url: str) -> None:
@@ -77,7 +78,8 @@ def new_partial_clone(home: Path, dest: Path, url: str, commit: str, patterns: l
     """데이터 폴더 안 임시 폴더에 일부 clone을 만든 뒤 dest로 이름을 바꾼다."""
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-clone-", dir=home))
     try:
-        fetching_git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", url, str(tmp / "c"))
+        fetching_git("clone", "-q", "--filter=blob:none", "--depth", "1", "--no-checkout", "--", url,
+                     str(tmp / "c"))
         repo = tmp / "c"
         fetch_commit(repo, commit)
         fetching_git("sparse-checkout", "set", "--no-cone", *patterns, cwd=repo)
@@ -100,6 +102,8 @@ def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str])
     try:
         if not (dest / ".git").exists():
             new_partial_clone(home, dest, url, commit, patterns)
+        # .git이 깨진 clone이면 아래의 git이 상위인 데이터 폴더의 저장소를 바꿀 수 있으므로 여기서 실패하게 한다.
+        git("--git-dir=.git", "rev-parse", "HEAD", cwd=dest)
         align_origin(dest, url)
         if git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and \
                 git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true":

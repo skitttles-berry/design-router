@@ -540,6 +540,38 @@ class EnsureTest(DataHomeCase):
         self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
         self.assertEqual(git(clone, "config", "remote.origin.url", env=self.env), same)
 
+    def test_option_like_list_values_are_not_git_options(self):
+        """목록의 url과 commit을 git이 옵션으로 읽으면 그 값에 적힌 명령이 실행된다."""
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        marker, clone = self.tmp / "marker", self.home / "acme" / "kit"
+        option = f"--upload-pack=touch {marker};git-upload-pack"
+        for name, key in (("meta.yaml", "url"), ("index.yaml", "commit")):
+            path = self.home / ".distributed" / name
+            original = path.read_bytes()
+            data = load_yaml(path)
+            next(s for s in data["sources"] if s["id"] == "acme/kit")[key] = option
+            write_yaml(path, data)
+            for present in (True, False):
+                with self.subTest(key=key, present=present):
+                    if not present:
+                        clone.rename(self.tmp / "aside")
+                    r = self.dh("ensure", "acme/kit/bar")
+                    self.assertFalse(marker.exists())
+                    if not present:
+                        self.assertEqual((r.code, len(r.json()["skipped"])), (1, 1), r.err)
+                        self.assertFalse(clone.exists())
+                        (self.tmp / "aside").rename(clone)
+            path.write_bytes(original)
+
+    def test_broken_clone_never_reaches_data_folder_repository(self):
+        """clone의 .git이 비어 있으면 git이 상위인 데이터 폴더의 저장소를 찾는다."""
+        self.git("remote", "add", "origin", (self.dist.upstream / "acme" / "kit").as_uri())
+        (self.home / "acme" / "kit" / ".git").mkdir(parents=True)
+        before = snapshot(self.home / ".git")
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual((r.code, len(r.json()["skipped"])), (1, 1), r.err)
+        self.assertEqual(snapshot(self.home / ".git"), before)
+
     def test_extra_outside_repo_is_usage_error(self):
         for value in ("acme/kit/foo=/etc", "acme/kit/foo=..", "acme/kit/foo=../up", "acme/kit/foo=a/../../b",
                       "acme/kit/foo=", "=shared"):
