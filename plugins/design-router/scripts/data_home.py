@@ -8,13 +8,13 @@
     uv run data_home.py status [--home <경로>] [--json]
     uv run data_home.py setup [--home <경로>] [--json]
     uv run data_home.py refresh-dist [--if-stale] [--home <경로>] [--json]
-    uv run data_home.py ensure <스킬 id>... [--extra <스킬 id>=<경로>]... [--home <경로>] [--json]
+    uv run data_home.py ensure <스킬 id>... [--extra <스킬 id>=<경로>]... [--include-disabled] [--home <경로>] [--json]
 
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하며 링크를 따라간다.
 배포 목록 주소는 환경 변수 DESIGN_ROUTER_DIST, .distributed/source.yaml 의 url, 기본 주소 순서로 정한다.
 
 종료 코드: 0 정상, 1 ensure에서 일부 스킬을 건너뜀,
-2 사용법 오류 또는 작성자 모드의 refresh-dist, 3 setup 대상 경로가 이미 있음 또는 데이터 폴더나 meta.yaml 없음,
+2 사용법 오류 또는 작성자 모드의 refresh-dist, 3 setup 대상 경로가 비어 있지 않음 또는 데이터 폴더나 meta.yaml 없음,
 4 네트워크(시간 초과 포함), 권한, git 오류, 5 배포 목록의 형식 version을 읽을 수 없음
 """
 
@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
     DIST_DIR, GENERATED_FILES, INDEX_VERSION, LIST_FETCH_TIMEOUT, LIST_FILES, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION,
     ListError, Registry, git, git_error, git_ok, home_mode, id_key, load_registry, load_yaml, locked_home,
-    read_generated, resolve_home, swap_dist, warn, write_generated_pair,
+    read_generated, read_overrides, resolve_home, swap_dist, warn, write_generated_pair,
 )
 from meta_edit import edit_meta_text  # noqa: E402
 from meta_rules import meta_problem  # noqa: E402
@@ -73,6 +74,7 @@ REFRESH_HINT = (
     "managing-design-skills의 최신화를 실행하십시오."
 )
 SKIP_NOTES = {
+    "disabled": "사용자 설정 overrides.yaml 에서 끈 스킬입니다. 이번에만 쓰려면 --include-disabled 를 주십시오.",
     "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
     "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
     "network": f"네트워크나 권한 오류로 받지 못했습니다. {ENV_HINT}",
@@ -126,6 +128,14 @@ def mode(home: Path) -> str | None:
     return home_mode(home)
 
 
+def is_empty(home: Path) -> bool:
+    """항목이 하나도 없는 실제 폴더인지 본다."""
+    try:
+        return not any(home.iterdir())
+    except OSError:
+        return False
+
+
 def require_mode(home: Path) -> str:
     m = mode(home)
     if m is None:
@@ -135,8 +145,9 @@ def require_mode(home: Path) -> str:
 
 
 def read_registry(home: Path) -> Registry:
+    """꺼진 스킬까지 든 등록 목록을 읽는다."""
     try:
-        return load_registry(home)
+        return load_registry(home, include_disabled=True)
     except ListError as e:
         raise Fail(3, f"인덱스를 읽을 수 없습니다: {e.path}") from e
 
@@ -304,7 +315,11 @@ def cmd_status(home: Path, args) -> tuple[dict, int]:
                 "stale": is_stale(home, source),
                 "failed_at": read_failed_at(home),
             }
-    return {"home": str(home), "exists": home.exists(), "mode": m, "dist": dist}, 0
+    settings = read_overrides(home, m)
+    return {
+        "home": str(home), "exists": home.exists(), "empty": is_empty(home), "mode": m, "dist": dist,
+        "overrides_problem": settings.problem, "usage_log": settings.usage_log,
+    }, 0
 
 
 # ---------------------------------------------------------------- setup
@@ -349,27 +364,40 @@ def init_home(tmp: Path) -> tuple[str, bool]:
 
 
 def move_into_place(tmp: Path, home: Path) -> None:
+    """tmp를 데이터 폴더 자리로 옮긴다. 이미 있던 빈 폴더이면 그 권한을 지킨다."""
+    existed = home.is_dir()
+    if existed:
+        tmp.chmod(stat.S_IMODE(home.stat().st_mode) | stat.S_IRWXU)
     try:
-        os.rename(tmp, home)
+        os.rename(tmp, home)  # 빈 폴더 위로는 이름을 바꿀 수 있다.
     except OSError as e:
-        if e.errno != errno.EXDEV:
+        # 시스템 임시 폴더가 다른 파일 시스템이면 이름을 바꿀 수 없어 복사한다. 빈 폴더가 마운트 지점이거나 상위 폴더에
+        # 쓸 수 없을 때도 이름은 바꿀 수 없지만 그 안에는 쓸 수 있다.
+        if e.errno != errno.EXDEV and not (existed and e.errno in (errno.EBUSY, errno.EACCES, errno.EPERM)):
             raise
-        # 시스템 임시 폴더가 다른 파일 시스템이면 이름을 바꿀 수 없어 복사한다.
+        require_vacant(home)
         try:
-            shutil.copytree(tmp, home, symlinks=True)
+            shutil.copytree(tmp, home, symlinks=True, dirs_exist_ok=existed)
         except BaseException:
-            shutil.rmtree(home, ignore_errors=True)
+            for path in list(home.iterdir()) if existed else [home]:
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
             raise
+
+
+def require_vacant(home: Path) -> None:
+    if os.path.lexists(home) and not is_empty(home):
+        raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
 
 
 def cmd_setup(home: Path, args) -> tuple[dict, int]:
-    if os.path.lexists(home):
-        raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
+    require_vacant(home)
     tmp = setup_tmp(home)
     try:
         commit, identity_set = init_home(tmp)
-        if os.path.lexists(home):
-            raise Fail(3, f"대상 경로가 이미 있습니다: {home}")
+        require_vacant(home)
         move_into_place(tmp, home)
     except subprocess.CalledProcessError as e:
         raise fail("데이터 폴더 준비 중 git 오류가 발생했습니다", e, repo=tmp)
@@ -623,11 +651,12 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
     ids = list(dict.fromkeys([*args.ids, *extras]))
     reg = read_registry(home)
     skills, urls = skill_table(reg)
+    disabled = frozenset() if args.include_disabled else reg.disabled
     ready, skipped = [], []
     wanted: dict[str, list[tuple[str, str, str, list[str]]]] = {}
     for sid in ids:
-        if id_key(sid) not in skills:
-            skipped.append({"id": sid, "reason": "not_found"})
+        if id_key(sid) not in skills or id_key(sid) in disabled:
+            skipped.append({"id": sid, "reason": "disabled" if id_key(sid) in skills else "not_found"})
             continue
         registry, source, commit, path = skills[id_key(sid)]
         if m == "user" and registry == "distributed":
@@ -635,7 +664,7 @@ def cmd_ensure(home: Path, args) -> tuple[dict, int]:
             wanted.setdefault(source, []).append((sid, commit, rel, extras.get(sid, [])))
     failed, followed = prepare_requested_sources(home, wanted, urls)
     for sid in ids:
-        if id_key(sid) not in skills:
+        if id_key(sid) not in skills or id_key(sid) in disabled:
             continue
         registry, source, _, path = skills[id_key(sid)]
         skill_dir = home / path
@@ -696,6 +725,7 @@ def main() -> int:
     p = sub.add_parser("ensure", parents=[common])
     p.add_argument("ids", nargs="+", metavar="skill_id")
     p.add_argument("--extra", action="append", metavar="SKILL_ID=PATH")
+    p.add_argument("--include-disabled", action="store_true")
     p.set_defaults(func=cmd_ensure)
     args = parser.parse_args()
     home = resolve_home(args.home)
