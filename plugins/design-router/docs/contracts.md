@@ -370,22 +370,31 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 | 호출 | 동작 |
 |---|---|
 | `find_skills.py groups` | 그룹 이름, 그룹에 속한 분야, 그룹별 스킬 수, `home`, `mode` |
-| `find_skills.py search [--group G]... [--keyword K]... [--limit N]` | routes.yaml에서 후보 검색 |
-| `find_skills.py show <id 또는 이름>...` | index.yaml의 상세와 SKILL.md, 미리보기의 절대 경로 |
+| `find_skills.py search [--group G]... [--keyword K]... [--limit N]` | routes.yaml과 index.yaml에서 후보 검색 |
+| `find_skills.py show <id 또는 이름>... [--include-disabled]` | index.yaml의 상세와 SKILL.md, 미리보기의 절대 경로 |
 
 - 공통 옵션: `--home <경로>`(데이터 폴더 직접 지정), `--json`. 사람이 읽는 출력이 기본이고, `--json`은 모든 하위 명령에 쓸 수 있다.
 - 사용자 모드에서는 배포 사본과 사용자 목록을 함께 읽는다. 같은 source id는 배포 사본만 쓴다. 각 스킬 항목에 `registry`(`distributed` 또는 `local`)를 붙인다. 작성자 모드의 스킬은 모두 `distributed`다.
+- 사용자 모드에서는 위 "overrides.yaml (사용자 설정)"의 설정을 적용한다. 끈 스킬은 `groups`의 집계, `search`의 결과(그룹 밖 후보 포함), `show`의 `see_also`에서 빠진다. 바꾼 우선순위는 `search`의 정렬과 `priority`, `show`의 `priority`에 반영한다.
 - 같은 스킬 id가 반복되면 대소문자를 무시하고 첫 항목만 검색, 상세 조회와 그룹 집계에 쓴다. `data_home.py ensure`도 같은 항목을 준비한다.
 - 결과의 기본 순서는 배포 사본의 인덱스 순서 뒤에 사용자 목록의 인덱스 순서다. `groups`는 배포 사본의 `category_groups`를 쓰고, 그룹별 수는 두 목록을 합산한다.
-- `search`: `--group`을 주면 그 그룹과 `general` 그룹만 남긴다. `--keyword`는 대소문자를 무시한 부분 문자열로 id, category, summary, 하위 명령의 name과 summary에서 찾고, 걸린 키워드 가짓수가 점수다. 키워드가 있으면 점수 내림차순, priority 내림차순, 기본 순서로 정렬한다. 키워드가 없으면 기본 순서다. `--limit` 기본값은 30이다. 사람이 읽는 출력에서 `manual` 스킬은 `manual`로 표시되고, 하위 명령 이름 뒤의 `*`는 키워드가 그 하위 명령에 걸렸음을 나타낸다.
+- `search`: `--group`을 주면 그 그룹과 `general` 그룹만 남긴다. `--keyword`는 대소문자를 무시한 부분 문자열로 아래 표의 자리에서 찾고, 걸린 키워드 가짓수가 점수(`score`)다. 키워드가 있으면 점수 내림차순, 강도 합 내림차순, priority 내림차순, 기본 순서로 정렬한다. 키워드가 없으면 기본 순서다. `--limit` 기본값은 30이다. 사람이 읽는 출력에서 `manual` 스킬은 `manual`로 표시되고, 하위 명령 이름 뒤의 `*`(JSON의 `matched`)는 키워드가 그 하위 명령의 name, summary, description에 걸렸음을 나타낸다.
+
+  | 강도 | 키워드가 걸린 자리 |
+  |---|---|
+  | 3 | id |
+  | 2 | category, summary, index.yaml의 `keywords`, 하위 명령의 name과 summary |
+  | 1 | index.yaml의 `description`, 하위 명령의 `description` |
+
+  강도는 키워드마다 걸린 자리 가운데 가장 강한 것 하나를 쓰고 키워드끼리 더한다. 값은 조정할 수 있는 기본값이며 출력에는 나오지 않는다. 폐기되어 routes.yaml에 없는 하위 명령의 이름과 설명에서는 찾지 않는다. `keywords`가 없는 옛 목록은 나머지 자리에서만 찾는다.
 - `search`의 그룹 밖 후보: `--group`과 `--keyword`를 함께 주면, 고른 그룹(준 `--group` 모두)과 `general` 그룹에 속하지 않으면서 키워드가 하나 이상 걸린 스킬(그룹이 없는 스킬 포함)을 따로 모은다. 키워드 판정과 순서는 위와 같고 최대 10건이며 `--limit`과 무관하다. JSON의 `outside_matched`는 그 전체 건수, `outside`는 목록이고 항목 모양은 `skills[]`와 같다. 두 키는 항상 있으며 `--group`이나 `--keyword`가 없으면 0과 빈 목록이다. 사람이 읽는 출력은 기존 목록 뒤에 `그룹 밖 후보: N건`(잘렸으면 `그룹 밖 후보: 전체 N건 중 M건 표시`) 한 줄과 같은 형식의 항목을 잇고, 후보가 없으면 이 구역을 출력하지 않는다.
-- `show`: index.yaml에서 상세를 보여 준다. 실행에 필요한 경로가 들어 있으므로 라우터는 `--json`으로 읽는다. 인자는 전체 id(대소문자 무시)이거나, 그 이름의 스킬이 하나뿐인 이름이다. 이름이 여러 스킬에 걸리면 `not_found[].candidates`에 후보 id를 담는다. 스킬 항목의 주요 키는 `description`, `invocation`, `subcommands[]`(`name`, `description`, `routable`), `skill_dir`, `skill_md`, `skill_md_exists`, `preview`, `demo_prompt`, `mentions_keys`, `see_also`, `registry`(`distributed` 또는 `local`)다. `routable`은 그 하위 명령이 routes.yaml에 있는지를 알린다. `see_also`는 그 스킬의 설명이 가리키는 같은 source의 다른 스킬 id 목록이며 참고 정보일 뿐이다(`business-rules.md`의 "추천 관계"). JSON에는 항상 있는 키이고, 인덱스 항목에 필드가 없으면 빈 목록이다. 사람이 읽는 출력에는 값이 있을 때만 `mentions_keys` 줄 다음에 `see_also: <id>, <id>` 한 줄로 나온다. clone이 아직 없어도 경로를 알려 주며, 그때 `skill_md_exists`는 `false`다. 사용자 모드에서 아직 내려받지 않은 스킬은 `skill_md_exists`가 `false`인 것이 정상이다.
-- 같은 입력이면 출력이 같다. 파일을 쓰지 않는다.
+- `show`: index.yaml에서 상세를 보여 준다. 실행에 필요한 경로가 들어 있으므로 라우터는 `--json`으로 읽는다. 인자는 전체 id(대소문자 무시)이거나, 그 이름의 스킬이 하나뿐인 이름이다. 이름이 여러 스킬에 걸리면 `not_found[].candidates`에 후보 id를 담는다. 끈 스킬을 뺀 목록에서 먼저 찾고, 거기에 없고 끈 스킬 가운데 정확히 하나가 걸리면 `not_found[]`에 `{"query": <인자>, "candidates": [], "disabled": true}`를 넣는다. 다른 `not_found[]` 항목에는 `disabled` 키가 없다. `--include-disabled`를 주면 끈 스킬을 포함한 전체 목록에서 찾고 보통 스킬처럼 낸다. 이때도 `see_also`에는 끈 스킬을 넣지 않는다. 스킬 항목의 주요 키는 `description`, `invocation`, `subcommands[]`(`name`, `description`, `routable`), `skill_dir`, `skill_md`, `skill_md_exists`, `preview`, `demo_prompt`, `mentions_keys`, `see_also`, `registry`(`distributed` 또는 `local`)다. `routable`은 그 하위 명령이 routes.yaml에 있는지를 알린다. `see_also`는 그 스킬의 설명이 가리키는 같은 source의 다른 스킬 id 목록이며 참고 정보일 뿐이다(`business-rules.md`의 "추천 관계"). JSON에는 항상 있는 키이고, 인덱스 항목에 필드가 없으면 빈 목록이다. 사람이 읽는 출력에는 값이 있을 때만 `mentions_keys` 줄 다음에 `see_also: <id>, <id>` 한 줄로 나온다. clone이 아직 없어도 경로를 알려 주며, 그때 `skill_md_exists`는 `false`다. 사용자 모드에서 아직 내려받지 않은 스킬은 `skill_md_exists`가 `false`인 것이 정상이다.
+- 같은 입력이면 출력이 같다. 파일을 쓰지 않는다. 예외로, 중단된 배포 사본 교체나 `index.yaml`, `routes.yaml` 쌍의 중단된 기록이 남아 있으면 목록을 읽기 전에 복구한다(위 "데이터 폴더", "CLI: sync.py").
 
 | 종료 코드 | 뜻 |
 |---|---|
 | 0 | 정상(검색 결과 0건 포함) |
-| 1 | `show`에서 찾지 못했거나 이름이 여러 스킬에 걸렸다. 찾은 항목은 출력한다. |
+| 1 | `show`에서 찾지 못했거나(끈 스킬 포함) 이름이 여러 스킬에 걸렸다. 찾은 항목은 출력한다. |
 | 2 | 사용법 오류(잘못된 옵션, 없는 그룹 이름). 없는 그룹 이름이면 stderr에 쓸 수 있는 그룹 이름을 낸다. |
 | 3 | 데이터 폴더가 없거나, 데이터 폴더의 `meta.yaml`, `index.yaml`, `routes.yaml`(사용자 모드에서는 `.distributed/`의 세 파일 포함) 가운데 하나라도 없거나 읽을 수 없다. stderr 안내는 모드에 맞춘다(작성자 모드: sync 실행, 사용자 모드: managing-design-skills 최신화). |
 
@@ -393,7 +402,9 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## CLI: render_compare.py
 
-`uv run <스킬 폴더>/scripts/render_compare.py <시안 폴더>`는 표준 입력에서 `../skills/using-design-skills/references/draft-flow.md`의 "비교 페이지"에 정의된 JSON을 읽는다. 시안이 둘 이상이고 각 경로가 시안 폴더 안의 실제 파일을 가리켜야 한다. 틀에서 JSON만 바꾸어 시안 폴더에 `index.html`을 만들고 그 절대 경로를 stdout으로 알린다. 기존 `index.html`은 덮어쓰지 않는다. 입력, 틀, 경로, 쓰기 오류는 stderr로 알리고 종료 코드 1, 인자 오류는 종료 코드 2다. 등록 목록과 데이터 폴더는 읽거나 쓰지 않는다.
+`uv run <스킬 폴더>/scripts/render_compare.py <시안 폴더> [--overwrite]`는 표준 입력에서 `../skills/using-design-skills/references/draft-flow.md`의 "비교 페이지"에 정의된 JSON을 읽는다. 시안이 둘 이상이고 각 경로가 시안 폴더 안의 실제 파일을 가리켜야 한다. 틀에서 JSON만 바꾸어 시안 폴더에 `index.html`을 만들고 그 절대 경로를 stdout으로 알린다. `--overwrite`가 없으면 기존 `index.html`은 덮어쓰지 않는다. 입력, 틀, 경로, 쓰기 오류는 stderr로 알리고 종료 코드 1, 인자 오류는 종료 코드 2다. 등록 목록과 데이터 폴더는 읽거나 쓰지 않는다.
+
+`--overwrite`는 기존 `index.html`이 이 스크립트가 만든 비교 페이지일 때만 새 페이지로 바꾼다. 틀의 데이터 영역 시작 표지와 끝 표지가 파일에 각각 한 번 있으면 비교 페이지로 본다(줄바꿈 방식의 차이는 무시한다). 그 밖의 파일, 링크, 폴더는 그대로 두고 `비교 페이지를 만들지 못했습니다: 기존 파일이 이 스크립트가 만든 비교 페이지가 아니어서 덮어쓰지 않습니다: <경로>`와 종료 코드 1로 끝낸다. 새 페이지를 다 쓴 뒤 이름을 바꾸므로 실패하면 기존 페이지가 그대로 남는다. 기존 `index.html`이 없으면 옵션이 없을 때와 같다.
 
 ## CLI: managing-design-skills 보조 스크립트
 
