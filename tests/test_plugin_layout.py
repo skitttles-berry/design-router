@@ -18,7 +18,7 @@ class ImportRuleTest(unittest.TestCase):
         # 단독으로 실행하는 스크립트에는 PEP 723 헤더가 있고 공용 모듈에는 없다.
         scripts = {f.stem for f in files if f.read_text(encoding="utf-8").startswith("# /// script")}
         self.assertLessEqual({"sync", "data_home", "find_skills", "registry_status", "inspect_clone"}, scripts)
-        self.assertFalse({"common", "meta_edit", "partial_clone"} & scripts)
+        self.assertFalse({"common", "meta_edit", "meta_rules", "overrides", "partial_clone"} & scripts)
         for f in files:
             imported = set()
             for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
