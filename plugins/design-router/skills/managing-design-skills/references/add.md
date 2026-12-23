@@ -31,7 +31,7 @@ source_backup=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-source-meta.XXXXX
 uv run $S/registry_status.py --parse-url "<입력>" --json
 ```
 
-- 받는 형식: `https://github.com/<owner>/<repo>`(끝의 `.git`, 끝의 `/`, `http://` 허용), `.../tree/<branch>[/<경로>]`, `.../blob/<branch>/<경로>`, `git@github.com:<owner>/<repo>.git`, `ssh://git@github.com/<owner>/<repo>.git`, `<owner>/<repo>`.
+- 받는 형식: `https://github.com/<owner>/<repo>`(스킴 생략, `http://`, `www.`, 끝의 `.git`과 `/` 허용), `.../tree/<branch>[/<경로>]`, `.../blob/<branch>/<경로>`, `git@github.com:<owner>/<repo>.git`, `ssh://git@github.com/<owner>/<repo>.git`, `<owner>/<repo>`. 쿼리와 프래그먼트, `issues` 같은 그 밖의 하위 경로는 떼고 저장소 주소로 읽는다.
 - 종료 코드가 1이면 GitHub 저장소 주소가 아니다. GitHub가 아닌 호스트는 지원하지 않는다고 알리고 이 입력의 처리를 중단한다. 아무것도 바꾸지 않는다.
 - 정식 대소문자와 기본 브랜치를 GitHub에 묻는다.
   ```bash
@@ -39,18 +39,18 @@ uv run $S/registry_status.py --parse-url "<입력>" --json
   ```
   `gh`가 없거나 실패하면 기본 브랜치만 git으로 구한다. 첫 줄 `ref: refs/heads/<branch>	HEAD`의 `<branch>`가 기본 브랜치다. 이때 id는 입력한 표기를 쓴다.
   ```bash
-  git ls-remote --symref https://github.com/<owner>/<repo>.git HEAD
+  git ls-remote --symref -- https://github.com/<owner>/<repo>.git HEAD
   ```
   둘 다 실패하면 저장소가 없거나 비공개이거나 네트워크 오류다. 이유를 알리고 중단한다.
-- 주소에 브랜치 힌트가 있으면 원격에 그 브랜치가 있는지 확인한다.
+- `branch_candidates`가 비어 있지 않으면 원격의 브랜치 목록과 대조한다. 브랜치 이름에 `/`가 들어갈 수 있어 주소만으로는 브랜치와 경로를 나눌 수 없으므로, 출력의 `branch`(첫 후보)를 그대로 쓰지 않는다.
   ```bash
-  git ls-remote --exit-code --heads https://github.com/<owner>/<repo>.git <branch>
+  git ls-remote --heads -- https://github.com/<owner>/<repo>.git
   ```
-  종료 코드가 0이 아니면 사용자에게 알리고 브랜치 이름을 묻는다. `/`가 들어간 브랜치 이름은 주소에서 첫 segment만 힌트로 잡히기 때문이다.
+  각 줄의 `refs/heads/` 뒤가 브랜치 이름이다. 후보 가운데 이 이름과 전체가 같은 것을 고르고, 여럿이면 가장 긴 것을 쓴다. 하나도 없으면 사용자에게 알리고 브랜치 이름을 묻는다.
 - 기록 값
   - `id`: GitHub가 알려 준 정식 표기 `<owner>/<repo>`. 얻지 못하면 입력 표기.
   - `url`: `https://github.com/<owner>/<repo>.git`
-  - `branch`: 브랜치 힌트가 있으면 그 값, 없으면 기본 브랜치.
+  - `branch`: 위에서 고른 브랜치. `branch_candidates`가 비어 있으면 기본 브랜치.
   - `priority`: 적지 않는다(기본 0).
 
 ## 3. 이미 등록된 저장소
@@ -76,7 +76,7 @@ uv run $S/registry_status.py --parse-url "<입력>" --json
 
 ```bash
 test -d <home>/<owner> && echo "owner 폴더 있음" || echo "owner 폴더 없음"
-git clone --depth 1 --branch <branch> https://github.com/<owner>/<repo>.git <home>/<owner>/<repo>
+git clone --depth 1 --branch <branch> -- https://github.com/<owner>/<repo>.git <home>/<owner>/<repo>
 git -C <home>/<owner>/<repo> rev-parse HEAD
 ```
 
@@ -86,7 +86,7 @@ git -C <home>/<owner>/<repo> rev-parse HEAD
 
 ```bash
 git -C <home>/<owner>/<repo> remote get-url origin
-git -C <home>/<owner>/<repo> fetch --depth 1 origin <branch>
+git -C <home>/<owner>/<repo> fetch --depth 1 -- origin <branch>
 git -C <home>/<owner>/<repo> reset --hard FETCH_HEAD
 ```
 
@@ -94,7 +94,7 @@ git -C <home>/<owner>/<repo> reset --hard FETCH_HEAD
 
 ## 5. 분석
 
-먼저 `<skill>/../../docs/engineering-notes.md`의 "저장소별 SKILL.md 위치와 사본", "중첩 스킬", `<skill>/../../docs/business-rules.md`의 "수집 규칙", "무료 사용 기준", "분야 결정", "공통 그룹", `<skill>/../../docs/contracts.md`의 "meta.yaml (입력)", "meta.yaml 편집 패턴", `<skill>/../../docs/security.md`의 "보호 대상과 위험"을 읽는다. 문서 전체가 아니라 이 절들만 읽는다. `<home>/meta.yaml`의 기존 source와 그 위 주석이 판단의 선례다. 사용자 모드에서는 `<home>/.distributed/meta.yaml`의 source와 주석도 선례로 본다.
+먼저 `<skill>/../../docs/engineering-notes.md`의 "저장소별 SKILL.md 위치와 사본", "중첩 스킬", `<skill>/../../docs/business-rules.md`의 "수집 규칙", "무료 사용 기준", "분야 결정", "공통 그룹", `<skill>/../../docs/contracts.md`의 "meta.yaml (입력)", "meta.yaml 편집 패턴", `<skill>/../../docs/security.md`의 "보호 대상과 위험"을 한 번의 `read_sections.py` 실행으로 읽는다(`SKILL.md`의 "실행할 때 읽을 문서"). 문서 전체가 아니라 이 절들만 읽는다. `<home>/meta.yaml`의 기존 source와 그 위 주석이 판단의 선례다. 사용자 모드에서는 `<home>/.distributed/meta.yaml`의 source와 주석도 선례로 본다.
 
 ```bash
 uv run $S/inspect_clone.py <owner>/<repo> --home <home>
@@ -166,7 +166,7 @@ rg --color=never --no-filename -o -r '$1' '^    name: (.+)$' <home>/index.yaml |
 **저장소**
 - id: <owner>/<repo>
 - url: https://github.com/<owner>/<repo>.git
-- branch: <branch> (<기본 브랜치 | 주소의 브랜치 힌트>)
+- branch: <branch> (<기본 브랜치 | 주소에서 찾은 브랜치>)
 - HEAD: <커밋 앞 7자리>
 - 분석한 clone: <이번 실행에서 새로 내려받음 | 기존 clone 재사용>
 
