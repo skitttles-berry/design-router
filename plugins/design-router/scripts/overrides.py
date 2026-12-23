@@ -45,6 +45,8 @@ def parse_overrides(text: str) -> Settings:
         data = yaml.safe_load(text)
     except (ValueError, yaml.YAMLError) as e:
         return no_settings(f"YAML 로 해석할 수 없음 ({' '.join(str(e).split())})")
+    except Exception as e:  # PyYAML은 잘못된 태그 값이나 깊은 중첩에서 KeyError, RecursionError 등도 낸다.
+        return no_settings(f"YAML 로 해석할 수 없음 ({type(e).__name__})")
     if not isinstance(data, dict):
         return no_settings("최상위가 매핑이 아님")
     if type(data.get("version")) is not int or data["version"] != 1:

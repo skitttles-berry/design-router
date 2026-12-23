@@ -118,6 +118,9 @@ class OverridesTest(ScriptTestCase):
             "version: 1\npriority: {own/kit: '1'}\n", "version: 1\npriority: {own/kit: 1.5}\n", "version: 1\npriority: {1: 1}\n",
             "version: 1\ndisable: [dist/kit]\nusage_log: 'yes'\n", "version: 1\nusage_log: 1\n",
             "version: 1\ndisable: [\n", "version: 1\nnote: 2024-13-45\n",
+            # PyYAML이 YAMLError가 아닌 예외를 내는 입력
+            "version: 1\nusage_log: !!bool maybe\n", "version: !!int ''\n", "version: 1\nnote: !!timestamp x\n",
+            "version: 1\nnote: " + "[" * 3000 + "\n",
         ]
         for text in cases:
             with self.subTest(text):

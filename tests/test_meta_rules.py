@@ -32,6 +32,8 @@ class MetaProblemTest(ScriptTestCase):
             {"version": 1, "sources": []},
             {"version": 1},
             {"sources": None, "category_groups": None},
+            # sources의 빈 값은 종류와 관계없이 빈 목록이다.
+            {"sources": {}}, {"sources": ""}, {"sources": 0}, {"sources": False},
             {"category_groups": {"ui": ["web", "app"]}, "sources": [
                 source("Own-er/re_po.x-1", branch="main", exclude=[], category="web", priority=-3),
                 source("a/...", category_from_path=0, priority=0, exclude=["skills/x/SKILL.md"]),

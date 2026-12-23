@@ -109,7 +109,8 @@ def meta_problem(meta, path: Path) -> str | None:
         if value is None:
             continue
         if key == "sources":
-            problem = _sources_problem(value, path)
+            # {}, "", 0, false도 빈 목록으로 읽던 sync의 동작을 유지한다.
+            problem = _sources_problem(value, path) if value else None
         elif key == "category_groups":
             reason = _groups_problem(value)
             problem = f"meta.yaml 의 category_groups 형식이 잘못됨 ({path}): {reason}" if reason else None
