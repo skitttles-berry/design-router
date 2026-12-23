@@ -5,8 +5,8 @@ import shutil
 from itertools import product
 
 from tests.helpers import (
-    PLUGIN, SYNC, ScriptTestCase, commit_files, git, init_repo, make_home, run_module, run_script, skill_md, sync,
-    tree_files, write_yaml,
+    PLUGIN, SYNC, ScriptTestCase, commit_files, copy_tree, git, init_repo, make_home, run_module, run_script, skill_md,
+    sync, tree_files, write_yaml,
 )
 
 KIT = {"skills/a/SKILL.md": skill_md("a", "A skill.")}
@@ -354,6 +354,23 @@ sync.main()
         self.assertEqual(git(outer, "rev-parse", "HEAD", env=self.env), head)
         self.assertEqual(git(outer, "remote", "get-url", "origin", env=self.env), upstream.as_uri())
         self.assertFalse((outer / ".git" / "FETCH_HEAD").exists())
+
+    def test_option_like_values_are_not_git_options(self):
+        """-로 시작하는 url과 branch를 git이 옵션으로 읽으면 meta.yaml의 값으로 명령이 실행된다."""
+        marker, upstream, home = self.tmp / "marker", self.tmp / "upstream", self.tmp / "home"
+        init_repo(upstream, KIT, self.env)
+        option = f"--upload-pack=touch {marker};git-upload-pack"
+        write_yaml(home / "meta.yaml", {"sources": [source(url=str(upstream))]})
+        self.assertEqual(self.run_script(SYNC, "--home", home).code, 0)
+        for fields in ({"url": str(upstream), "branch": option}, {"url": option}):
+            for present in (True, False):
+                with self.subTest(fields=fields, present=present):
+                    target = copy_tree(home, self.tmp / f"home-{len(fields)}-{present}")
+                    if not present:
+                        shutil.rmtree(target / "acme" / "kit")
+                    write_yaml(target / "meta.yaml", {"sources": [source(**fields)]})
+                    self.assert_error(self.run_script(SYNC, "--home", target), "acme/kit: git ")
+                    self.assertFalse(marker.exists())
 
     def test_invalid_meta_values_download_and_write_nothing(self):
         upstream = self.tmp / "upstream"

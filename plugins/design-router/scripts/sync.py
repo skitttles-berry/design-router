@@ -116,12 +116,13 @@ def fetch(home: Path, src: dict, keep_going: bool) -> bool:
     branch = src.get("branch") or "main"
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        run_git(home, src, "clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
+        # "--"가 없으면 git이 -로 시작하는 url과 branch를 옵션(--upload-pack 등)으로 읽어 명령을 실행할 수 있다.
+        run_git(home, src, "clone", "--depth", "1", "--branch", branch, "--", src["url"], str(dest))
         return True
     if not same_address(clone_origin(home, src), src["url"]):
         run_git(home, src, "config", "remote.origin.url", src["url"])
     try:
-        run_git(home, src, "fetch", "--depth", "1", "origin", branch)
+        run_git(home, src, "fetch", "--depth", "1", "--", "origin", branch)
     except GitFailure as e:
         if not keep_going:
             raise
