@@ -364,7 +364,9 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ## CLI: render_compare.py
 
-`uv run <스킬 폴더>/scripts/render_compare.py <시안 폴더>`는 표준 입력에서 `../skills/using-design-skills/references/draft-flow.md`의 "비교 페이지"에 정의된 JSON을 읽는다. 시안이 둘 이상이고 각 경로가 시안 폴더 안의 실제 파일을 가리켜야 한다. 틀에서 JSON만 바꾸어 시안 폴더에 `index.html`을 만들고 그 절대 경로를 stdout으로 알린다. 기존 `index.html`은 덮어쓰지 않는다. 입력, 틀, 경로, 쓰기 오류는 stderr로 알리고 종료 코드 1, 인자 오류는 종료 코드 2다. 등록 목록과 데이터 폴더는 읽거나 쓰지 않는다.
+`uv run <스킬 폴더>/scripts/render_compare.py <시안 폴더> [--overwrite]`는 표준 입력에서 `../skills/using-design-skills/references/draft-flow.md`의 "비교 페이지"에 정의된 JSON을 읽는다. 시안이 둘 이상이고 각 경로가 시안 폴더 안의 실제 파일을 가리켜야 한다. 틀에서 JSON만 바꾸어 시안 폴더에 `index.html`을 만들고 그 절대 경로를 stdout으로 알린다. `--overwrite`가 없으면 기존 `index.html`은 덮어쓰지 않는다. 입력, 틀, 경로, 쓰기 오류는 stderr로 알리고 종료 코드 1, 인자 오류는 종료 코드 2다. 등록 목록과 데이터 폴더는 읽거나 쓰지 않는다.
+
+`--overwrite`는 기존 `index.html`이 이 스크립트가 만든 비교 페이지일 때만 새 페이지로 바꾼다. 틀의 데이터 영역 시작 표지와 끝 표지가 파일에 각각 한 번 있으면 비교 페이지로 본다(줄바꿈 방식의 차이는 무시한다). 그 밖의 파일, 링크, 폴더는 그대로 두고 `비교 페이지를 만들지 못했습니다: 기존 파일이 이 스크립트가 만든 비교 페이지가 아니어서 덮어쓰지 않습니다: <경로>`와 종료 코드 1로 끝낸다. 새 페이지를 다 쓴 뒤 이름을 바꾸므로 실패하면 기존 페이지가 그대로 남는다. 기존 `index.html`이 없으면 옵션이 없을 때와 같다.
 
 ## CLI: managing-design-skills 보조 스크립트
 

@@ -6,7 +6,10 @@
 
 import argparse
 import json
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -15,7 +18,28 @@ START = b'<!-- DRAFTS-DATA START -->\n<script type="application/json" id="drafts
 END = b"\n</script>\n<!-- DRAFTS-DATA END -->"
 
 
-def render(folder: Path, data: object) -> Path:
+def is_compare_page(page: Path) -> bool:
+    """링크나 폴더가 아닌 파일에 데이터 영역의 시작과 끝 표지가 각각 한 번 있는지 본다."""
+    if page.is_symlink() or not page.is_file():
+        return False
+    html = page.read_bytes().replace(b"\r\n", b"\n")
+    return html.count(START) == 1 and html.count(END) == 1
+
+
+def replace_page(page: Path, html: bytes) -> None:
+    """같은 폴더의 임시 파일에 다 쓴 뒤 이름을 바꾼다. 실패하면 기존 페이지가 그대로 남는다."""
+    fd, temp = tempfile.mkstemp(prefix=".tmp-compare-", dir=page.parent)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(html)
+        shutil.copymode(page, temp)
+        os.replace(temp, page)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+
+
+def render(folder: Path, data: object, overwrite: bool) -> Path:
     if not isinstance(data, dict) or not all(
         isinstance(data.get(key), str) and data[key] for key in ("lang", "title")
     ):
@@ -52,17 +76,23 @@ def render(folder: Path, data: object) -> Path:
     payload = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False).replace("<", "\\u003c")
     html = prefix + start + payload.encode("utf-8").replace(b"\n", newline) + end + suffix
     page = folder / "index.html"
-    with page.open("xb") as output:
-        output.write(html)
+    if overwrite and os.path.lexists(page):
+        if not is_compare_page(page):
+            raise ValueError(f"기존 파일이 이 스크립트가 만든 비교 페이지가 아니어서 덮어쓰지 않습니다: {page}")
+        replace_page(page, html)
+    else:
+        with page.open("xb") as output:
+            output.write(html)
     return page
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("draft_dir", type=Path)
+    parser.add_argument("--overwrite", action="store_true", help="기존 index.html이 비교 페이지이면 새로 만들어 바꾼다")
     args = parser.parse_args()
     try:
-        print(render(args.draft_dir.resolve(), json.load(sys.stdin.buffer)))
+        print(render(args.draft_dir.resolve(), json.load(sys.stdin.buffer), args.overwrite))
     except (OSError, RuntimeError, ValueError) as error:
         print(f"비교 페이지를 만들지 못했습니다: {error}", file=sys.stderr)
         return 1
