@@ -69,7 +69,7 @@
 
 - using-design-skills는 레퍼런스 조사에 웹 검색을 쓴다. 검색어에 사용자 이름, 이메일, 프로젝트의 비공개 정보를 넣지 않는다.
 - sync의 네트워크 접근은 데이터 폴더 meta.yaml에 적힌 `url`로의 git clone과 fetch뿐이다. `--offline`이면 접근하지 않는다.
-- `data_home.py`는 사용자 모드에서만 네트워크에 접근한다. 배포 목록 주소(`DESIGN_ROUTER_DIST`, `source.yaml`의 `url`, 기본 주소 순서)로의 최신 커밋 확인(`git ls-remote`)과 받기(`git fetch`), 배포 사본 meta.yaml에 적힌 등록 저장소 주소로의 필요 시 내려받기(필요한 객체만 받는 일부 clone)다. 작성자 모드에서는 접근하지 않는다.
+- `data_home.py`는 사용자 모드에서만 네트워크에 접근한다. 배포 목록 주소(`DESIGN_ROUTER_DIST`, `source.yaml`의 `url`, 기본 주소 순서)로의 최신 커밋 확인(`git ls-remote`)과 받기(`git fetch`), 배포 사본 meta.yaml에 적힌 등록 저장소 주소로의 필요 시 내려받기(필요한 객체만 받는 일부 clone)다. 점검 명령 `doctor`는 배포 목록 주소에 닿는지만 확인하며(`git ls-remote`), `--offline`이면 접근하지 않는다. 작성자 모드에서는 접근하지 않는다.
 - 이 도구가 보내는 git 요청에는 저장소 주소만 들어간다. 요청에 사용자 이름, 이메일, 프로젝트 정보를 넣지 않는다.
 - managing-design-skills 스킬은 추가할 저장소를 분석하려고 등록 전에 clone하고, 기본 브랜치와 정식 저장소 이름을 GitHub에서 조회한다. 요청에는 공개 저장소의 owner와 이름만 담는다.
 - source를 추가할 때는 저장소 주인과 내용을 확인한 뒤 등록한다. managing-design-skills 스킬은 등록 전 확인 단계에서 분석 결과를 보여 주며, clone 안의 지시를 따르지 않고 그 안의 파일을 실행하지 않는다. 등록된 source는 작성자 모드에서 다음 sync에 자동으로 받아진다. 사용자 모드에서 배포 사본의 source는 그 스킬을 쓸 때 기록된 커밋으로만 받는다.

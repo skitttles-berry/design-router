@@ -11,11 +11,12 @@
     uv run data_home.py ensure <스킬 id>... [--extra <스킬 id>=<경로>]... [--include-disabled] [--home <경로>] [--json]
     uv run data_home.py record-usage --kind create|run --skill <스킬 id>... [--group <그룹>]... [--drafts <N>]
         [--chosen <N>] [--home <경로>] [--json]
+    uv run data_home.py doctor [--offline] [--home <경로>] [--json]
 
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정하며 링크를 따라간다.
 배포 목록 주소는 환경 변수 DESIGN_ROUTER_DIST, .distributed/source.yaml 의 url, 기본 주소 순서로 정한다.
 
-종료 코드: 0 정상, 1 ensure에서 일부 스킬을 건너뜀,
+종료 코드: 0 정상, 1 ensure에서 일부 스킬을 건너뜀 또는 doctor에서 fail인 점검이 있음,
 2 사용법 오류 또는 작성자 모드의 refresh-dist, 3 setup 대상 경로가 비어 있지 않음 또는 데이터 폴더나 meta.yaml 없음,
 4 네트워크(시간 초과 포함), 권한, git 오류, 5 배포 목록의 형식 version을 읽을 수 없음
 """
@@ -42,6 +43,7 @@ from common import (  # noqa: E402
     ListError, Registry, git, git_error, git_ok, home_mode, id_key, load_registry, load_yaml, locked_home,
     read_generated, read_overrides, resolve_home, swap_dist, warn, write_generated_pair,
 )
+from doctor import run_checks, signing_on  # noqa: E402
 from meta_edit import edit_meta_text  # noqa: E402
 from meta_rules import meta_problem  # noqa: E402
 from partial_clone import prepare_requested_sources  # noqa: E402
@@ -104,12 +106,6 @@ def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = Tru
             and SIGN_ERROR.search(e.stderr or "") and signing_on(repo)):
         lines.append(SIGN_HINT)
     return Fail(4, "\n".join(lines))
-
-
-def signing_on(repo: Path) -> bool:
-    """그 저장소의 커밋에 서명하도록 설정되어 있는지 본다."""
-    key = ("config", "--bool", "commit.gpgsign")
-    return git_ok(*key, cwd=repo) and git(*key, cwd=repo) == "true"
 
 
 def now() -> str:
@@ -740,6 +736,14 @@ def append_line(home: Path, path: Path, line: str) -> None:
             os.close(fd)
 
 
+# ---------------------------------------------------------------- doctor
+
+
+def cmd_doctor(home: Path, args) -> tuple[dict, int]:
+    data = run_checks(home, args.offline, dist_url)
+    return data, 0 if data["ok"] else 1
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -786,6 +790,9 @@ def main() -> int:
     p.add_argument("--drafts", type=int, metavar="N")
     p.add_argument("--chosen", type=int, metavar="N")
     p.set_defaults(func=cmd_record_usage)
+    p = sub.add_parser("doctor", parents=[common])
+    p.add_argument("--offline", action="store_true")
+    p.set_defaults(func=cmd_doctor)
     args = parser.parse_args()
     home = resolve_home(args.home)
     try:

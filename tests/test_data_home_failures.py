@@ -255,3 +255,4 @@ class SigningTest(FailureCase):
         self.assertIn("커밋 서명", section)
         self.assertIn("commit.gpgsign", section)
         self.assertIn("시간 초과", section)
+        self.assertIn("data_home.py doctor", section)
