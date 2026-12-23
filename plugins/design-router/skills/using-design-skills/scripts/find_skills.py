@@ -26,20 +26,24 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import ListError, id_key, load_registry, resolve_home  # noqa: E402
+from common import ListError, Registry, id_key, load_registry, resolve_home  # noqa: E402
 
 DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
+# 키워드가 걸린 자리의 강도(조정값). 키워드마다 걸린 자리 가운데 가장 강한 것을 쓴다.
+ID_STRENGTH = 3
+LABEL_STRENGTH = 2  # category, summary, keywords, 하위 명령의 name과 summary
+DETAIL_STRENGTH = 1  # description, 하위 명령의 description
 
 
-def load(home: Path) -> tuple[str, dict, list, list]:
-    """합쳐진 등록 목록을 읽어 (mode, meta, [(registry, source)], [(registry, route)])를 돌려준다."""
+def load(home: Path) -> Registry:
+    """합쳐진 등록 목록을 읽는다. 읽을 수 없으면 모드에 맞는 안내를 내고 종료 코드 3으로 끝낸다."""
     if not home.is_dir():
         print(f"error: 데이터 폴더 {home} 이 없습니다", file=sys.stderr)
         print("managing-design-skills 또는 using-design-skills 스킬을 불러 데이터 폴더를 준비하세요.", file=sys.stderr)
         sys.exit(3)
     try:
-        reg = load_registry(home)
+        return load_registry(home)
     except ListError as e:
         print(f"error: {e}", file=sys.stderr)
         if e.mode == "user":
@@ -50,7 +54,6 @@ def load(home: Path) -> tuple[str, dict, list, list]:
             print(f"작성자 모드입니다. `uv run {sync} --offline --home {home}` 를 실행해 인덱스를 다시 만드세요.",
                   file=sys.stderr)
         sys.exit(3)
-    return reg.mode, reg.meta, reg.sources, reg.routes
 
 
 def emit(data: dict, as_json: bool, human) -> None:
@@ -60,15 +63,15 @@ def emit(data: dict, as_json: bool, human) -> None:
         human(data)
 
 
-def cmd_groups(home: Path, mode: str, meta: dict, routes: list, as_json: bool) -> int:
-    skills = [s for _, s in routes]
+def cmd_groups(home: Path, reg: Registry, as_json: bool) -> int:
+    skills = [s for _, s in reg.routes]
     counts: dict[str, int] = {}
     for s in skills:
         if s.get("group"):
             counts[s["group"]] = counts.get(s["group"], 0) + 1
     groups = [{"name": g, "categories": list(cats or []), "skills": counts.get(g, 0)}
-              for g, cats in (meta.get("category_groups") or {}).items()]
-    data = {"home": str(home), "mode": mode, "groups": groups,
+              for g, cats in (reg.meta.get("category_groups") or {}).items()]
+    data = {"home": str(home), "mode": reg.mode, "groups": groups,
             "ungrouped": sum(1 for s in skills if not s.get("group")), "total": len(skills)}
 
     def human(d):
@@ -82,8 +85,13 @@ def cmd_groups(home: Path, mode: str, meta: dict, routes: list, as_json: bool) -
     return 0
 
 
-def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
-    known = list(meta.get("category_groups") or {})
+def joined(values) -> str:
+    """키워드를 대조할 값들을 소문자 한 덩어리로 잇는다. 없는 값은 빈 문자열로 본다."""
+    return "\n".join(str(v or "") for v in values).lower()
+
+
+def cmd_search(home: Path, reg: Registry, args) -> int:
+    known = list(reg.meta.get("category_groups") or {})
     groups = list(dict.fromkeys(args.group or []))
     bad = [g for g in groups if g not in known]
     if bad:
@@ -94,35 +102,44 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
     # contracts.md 규칙: 그룹으로 좁혀도 성격이 섞인 general 그룹은 후보에 함께 넣는다.
     allowed = set(groups) | {"general"}
 
+    details = {id_key(str(sk.get("id"))): sk for _, src in reg.sources for sk in src.get("skills") or []}
+
     # contracts.md 규칙: 그룹과 키워드를 함께 주면 그룹 밖(general 제외)에서 키워드가 걸린 스킬도 따로 모은다.
     ranked, outside = [], []
-    for order, (registry, s) in enumerate(routes):
+    for order, (registry, s) in enumerate(reg.routes):
         out = bool(groups) and s.get("group") not in allowed
         if out and not keywords:
             continue
         subs = [{"name": c.get("name", ""), "summary": c.get("summary", "")} for c in s.get("subcommands") or []]
-        fields = [str(s.get("id", "")), str(s.get("category") or ""), str(s.get("summary", ""))]
-        fields += [str(v) for c in subs for v in (c["name"], c["summary"])]
-        hay = "\n".join(fields).lower()
-        score = sum(1 for k in keywords if k in hay)
+        detail = details.get(id_key(str(s.get("id"))), {})
+        # routes.yaml에 없는 하위 명령은 폐기된 것이므로 그 설명에서는 찾지 않는다.
+        sub_details = {c.get("name"): c.get("description") for c in detail.get("subcommands") or []}
+        places = [
+            (ID_STRENGTH, joined([s.get("id")])),
+            (LABEL_STRENGTH, joined([s.get("category"), s.get("summary"), *(detail.get("keywords") or []),
+                                     *(v for c in subs for v in (c["name"], c["summary"]))])),
+            (DETAIL_STRENGTH, joined([detail.get("description"), *(sub_details.get(c["name"]) for c in subs)])),
+        ]
+        strengths = [max((n for n, text in places if k in text), default=0) for k in keywords]
+        score = sum(1 for n in strengths if n)
         if keywords and score == 0:
             continue
         for c in subs:
-            text = f"{c['name']}\n{c['summary']}".lower()
+            text = joined([c["name"], c["summary"], sub_details.get(c["name"])])
             c["matched"] = any(k in text for k in keywords)
         entry = {"id": s.get("id"), "group": s.get("group"), "category": s.get("category"),
                  "invocation": s.get("invocation"), "priority": s.get("priority", 0),
                  "summary": s.get("summary", ""), "score": score,
                  "mentions_keys": list(s.get("mentions_keys") or []), "subcommands": subs,
                  "registry": registry}
-        (outside if out else ranked).append((order, entry))
+        (outside if out else ranked).append((order, sum(strengths), entry))
     if keywords:
         for lst in (ranked, outside):
-            lst.sort(key=lambda p: (-p[1]["score"], -p[1]["priority"], p[0]))
-    shown = [e for _, e in ranked[:args.limit]]
-    data = {"home": str(home), "mode": mode, "query": {"groups": groups, "keywords": keywords, "limit": args.limit},
+            lst.sort(key=lambda p: (-p[2]["score"], -p[1], -p[2]["priority"], p[0]))
+    shown = [e for _, _, e in ranked[:args.limit]]
+    data = {"home": str(home), "mode": reg.mode, "query": {"groups": groups, "keywords": keywords, "limit": args.limit},
             "matched": len(ranked), "shown": len(shown), "skills": shown,
-            "outside_matched": len(outside), "outside": [e for _, e in outside[:OUTSIDE_LIMIT]]}
+            "outside_matched": len(outside), "outside": [e for _, _, e in outside[:OUTSIDE_LIMIT]]}
 
     def human(d):
         q = d["query"]
@@ -162,13 +179,13 @@ def cmd_search(home: Path, mode: str, meta: dict, routes: list, args) -> int:
     return 0
 
 
-def cmd_show(home: Path, mode: str, sources: list, routes: list, args) -> int:
+def cmd_show(home: Path, reg: Registry, args) -> int:
     # 두 목록의 path 모두 데이터 폴더 기준이다. clone이 아직 없어도 경로는 알린다.
     routable = {id_key(str(s.get("id"))): {c.get("name") for c in s.get("subcommands") or []}
-                for _, s in routes}
+                for _, s in reg.routes}
     by_id: dict[str, tuple[str, dict, dict]] = {}
     by_name: dict[str, list[str]] = {}
-    for registry, src in sources:
+    for registry, src in reg.sources:
         for sk in src.get("skills") or []:
             key = id_key(str(sk.get("id")))
             by_id[key] = (registry, src, sk)
@@ -206,7 +223,7 @@ def cmd_show(home: Path, mode: str, sources: list, routes: list, args) -> int:
             "preview": abs_or_none(sk.get("preview")), "demo_prompt": abs_or_none(sk.get("demo_prompt")),
             "registry": registry,
         })
-    data = {"home": str(home), "mode": mode, "skills": skills, "not_found": not_found}
+    data = {"home": str(home), "mode": reg.mode, "skills": skills, "not_found": not_found}
 
     def human(d):
         print(f"home: {d['home']} ({d['mode']})")
@@ -257,7 +274,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="design-router 인덱스에서 디자인 스킬 후보를 찾는다(읽기 전용).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("groups", parents=[common], help="그룹, 분야, 그룹별 스킬 수")
-    p = sub.add_parser("search", parents=[common], help="routes.yaml에서 후보 검색")
+    p = sub.add_parser("search", parents=[common], help="routes.yaml과 index.yaml에서 후보 검색")
     p.add_argument("--group", action="append", help="그룹 이름. 여러 번 줄 수 있고 general 그룹이 함께 들어간다")
     p.add_argument("--keyword", action="append", help="대소문자를 무시한 부분 문자열. 여러 번 줄 수 있다")
     p.add_argument("--limit", type=positive, default=DEFAULT_LIMIT, help=f"최대 표시 건수 (기본 {DEFAULT_LIMIT})")
@@ -266,12 +283,12 @@ def main() -> int:
     args = ap.parse_args()
 
     home = resolve_home(args.home)
-    mode, meta, sources, routes = load(home)
+    reg = load(home)
     if args.cmd == "groups":
-        return cmd_groups(home, mode, meta, routes, args.json)
+        return cmd_groups(home, reg, args.json)
     if args.cmd == "search":
-        return cmd_search(home, mode, meta, routes, args)
-    return cmd_show(home, mode, sources, routes, args)
+        return cmd_search(home, reg, args)
+    return cmd_show(home, reg, args)
 
 
 if __name__ == "__main__":

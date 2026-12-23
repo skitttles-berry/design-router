@@ -99,11 +99,12 @@ class SearchTest(FindSkillsCase):
     def test_keyword_score_priority_order(self):
         data = self.find("search", "--keyword", "BUTTON").json()
         self.assertEqual(data["query"]["keywords"], ["button"])
+        # id에 걸린 button이 앞서고, 요약에만 걸린 나머지는 priority, 기본 순서다.
         self.assertEqual([s["id"] for s in data["skills"]],
-                         ["beta/tools/helper", "acme/alpha/button", "acme/alpha/card", "gamma/move/spin"])
+                         ["acme/alpha/button", "beta/tools/helper", "acme/alpha/card", "gamma/move/spin"])
         self.assertTrue(all(s["score"] == 1 for s in data["skills"]))
         self.assertEqual(self.ids("--keyword", "button", "--keyword", "card"),
-                         ["acme/alpha/card", "beta/tools/helper", "acme/alpha/button", "gamma/move/spin"])
+                         ["acme/alpha/card", "acme/alpha/button", "beta/tools/helper", "gamma/move/spin"])
 
     def test_keyword_fields(self):
         self.assertEqual(self.ids("--keyword", "motion"), ["gamma/move/spin"])
@@ -146,6 +147,92 @@ class SearchTest(FindSkillsCase):
         self.assertIn(" local]", out)
         groups = self.find("groups", home=self.user).json()
         self.assertEqual((groups["mode"], groups["total"], groups["groups"][0]["skills"]), ("user", 9, 6))
+
+
+def write_list(home, skills):
+    """작성자 모드 목록을 직접 쓴다. skills는 {이름: (index 항목에 더할 필드, routes 항목에 더할 필드)}이고 source는 a/kit이다."""
+    write_yaml(home / "meta.yaml", {"version": 1, "category_groups": GROUPS, "sources": []})
+    write_yaml(home / "index.yaml", {"version": 2, "sources": [{"id": "a/kit", "commit": "c", "priority": 0, "skills": [
+        {"id": f"a/kit/{name}", "name": name, "path": f"a/kit/{name}", "invocation": "auto", "description": "", **detail}
+        for name, (detail, _) in skills.items()]}]})
+    write_yaml(home / "routes.yaml", {"version": 1, "skills": [
+        {"id": f"a/kit/{name}", "summary": "", "invocation": "auto", "priority": 0, **route}
+        for name, (_, route) in skills.items()]})
+
+
+class SearchFieldsTest(ScriptTestCase):
+    """index.yaml에서 찾는 자리(description, keywords, 하위 명령의 description)와 걸린 자리의 강도."""
+
+    def search(self, *keywords, groups=()):
+        args = [a for k in keywords for a in ("--keyword", k)] + [a for g in groups for a in ("--group", g)]
+        r = self.run_script(FIND_SKILLS, "search", *args, "--home", self.tmp / "home", "--json")
+        self.assertEqual(r.code, 0, r.err)
+        return r.json()
+
+    def names(self, *keywords, key="skills", groups=()):
+        return [s["id"].rsplit("/", 1)[1] for s in self.search(*keywords, groups=groups)[key]]
+
+    def test_description_keywords_and_subcommand_description(self):
+        tail = "Long text. " * 20 + "Adjusts kerning."
+        write_list(self.tmp / "home", {
+            "one": ({"description": "First. Then draws Wireframes and 한글 조판."}, {"summary": "First."}),
+            "two": ({"keywords": ["Landing Page", "히어로 섹션"]}, {}),
+            "three": ({"subcommands": [{"name": "tune", "description": tail},
+                                       {"name": "old", "description": "Deprecated alias of zebra."}]},
+                      {"subcommands": [{"name": "tune", "summary": tail[:199] + "…"}]}),
+            "four": ({}, {}),  # 선택 필드가 없던 때의 항목
+        })
+        for keyword, found in (("wireframes", ["one"]), ("조판", ["one"]), ("landing page", ["two"]), ("LANDING", ["two"]),
+                               ("히어로", ["two"]), ("kerning", ["three"]), ("zebra", []), ("deprecated", []), ("old", [])):
+            with self.subTest(keyword):
+                self.assertEqual(self.names(keyword), found)
+        self.assertEqual(self.search("kerning")["skills"][0]["subcommands"],
+                         [{"name": "tune", "summary": tail[:199] + "…", "matched": True}])
+        self.assertEqual(self.search("one")["skills"][0], {
+            "id": "a/kit/one", "group": None, "category": None, "invocation": "auto", "priority": 0, "summary": "First.",
+            "score": 1, "mentions_keys": [], "subcommands": [], "registry": "distributed"})
+
+    def test_strength_order(self):
+        sub = {"name": "nova", "description": "x"}
+        write_list(self.tmp / "home", {
+            "desc": ({"description": "A nova."}, {"priority": 9}),
+            "subdesc": ({"subcommands": [{"name": "s", "description": "nova"}]},
+                        {"priority": 9, "subcommands": [{"name": "s", "summary": "s"}]}),
+            "summary": ({}, {"summary": "Nova."}),
+            "keywords": ({"keywords": ["nova"]}, {"priority": 1}),
+            "category": ({}, {"category": "nova", "priority": 1}),
+            "subname": ({"subcommands": [sub]}, {"subcommands": [{"name": "nova", "summary": "x"}]}),
+            "subsummary": ({"subcommands": [{"name": "s", "description": "nova"}]},
+                           {"subcommands": [{"name": "s", "summary": "nova"}]}),
+            "nova": ({}, {"priority": -5}),
+        })
+        data = self.search("nova")
+        self.assertEqual([s["id"].rsplit("/", 1)[1] for s in data["skills"]],
+                         ["nova", "keywords", "category", "summary", "subname", "subsummary", "desc", "subdesc"])
+        self.assertEqual({s["score"] for s in data["skills"]}, {1})
+        self.assertEqual(self.search("nova"), data)
+
+    def test_strength_is_strongest_place_summed_per_keyword(self):
+        write_list(self.tmp / "home", {
+            "alpha-all": ({"description": "Alpha beta."}, {"summary": "Alpha."}),  # 3 + 1
+            "tie": ({"keywords": ["beta"]}, {"summary": "Alpha.", "priority": 1}),  # 2 + 2
+            "alpha-two": ({"description": "alpha"}, {"summary": "beta", "priority": -1}),  # 3 + 2
+            "weak": ({"description": "Alpha beta."}, {"priority": 9}),  # 1 + 1
+            "alpha": ({}, {"priority": 9}),  # 3, 키워드 하나
+        })
+        self.assertEqual(self.names("alpha", "beta"), ["alpha-two", "tie", "alpha-all", "weak", "alpha"])
+        self.assertEqual([s["score"] for s in self.search("alpha", "beta")["skills"]], [2, 2, 2, 2, 1])
+
+    def test_outside_uses_same_fields_and_order(self):
+        write_list(self.tmp / "home", {
+            "in": ({"description": "nova"}, {"group": "ui"}),
+            "out-desc": ({"description": "nova"}, {"group": "motion", "priority": 5}),
+            "out-key": ({"keywords": ["nova"]}, {}),
+            "out-gone": ({"subcommands": [{"name": "old", "description": "Deprecated nova."}]}, {"group": "motion"}),
+        })
+        self.assertEqual(self.names("nova", groups=["ui"]), ["in"])
+        self.assertEqual(self.names("nova", key="outside", groups=["ui"]), ["out-key", "out-desc"])
+        self.assertEqual(self.search("nova", groups=["ui"])["outside_matched"], 2)
 
 
 class ShowTest(FindSkillsCase):
