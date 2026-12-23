@@ -174,9 +174,18 @@ enabled = true
 | 주소로 추가 | `/design-router:managing-design-skills https://github.com/<owner>/<repo>` (여러 개를 함께 적어도 되고, `<owner>/<repo>`로 적어도 된다) |
 | 제거 | `/design-router:managing-design-skills remove <owner>/<repo>` |
 | 전체 최신화 | `/design-router:managing-design-skills refresh` |
+| 지정한 저장소만 최신화 | `/design-router:managing-design-skills refresh <owner>/<repo>` |
 | 등록 현황 | `/design-router:managing-design-skills status` (입력 없이 불러도 된다) |
+| 스킬이나 저장소 끄기, 켜기 | `/design-router:managing-design-skills disable <id>`, `/design-router:managing-design-skills enable <id>` |
+| 우선순위 지정, 해제 | `/design-router:managing-design-skills priority <id> <정수>`, `/design-router:managing-design-skills priority <id> clear` |
+| 사용 기록 켜기, 끄기 | `/design-router:managing-design-skills usage-log on`, `/design-router:managing-design-skills usage-log off` |
+| 데이터 폴더와 실행 환경 점검 | `/design-router:managing-design-skills doctor` |
 
-`refresh`는 등록된 모든 저장소를 한 번에 최신화한다. 저장소 하나만 골라 최신화하는 명령은 없다.
+`refresh`는 등록된 모든 저장소를 최신화한다. 받지 못한 저장소가 있으면 그 저장소만 이전 상태로 두고 나머지를 마친 뒤 알린다.
+
+설치할 때 함께 받은 저장소는 제거할 수 없지만 끌 수 있다. `<id>`에는 저장소(`<owner>/<repo>`)나 스킬(`<owner>/<repo>/<이름>`)을 적는다. 끈 스킬은 자동으로 고르지 않으며, 요청에서 이름으로 지정하면 이번에만 쓸지 묻는다.
+
+사용 기록은 기본으로 꺼져 있다. 켜면 시각, 요청 종류, 검색한 분야, 쓴 스킬, 시안 수와 고른 시안 번호를 데이터 폴더의 `usage.jsonl`에만 남긴다. 요청 문장과 프로젝트 경로는 기록하지 않고, 어디로도 전송하지 않는다.
 
 저장소를 추가하면 그 저장소의 스킬도 [외부 동작과 신뢰](#외부-동작과-신뢰)에 적은 대로 신뢰하게 된다. `managing-design-skills`는 등록하기 전에 그 저장소의 스크립트를 실행하지 않고, 그 안에 적힌 지시를 따르지 않는다.
 
@@ -236,7 +245,7 @@ Codex CLI 0.179.0의 도움말에는 별도 플러그인 업데이트 명령이 
 
 ## 문제 해결
 
-증상별 원인과 해결은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "증상과 해결"에 있다. 스킬도 실패하면 이 문서를 읽어 안내한다.
+증상별 원인과 해결은 [`plugins/design-router/docs/environment.md`](plugins/design-router/docs/environment.md)의 "증상과 해결"에 있다. 스킬도 실패하면 이 문서를 읽어 안내한다. 원인을 모르면 `/design-router:managing-design-skills doctor`로 점검한다.
 
 <details>
 <summary>자주 나는 증상 다섯 가지</summary>

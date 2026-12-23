@@ -24,6 +24,19 @@
 - 셀은 `|`로 나누므로, 설명 안에 `|` 문자가 들어 있으면 칸이 밀린다. 2026-12-05 기준 impeccable 명령표에는 해당하는 행이 없다.
 - 구분선 행(`|---|---|`)은 `|-: ` 문자만으로 이루어졌는지로 걸러낸다.
 
+## 매니페스트 키워드
+
+- **메커니즘**: `keywords()`가 스킬 폴더에서 clone 루트까지 올라가며 가장 가까운 매니페스트 하나를 고른다. 저장소 루트에 매니페스트 하나만 둔 저장소는 모든 스킬의 키워드가 같다. Owl-Listener/designer-skills는 플러그인마다 매니페스트가 있어 플러그인 단위로 다르다.
+- **함정**: 키워드는 스킬 하나가 아니라 플러그인을 설명하는 값이다. 같은 매니페스트를 쓰는 스킬은 키워드로 구분되지 않는다.
+- **함정**: 스킬마다 새 목록을 만들어야 한다. 같은 목록 객체를 여러 스킬에 넣으면 PyYAML이 두 번째부터 별칭(`*id001`)으로 적어 `index.yaml`의 모양이 달라진다.
+- **확인**: `--offline` 실행 후 `keywords` 필드를 가진 스킬 수를 직전 커밋과 비교한다(2026-12-23 기준 source 9곳의 155개).
+
+## clone에서 실행하는 git
+
+- **메커니즘**: sync는 clone에서 git을 실행할 때 `--git-dir=.git`을 준다. origin 주소는 `git config --get remote.origin.url`로 읽는다.
+- **함정**: 이 옵션이 없으면 `.git`이 비었거나 손상된 clone에서 git이 상위 폴더의 저장소를 찾는다. 작성자 모드에서는 배포 저장소, 사용자 모드에서는 데이터 폴더 저장소의 origin이 바뀌고 `reset --hard`로 커밋하지 않은 변경이 사라진다.
+- **함정**: `git remote get-url`은 사용자의 `insteadOf` 설정을 적용한 주소를 돌려준다. 이 값을 `meta.yaml`의 `url`과 비교하면 같은 clone도 매번 다르다고 나온다.
+
 ## MengTo 미리보기 위치
 
 - **증상**: MengTo 스킬 대부분은 `demo/preview.jpg`, `demo/PROMPT.md`를 두지만, 일부(2026-12-05 기준 9개: 3d 6개, web-design 3개. 예: `3d/3d-cloth-material`)는 두 파일을 스킬 디렉토리 바로 아래에 둔다.
@@ -32,8 +45,8 @@
 
 ## 실행 시 생기는 부산물
 
-- 다섯 스크립트는 공용 모듈 `scripts/common.py`를 import한다. import 전에 `sys.dont_write_bytecode = True`를 켜므로 플러그인 폴더에 `__pycache__/`가 생기지 않는다. 새 스크립트도 같은 순서를 지킨다.
-- 다른 Python 코드에서 플러그인 스크립트나 `common.py`를 import하면 같은 폴더에 `__pycache__/`가 생긴다. 커밋하지 않도록 확인하고 지운다. 자동 테스트는 `python -B`로 실행하는 `tests/helpers.py`의 `run_module`을 써서 이 문제를 피한다. `data_home.py`는 sync.py를 import하지 않고 하위 프로세스로 실행한다.
+- 다섯 스크립트는 `scripts/`의 공용 모듈(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`)을 import한다. import 전에 `sys.dont_write_bytecode = True`를 켜므로 플러그인 폴더에 `__pycache__/`가 생기지 않는다. 새 스크립트도 같은 순서를 지킨다.
+- 다른 Python 코드에서 플러그인 스크립트나 공용 모듈을 import하면 같은 폴더에 `__pycache__/`가 생긴다. 커밋하지 않도록 확인하고 지운다. 자동 테스트는 `python -B`로 실행하는 `tests/helpers.py`의 `run_module`을 써서 이 문제를 피한다. `data_home.py`는 sync.py를 import하지 않고 하위 프로세스로 실행한다.
 - `--offline` 없이 실행하면 모든 source를 fetch하므로 시간이 걸리고 upstream 변경이 index.yaml에 섞인다. 추출 규칙만 확인할 때는 `--offline`을 쓴다.
 
 ## 데이터 폴더 링크

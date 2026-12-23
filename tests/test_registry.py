@@ -1,8 +1,8 @@
-"""common.load_registry: 모드별로 합친 등록 목록, 배포 사본 우선, 대소문자 무시 중복 제거, 읽기 실패."""
+"""common.load_registry: 모드별로 합친 등록 목록, 배포 사본 우선, 대소문자 무시 중복 제거, 잘못된 id 제외, 읽기 실패."""
 
 import json
 
-from tests.helpers import PLUGIN, ScriptTestCase, run_module, write_yaml
+from tests.helpers import PLUGIN, ScriptTestCase, load_yaml, run_module, write_yaml
 
 LOAD = """
 import json, sys
@@ -32,6 +32,7 @@ class LoadRegistryTest(ScriptTestCase):
     def load(self, home):
         r = run_module(PLUGIN / "scripts", LOAD.format(home=str(home)), env=self.env)
         self.assertEqual(r.code, 0, r.err)
+        self.err = r.err
         self.assertFalse(list(PLUGIN.rglob("__pycache__")))
         return json.loads(r.out)
 
@@ -74,3 +75,30 @@ class LoadRegistryTest(ScriptTestCase):
         self.assertEqual(reg["path"], str(home / "routes.yaml"))
         self.assertEqual(reg["mode"], "user")
         self.assertIn("최상위가 매핑이 아님", reg["error"])
+        (home / "routes.yaml").write_text("a: !!int ''\n", encoding="utf-8")
+        reg = self.load(home)
+        self.assertEqual((reg["path"], reg["mode"]), (str(home / "routes.yaml"), "user"))
+
+    def test_malformed_source_id_is_dropped_with_warning(self):
+        home = self.tmp / "home"
+        write_list(home / ".distributed", {"version": 1}, {"../evil": ["a/b/x"], "a/b": ["a/b/x", "a/b/y"]})
+        write_list(home, {"version": 1}, {"a/..": ["a/../z"], "l/own": ["l/own/z"]})
+        index = load_yaml(home / "index.yaml")
+        index["sources"] += [{"id": 5, "skills": []}, {"id": "a/b\nwarn: x", "skills": []}, {"skills": []}]
+        write_yaml(home / "index.yaml", index)
+        reg = self.load(home)
+        self.assertEqual(reg["sources"], [["distributed", "a/b"], ["local", "l/own"]])
+        self.assertEqual(reg["routes"], [["distributed", "a/b/x"], ["distributed", "a/b/y"], ["local", "l/own/z"]])
+        dist, local = home / ".distributed" / "index.yaml", home / "index.yaml"
+        self.assertEqual(self.err.splitlines(), [
+            f"warn: {dist}: source id ../evil 형식이 잘못되어 제외",
+            f"warn: {local}: source id a/.. 형식이 잘못되어 제외",
+            f"warn: {local}: source id 5 형식이 잘못되어 제외",
+            f"warn: {local}: source id 'a/b\\nwarn: x' 형식이 잘못되어 제외",
+            f"warn: {local}: source id None 형식이 잘못되어 제외",
+        ])
+
+    def test_missing_folder_reports_path_as_author_mode(self):
+        home = self.tmp / "none"
+        reg = self.load(home)
+        self.assertEqual((reg["path"], reg["mode"]), (str(home), "author"))

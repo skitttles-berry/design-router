@@ -4,8 +4,9 @@
 # ///
 """데이터 폴더의 meta.yaml, index.yaml, clone 폴더를 읽어 등록 현황을 출력한다. 파일을 기록하지 않는다.
 
+예외로, 앞선 실행이 배포 사본 교체나 인덱스 기록 도중 종료되었으면 이전 상태로 되돌리거나 남은 임시 파일을 지운 뒤 읽는다.
 데이터 폴더는 --home, 환경 변수 DESIGN_ROUTER_HOME, ~/.design-router 순서로 정한다.
-.distributed/ 가 있으면 사용자 모드로 보고 배포 사본과 사용자 목록을 함께 보여 준다.
+.distributed/ 가 있으면 사용자 모드로 보고 배포 사본, 사용자 목록, 사용자 설정 overrides.yaml을 함께 보여 준다.
 
 사용법:
     uv run registry_status.py [--home <path>] [--json]
@@ -26,13 +27,15 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, is_user_mode, read_generated, resolve_home  # noqa: E402
+from common import (  # noqa: E402
+    OVERRIDES_FILE, git, id_key, is_source_id, is_unknown_clone, locked_home, parse_yaml, read_generated, read_overrides,
+    read_yaml, resolve_home, resolve_overrides,
+)
 
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"
 URL_FORMS = [
-    re.compile(rf"^https?://(?:www\.)?github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?"
-               rf"(?:/(?:tree|blob)/(?P<b>[^/]+)(?:/.*)?)?/?$"),
+    re.compile(rf"^(?:https?://)?(?:www\.)?github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?(?:/(?P<path>.*))?$"),
     re.compile(rf"^git@github\.com:(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
     re.compile(rf"^ssh://git@github\.com/(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
     re.compile(rf"^(?P<o>{OWNER})/(?P<r>{NAME}?)(?:\.git)?/?$"),
@@ -40,32 +43,39 @@ URL_FORMS = [
 
 
 def parse_url(text: str) -> dict | None:
-    """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트를 구한다. 해석할 수 없으면 None."""
+    """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트와 후보를 구한다. 해석할 수 없으면 None.
+
+    주소만으로는 브랜치 이름과 그 뒤의 경로를 가를 수 없으므로, 가능한 이름을 짧은 것부터 모두 후보로 준다.
+    """
+    address = re.split(r"[?#]", text, maxsplit=1)[0].strip()
     for form in URL_FORMS:
-        m = form.match(text.strip())
-        if m and m["r"] not in ("", ".", ".."):
-            sid = f"{m['o']}/{m['r']}"
-            return {"id": sid, "url": f"https://github.com/{sid}.git", "branch": m.groupdict().get("b") or ""}
+        m = form.match(address)
+        if m and is_source_id(sid := f"{m['o']}/{m['r']}"):
+            kind, *rest = (m.groupdict().get("path") or "").split("/")
+            parts = [p for p in rest if p] if kind in ("tree", "blob") else []
+            return {"id": sid, "url": f"https://github.com/{sid}.git", "branch": parts[0] if parts else "",
+                    "branch_candidates": ["/".join(parts[:n]) for n in range(1, len(parts) + 1)]}
     return None
 
 
 def git_head(path: Path) -> str | None:
     try:
         return git("rev-parse", "HEAD", cwd=path)
-    except subprocess.CalledProcessError:
+    except (OSError, subprocess.CalledProcessError):  # 들어갈 수 없는 폴더에서는 git을 실행하지 못해 OSError가 난다.
         return None
 
 
 def data_home(arg: str | None) -> Path:
     home = resolve_home(arg)
-    if not (home / "meta.yaml").is_file():
-        sys.exit(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.")
+    if not os.path.isfile(home / "meta.yaml"):
+        print(f"error: {home / 'meta.yaml'} 이 없습니다. design-router 데이터 폴더가 아닙니다.", file=sys.stderr)
+        sys.exit(3)
     return home
 
 
 def load_yaml(home: Path, rel: str, problems: list[str]):
     try:
-        return yaml.safe_load((home / rel).read_text(encoding="utf-8"))
+        return read_yaml(home / rel)
     except FileNotFoundError:
         problems.append(f"{rel} 없음")
     except (OSError, ValueError, yaml.YAMLError) as e:
@@ -97,14 +107,17 @@ def load_generated_yaml(home: Path, rel: str, problems: list[str]):
         if text is None:
             problems.append(f"{rel} 없음")
             return None
-        return yaml.safe_load(text)
+        return parse_yaml(text)
     except (OSError, ValueError, yaml.YAMLError) as e:
         problems.append(f"{rel} 읽기 실패: {type(e).__name__}")
         return None
 
 
-def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict]]:
-    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다."""
+def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict], bool]:
+    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다.
+
+    셋째 값은 두 파일의 sources를 모두 읽었는가다. 거짓이면 앞의 두 값에 없는 id도 등록되어 있을 수 있다.
+    """
     meta_label, index_label = f"{prefix}meta.yaml", f"{prefix}index.yaml"
     meta = load_yaml(home, meta_label, problems)
     index = load_generated_yaml(home, index_label, problems)
@@ -126,10 +139,10 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
             problems.append(f"{meta_label} sources[{i}]: id와 url이 모두 없음")
             continue
         sid = str(sid)
-        if sid.lower() in declared:
+        if id_key(sid) in declared:
             problems.append(f"{meta_label}: id 중복 {sid}")
             continue
-        declared[sid.lower()] = {"id": sid, "url": "" if url is None else str(url)}
+        declared[id_key(sid)] = {"id": sid, "url": "" if url is None else str(url)}
 
     indexed: list[dict] = []
     for i, src in enumerate(source_list(index, index_label, problems)):
@@ -138,13 +151,14 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
             continue
         skills = src.get("skills") if isinstance(src.get("skills"), list) else []
         indexed.append({"id": str(src["id"]), "commit": str(src.get("commit") or ""), "skills": skills})
-    return declared, indexed
+    complete = all(isinstance(data, dict) and isinstance(data.get("sources"), list) for data in (meta, index))
+    return declared, indexed, complete
 
 
 def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dict:
     """clone 유무와 HEAD를 인덱스의 commit과 비교한다. report가 거짓이면 HEAD 읽기 실패를 문제로 올리지 않는다."""
     clone = home / src["id"]
-    if not clone.is_dir():
+    if not os.path.isdir(clone):
         return {"clone": "없음", "head": ""}
     head = git_head(clone)
     if head is None and report:
@@ -152,17 +166,42 @@ def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dic
     return {"clone": "일치" if head == src["commit"] else "어긋남", "head": head or ""}
 
 
-def status(home: Path) -> dict:
-    mode = "user" if is_user_mode(home) else "author"
-    problems: list[str] = []
-    declared, indexed = read_list(home, "", problems)
-    local_registry = "local" if mode == "user" else "distributed"
+def subfolders(folder: Path, problems: list[str]) -> list[Path]:
+    """점으로 시작하지 않는 하위 폴더를 정렬해 돌려준다. 읽을 수 없는 폴더는 sync.py와 같이 건너뛰고 문제로 알린다."""
+    try:
+        return sorted(d for d in folder.iterdir() if not d.name.startswith(".") and os.path.isdir(d))
+    except OSError as e:
+        problems.append(f"{folder}: 폴더를 읽을 수 없어 건너뜀 ({type(e).__name__})")
+        return []
 
+
+def read_settings(home: Path, mode: str, source_ids, skill_ids, complete: bool, problems: list[str]) -> dict | None:
+    """사용자 설정을 등록된 id에 맞추어 나눈다. 작성자 모드는 None이다. complete는 등록 목록을 모두 읽었는가다."""
+    if mode != "user":
+        return None
+    found = resolve_overrides(read_overrides(home, mode), source_ids, skill_ids)
+    if found.problem:
+        problems.append(f"{OVERRIDES_FILE} 을 적용하지 않음: {found.problem}")
+    if complete:
+        problems += [f"{OVERRIDES_FILE}: 등록 목록에 없는 id {i}" for i in found.unknown]
+    elif found.unknown:
+        problems.append(f"{OVERRIDES_FILE}: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id {len(found.unknown)}개")
+    return {"disabled_sources": found.disabled_sources, "disabled_skills": found.disabled_skills,
+            "priority": found.priority, "usage_log": found.usage_log}
+
+
+def status(home: Path) -> dict:
+    problems: list[str] = []
     dist_declared: dict[str, dict] = {}
     dist_indexed: list[dict] = []
-    if mode == "user":
-        dist_declared, dist_indexed = read_list(home, ".distributed/", problems)
-    dist_keys = set(dist_declared) | {s["id"].lower() for s in dist_indexed}
+    dist_complete = True
+    # 읽는 동안 다른 프로세스가 배포 사본을 교체하면 두 사본의 파일이 섞이므로 한 잠금 안에서 읽는다.
+    with locked_home(home) as mode:
+        declared, indexed, complete = read_list(home, "", problems)
+        if mode == "user":
+            dist_declared, dist_indexed, dist_complete = read_list(home, ".distributed/", problems)
+    local_registry = "local" if mode == "user" else "distributed"
+    dist_keys = set(dist_declared) | {id_key(s["id"]) for s in dist_indexed}
 
     groups: dict[str, int] = {}
     ungrouped = 0
@@ -189,31 +228,32 @@ def status(home: Path) -> dict:
     sources, pending_remove = [], []
     for src in indexed:
         # 같은 id가 두 목록에 모두 있으면 배포 사본이 이기므로 사용자 목록 쪽은 세지 않는다.
-        if src["id"].lower() not in dist_keys:
+        if id_key(src["id"]) not in dist_keys:
             count(src)
         entry = {"id": src["id"], "commit": src["commit"], "skills": len(src["skills"]), "registry": local_registry}
-        if src["id"].lower() not in declared:
+        if id_key(src["id"]) not in declared:
             pending_remove.append(entry)
             continue
         entry.update(clone_state(home, src, problems, True))
         sources.append(entry)
 
-    indexed_keys = {s["id"].lower() for s in indexed}
-    names = {k: d["id"] for k, d in declared.items()} | {s["id"].lower(): s["id"] for s in indexed}
+    indexed_keys = {id_key(s["id"]) for s in indexed}
+    names = {k: d["id"] for k, d in declared.items()} | {id_key(s["id"]): s["id"] for s in indexed}
     for key in sorted((set(declared) | indexed_keys) & dist_keys):
         problems.append(f"{names[key]}: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음")
     pending_add = [
-        {**d, "clone": "있음" if (home / d["id"]).is_dir() else "없음"}
+        {**d, "clone": "있음" if os.path.isdir(home / d["id"]) else "없음"}
         for key, d in sorted(declared.items()) if key not in indexed_keys
     ]
     known = set(declared) | indexed_keys | dist_keys
-    # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 건너뛴다.
+    # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 안을 읽지 않고 건너뛴다.
     orphans = sorted(
         f"{owner.name}/{d.name}"
-        for owner in home.iterdir() if owner.is_dir() and not owner.name.startswith(".")
-        for d in owner.iterdir()
-        if d.is_dir() and not d.name.startswith(".") and f"{owner.name}/{d.name}".lower() not in known
+        for owner in subfolders(home, problems)
+        for d in subfolders(owner, problems)
+        if is_unknown_clone(d, known)
     )
+    overrides = read_settings(home, mode, known, map(str, seen), complete and dist_complete, problems)
     return {
         "home": str(home),
         "mode": mode,
@@ -229,6 +269,7 @@ def status(home: Path) -> dict:
         "pending_add": pending_add,
         "pending_remove": sorted(pending_remove, key=lambda e: e["id"].lower()),
         "orphan_clones": orphans,
+        "overrides": overrides,
         "problems": problems,
     }
 
@@ -263,6 +304,13 @@ def print_human(s: dict) -> None:
     where = "배포 사본과 사용자 목록" if s["mode"] == "user" else "meta.yaml, index.yaml"
     print(f"[등록되지 않은 clone] {where} 어디에도 없음")
     print("\n".join(s["orphan_clones"]) or "없음")
+    o = s["overrides"]
+    if o and any(o.values()):
+        print("[사용자 설정] 위 수치에는 끈 스킬도 포함")
+        print(f"끈 source: {', '.join(o['disabled_sources']) or '없음'}")
+        print(f"끈 스킬: {', '.join(o['disabled_skills']) or '없음'}")
+        print(f"우선순위: {', '.join(f'{i}={n}' for i, n in o['priority'].items()) or '없음'}")
+        print(f"사용 기록: {'켜짐' if o['usage_log'] else '꺼짐'}")
     print("[문제]")
     print("\n".join(s["problems"]) or "없음")
 
@@ -271,7 +319,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="design-router 등록 현황을 출력한다(읽기 전용).")
     ap.add_argument("--home", help="데이터 폴더. 생략하면 DESIGN_ROUTER_HOME, 그다음 ~/.design-router")
     ap.add_argument("--json", action="store_true", help="JSON으로 출력")
-    ap.add_argument("--parse-url", metavar="URL", help="GitHub 주소를 해석해 id, url, branch를 출력")
+    ap.add_argument("--parse-url", metavar="URL", help="GitHub 주소를 해석해 id, url, branch, branch_candidates를 출력")
     args = ap.parse_args()
 
     if args.parse_url is not None:
@@ -283,6 +331,8 @@ def main() -> None:
         else:
             for key in ("id", "url", "branch"):
                 print(f"{key}: {parsed[key]}")
+            if len(parsed["branch_candidates"]) > 1:  # 하나뿐인 후보는 branch와 같다.
+                print(f"branch_candidates: {', '.join(parsed['branch_candidates'])}")
         return
 
     s = status(data_home(args.home))

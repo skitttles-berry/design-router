@@ -1,9 +1,13 @@
-"""registry_status.py: --parse-url, 등록 현황 JSON, 사용자 모드."""
+"""registry_status.py: --parse-url, 등록 현황 JSON, 사용자 모드, 사용자 설정, 읽을 수 없는 폴더."""
 
+import json
+import os
 import shutil
+import unittest
 
 from tests.helpers import (
-    REGISTRY_STATUS, ScriptTestCase, commit_files, init_repo, make_home, run_script, skill_md, sync, write_yaml,
+    PLUGIN, REGISTRY_STATUS, ScriptTestCase, commit_files, init_repo, make_home, run_module, run_script, skill_md, sync,
+    write_yaml,
 )
 
 
@@ -16,28 +20,60 @@ def source(sid):
 
 
 class ParseUrlTest(ScriptTestCase):
+    # 주소: (id, branch, branch_candidates의 항목...)
     ACCEPT = {
         "https://github.com/o/r": ("o/r", ""),
         "https://github.com/o/r.git": ("o/r", ""),
         "https://github.com/o/r/": ("o/r", ""),
         "http://github.com/o/r": ("o/r", ""),
         "https://www.github.com/o/r": ("o/r", ""),
-        "https://github.com/o/r/tree/dev": ("o/r", "dev"),
-        "https://github.com/o/r/tree/dev/skills/x": ("o/r", "dev"),
-        "https://github.com/o/r/blob/main/README.md": ("o/r", "main"),
+        "https://github.com/o/r/tree/dev": ("o/r", "dev", "dev"),
+        "https://github.com/o/r/tree/dev/skills/x": ("o/r", "dev", "dev", "dev/skills", "dev/skills/x"),
+        "https://github.com/o/r/blob/main/README.md": ("o/r", "main", "main", "main/README.md"),
         "git@github.com:o/r.git": ("o/r", ""),
         "ssh://git@github.com/o/r.git": ("o/r", ""),
         "o/r": ("o/r", ""),
         "Owner-1/my_repo.js": ("Owner-1/my_repo.js", ""),
+        # 쿼리와 프래그먼트
+        "https://github.com/o/r?tab=readme-ov-file#install": ("o/r", ""),
+        "https://github.com/o/r.git#readme": ("o/r", ""),
+        "https://github.com/o/r/?tab=a/b": ("o/r", ""),
+        "https://github.com/o/r/blob/main/a.md?plain=1#L3-L9": ("o/r", "main", "main", "main/a.md"),
+        # 스킴 없는 주소
+        "github.com/o/r": ("o/r", ""),
+        "www.github.com/o/r.git": ("o/r", ""),
+        "github.com/o/r/tree/dev": ("o/r", "dev", "dev"),
+        # 하위 경로
+        "https://github.com/o/r/issues": ("o/r", ""),
+        "https://github.com/o/r/pull/3": ("o/r", ""),
+        "https://github.com/o/r/actions/": ("o/r", ""),
+        "https://github.com/o/r.git/issues": ("o/r", ""),
+        "www.github.com/o/r/pull/3/files?w=1#diff": ("o/r", ""),
+        "https://github.com/o/r/releases/tag/v1/tree/x": ("o/r", ""),
+        "https://github.com/o/r/trees/x": ("o/r", ""),
+        # /가 든 브랜치 이름의 후보
+        "https://github.com/o/r/tree/feature/x/skills": (
+            "o/r", "feature", "feature", "feature/x", "feature/x/skills"),
+        "https://github.com/o/r/tree/feature/x/skills/": (
+            "o/r", "feature", "feature", "feature/x", "feature/x/skills"),
+        "https://github.com/o/tree/tree/blob/x": ("o/tree", "blob", "blob", "blob/x"),
     }
-    REJECT = ["https://gitlab.com/o/r", "git@gitlab.com:o/r.git", "https://github.com/o", "not a url", "o/r/extra"]
+    REJECT = [
+        "https://gitlab.com/o/r", "git@gitlab.com:o/r.git", "https://github.com/o", "not a url", "o/r/extra",
+        "gitlab.com/o/r", "github.com/o", "https://github.com.evil.example/o/r", "https://notgithub.com/o/r",
+        "https://evil.example/?u=https://github.com/o/r", "https://github.com/?u=o/r", "",
+        # source id의 규칙이 받지 않는 이름
+        "o/.", "o/..", "https://github.com/o/..", "https://github.com/o/../tree/main", "https://github.com/o/...git",
+        "https://github.com/o_x/r", "https://github.com/o/r%20x", "github.com/o.x/r/issues",
+    ]
 
     def test_accepts(self):
-        for text, (sid, branch) in self.ACCEPT.items():
+        for text, (sid, branch, *candidates) in self.ACCEPT.items():
             with self.subTest(url=text):
                 r = self.run_script(REGISTRY_STATUS, "--parse-url", text, "--json")
                 self.assertEqual(r.code, 0, r.err)
-                self.assertEqual(r.json(), {"id": sid, "url": f"https://github.com/{sid}.git", "branch": branch})
+                self.assertEqual(r.json(), {"id": sid, "url": f"https://github.com/{sid}.git", "branch": branch,
+                                            "branch_candidates": candidates})
 
     def test_rejects(self):
         for text in self.REJECT:
@@ -45,10 +81,16 @@ class ParseUrlTest(ScriptTestCase):
                 r = self.run_script(REGISTRY_STATUS, "--parse-url", text)
                 self.assertEqual(r.code, 1)
                 self.assertEqual(r.out, "")
+                self.assertRegex(r.err, r"\Aerror: [^\n]*\n\Z")
 
     def test_human_output(self):
         r = self.run_script(REGISTRY_STATUS, "--parse-url", "https://github.com/o/r/tree/dev")
         self.assertEqual(r.out, "id: o/r\nurl: https://github.com/o/r.git\nbranch: dev\n")
+
+    def test_human_output_lists_several_candidates(self):
+        r = self.run_script(REGISTRY_STATUS, "--parse-url", "https://github.com/o/r/tree/feature/x")
+        self.assertEqual(r.out, "id: o/r\nurl: https://github.com/o/r.git\nbranch: feature\n"
+                                "branch_candidates: feature, feature/x\n")
 
 
 class StatusTest(ScriptTestCase):
@@ -92,6 +134,7 @@ class StatusTest(ScriptTestCase):
         ])
         self.assertEqual(s["orphan_clones"], ["zz/orphan"])
         self.assertEqual(s["problems"], [])
+        self.assertIsNone(s["overrides"])
         self.assertEqual((s["source_count"], s["meta_source_count"], s["distributed_source_count"]), (4, 5, 0))
         self.assertEqual((s["total_skills"], s["groups"], s["ungrouped"]), (4, {"ui": 4}, 0))
 
@@ -104,9 +147,12 @@ class StatusTest(ScriptTestCase):
 
     def test_missing_meta(self):
         (self.tmp / "empty").mkdir()
-        r = self.run_status(self.tmp / "empty", self.env)
-        self.assertEqual(r.code, 1)
-        self.assertEqual(self.run_status(self.tmp / "none", self.env).code, 1)
+        for name in ("empty", "none"):
+            with self.subTest(name):
+                r = self.run_status(self.tmp / name, self.env)
+                self.assertEqual((r.code, r.out), (3, ""))
+                self.assertEqual(r.err, f"error: {self.tmp / name / 'meta.yaml'} 이 없습니다. "
+                                        "design-router 데이터 폴더가 아닙니다.\n")
 
     def test_user_mode(self):
         dist = self.tmp / "dist"
@@ -132,3 +178,196 @@ class StatusTest(ScriptTestCase):
         self.assertEqual(s["problems"], ["dd/src: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음"])
         self.assertEqual((s["distributed_source_count"], s["source_count"], s["total_skills"]), (1, 2, 2))
         self.assertEqual(s["orphan_clones"], [])
+
+
+def write_list(folder, sources):
+    """sources는 {source id: 스킬 이름 목록}이다. clone 없이 meta.yaml과 index.yaml만 쓴다."""
+    write_yaml(folder / "meta.yaml", {"version": 1, "sources": [source(sid) for sid in sources]})
+    write_yaml(folder / "index.yaml", {"version": 2, "sources": [
+        {"id": sid, "commit": "c" * 40, "skills": [{"id": f"{sid}/{n}", "name": n, "group": "ui"} for n in names]}
+        for sid, names in sources.items()]})
+
+
+class UserHomeCase(ScriptTestCase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "home"
+        self.dist = self.home / ".distributed"
+        write_list(self.dist, {"Dist/Kit": ["one", "two"], "dist/other": ["one"]})
+        write_list(self.home, {"own/kit": ["mine"]})
+
+    def status(self):
+        r = self.run_script(REGISTRY_STATUS, "--home", self.home, "--json")
+        self.assertEqual(r.code, 0, r.err)
+        return r.json(), r.err
+
+    def human(self):
+        r = self.run_script(REGISTRY_STATUS, "--home", self.home)
+        self.assertEqual(r.code, 0, r.err)
+        return r.out
+
+
+class OverridesStatusTest(UserHomeCase):
+    EMPTY = {"disabled_sources": [], "disabled_skills": [], "priority": {}, "usage_log": False}
+
+    def write(self, text):
+        (self.home / "overrides.yaml").write_text(text, encoding="utf-8")
+
+    def test_no_settings(self):
+        plain = self.human()
+        for text in (None, "version: 1\n", "version: 1\ndisable: []\npriority: {}\nusage_log: false\n"):
+            with self.subTest(text):
+                if text:
+                    self.write(text)
+                s, err = self.status()
+                self.assertEqual((s["overrides"], s["problems"], err), (self.EMPTY, [], ""))
+                self.assertEqual(self.human(), plain)
+        self.assertNotIn("사용자 설정", plain)
+
+    def test_settings_do_not_change_counts(self):
+        before, _ = self.status()
+        self.write("version: 1\ndisable: [DIST/other, dist/kit/TWO, own/kit]\n"
+                   "priority: {dist/kit: 5, own/kit/mine: 0}\nusage_log: true\n")
+        after, err = self.status()
+        self.assertEqual((after["overrides"], err), ({
+            "disabled_sources": ["DIST/other", "own/kit"], "disabled_skills": ["dist/kit/TWO"],
+            "priority": {"dist/kit": 5, "own/kit/mine": 0}, "usage_log": True}, ""))
+        self.assertEqual({**after, "overrides": None}, {**before, "overrides": None})
+        self.assertEqual((after["total_skills"], after["groups"]), (4, {"ui": 4}))
+
+    def test_human_section(self):
+        plain = self.human()
+        self.write("version: 1\ndisable: [dist/other, dist/kit/two]\npriority: {dist/kit: 5, own/kit/mine: 0}\n")
+        section = ("[사용자 설정] 위 수치에는 끈 스킬도 포함\n끈 source: dist/other\n끈 스킬: dist/kit/two\n"
+                   "우선순위: dist/kit=5, own/kit/mine=0\n사용 기록: 꺼짐\n")
+        self.assertEqual(self.human(), plain.replace("[문제]\n", section + "[문제]\n"))
+        self.write("version: 1\nusage_log: true\n")
+        self.assertIn("끈 source: 없음\n끈 스킬: 없음\n우선순위: 없음\n사용 기록: 켜짐\n", self.human())
+
+    def test_unknown_ids_are_problems(self):
+        self.write("version: 1\ndisable: [no/such, own/kit/gone, own/kit]\npriority: {NO/such: 1, dist/kit/none: 2}\n")
+        s, err = self.status()
+        self.assertEqual(s["problems"], [f"overrides.yaml: 등록 목록에 없는 id {i}"
+                                         for i in ("no/such", "own/kit/gone", "dist/kit/none")])
+        self.assertEqual(s["overrides"]["disabled_sources"], ["own/kit"])
+        self.assertEqual(s["overrides"]["disabled_skills"], ["no/such", "own/kit/gone"])
+        self.assertEqual(err, "")
+
+    def test_format_problem(self):
+        self.write("version: 1\ndisable: own/kit\nusage_log: true\n")
+        s, err = self.status()
+        self.assertEqual(s["overrides"], self.EMPTY)
+        self.assertEqual(s["problems"], ["overrides.yaml 을 적용하지 않음: disable 이 문자열 목록이 아님"])
+        self.assertEqual(err, f"warn: overrides.yaml 을 적용하지 않음 ({self.home / 'overrides.yaml'}): "
+                              "disable 이 문자열 목록이 아님\n")
+        self.assertNotIn("사용자 설정", self.human())
+
+    def test_declared_but_not_indexed_source_is_known(self):
+        write_yaml(self.home / "meta.yaml", {"version": 1, "sources": [source("own/kit"), source("own/new")]})
+        self.write("version: 1\ndisable: [own/new]\n")
+        s, _ = self.status()
+        self.assertEqual((s["overrides"]["disabled_sources"], s["problems"]), (["own/new"], []))
+
+    def test_unreadable_list_does_not_make_ids_unknown(self):
+        self.write("version: 1\ndisable: [dist/other, dist/kit/one, own/kit/mine, no/such]\n")
+        (self.dist / "index.yaml").unlink()
+        s, _ = self.status()
+        self.assertEqual(s["problems"], [
+            ".distributed/index.yaml 없음",
+            "overrides.yaml: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id 2개",
+        ])
+        # source id는 meta.yaml에서도 알 수 있으므로 그대로 나눈다.
+        self.assertEqual(s["overrides"]["disabled_sources"], ["dist/other"])
+
+        self.write("version: 1\ndisable: [own/kit/mine]\n")
+        self.assertEqual(self.status()[0]["problems"], [".distributed/index.yaml 없음"])
+
+    def test_damaged_lists_do_not_make_ids_unknown(self):
+        self.write("version: 1\ndisable: [no/such]\n")
+        unchecked = "overrides.yaml: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id 1개"
+        for name in ("index.yaml", ".distributed/meta.yaml"):
+            original = (self.home / name).read_text(encoding="utf-8")
+            for text in ("", "[]\n", "version: 2\n", "sources: {}\n", "a: [\n"):
+                with self.subTest(name=name, text=text):
+                    (self.home / name).write_text(text, encoding="utf-8")
+                    problems = self.status()[0]["problems"]
+                    self.assertIn(unchecked, problems)
+                    self.assertFalse([p for p in problems if "등록 목록에 없는" in p])
+            (self.home / name).write_text(original, encoding="utf-8")
+
+    def test_author_mode_ignores_file(self):
+        shutil.rmtree(self.dist)
+        for text in ("version: 1\ndisable: [own/kit, no/such]\n", "broken: [\n"):
+            with self.subTest(text):
+                self.write(text)
+                s, err = self.status()
+                self.assertEqual((s["mode"], s["overrides"], s["problems"], err), ("author", None, [], ""))
+                self.assertNotIn("사용자 설정", self.human())
+
+
+class SwapStatusTest(UserHomeCase):
+    def test_interrupted_swap_is_recovered(self):
+        stage = self.home / ".tmp-dist-abc"
+        stage.mkdir()
+        self.dist.rename(stage / "old")
+        s, _ = self.status()
+        self.assertEqual((s["mode"], [e["id"] for e in s["distributed_sources"]]), ("user", ["Dist/Kit", "dist/other"]))
+        self.assertEqual((self.dist.is_dir(), stage.exists()), (True, False))
+
+    def test_lists_come_from_one_copy(self):
+        """배포 사본의 meta.yaml을 읽은 직후 다른 프로세스가 사본을 교체해도 index.yaml은 같은 사본에서 읽는다."""
+        write_list(self.tmp / "next", {"new/kit": ["one"]})
+        swap = f"""
+import shutil
+from pathlib import Path
+import common
+common.swap_dist(Path({str(self.home)!r}), lambda dest: shutil.copytree({str(self.tmp / "next")!r}, dest))
+"""
+        r = run_module(REGISTRY_STATUS.parent, f"""
+import json, os, subprocess, sys
+from pathlib import Path
+import registry_status
+original, children = registry_status.read_yaml, []
+def read_yaml(path):
+    data = original(path)
+    if path.parent.name == ".distributed":
+        env = {{**os.environ, "PYTHONPATH": {str(PLUGIN / "scripts")!r}}}
+        children.append(subprocess.Popen([sys.executable, "-B", "-c", {swap!r}], env=env))
+        try:
+            children[0].wait(3)
+        except subprocess.TimeoutExpired:
+            pass
+    return data
+registry_status.read_yaml = read_yaml
+s = registry_status.status(Path({str(self.home)!r}))
+print(json.dumps([[e["id"] for e in s["distributed_sources"]], [c.wait(30) for c in children]]))
+""", env=self.env)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(json.loads(r.out), [["Dist/Kit", "dist/other"], [0]])
+        self.assertEqual([e["id"] for e in self.status()[0]["distributed_sources"]], ["new/kit"])
+
+
+@unittest.skipIf(os.geteuid() == 0, "root는 권한과 관계없이 폴더를 읽는다")
+class UnreadableFolderTest(UserHomeCase):
+    def close(self, folder):
+        self.addCleanup(folder.chmod, 0o755)
+        folder.chmod(0)
+
+    def test_owner_folder_is_skipped(self):
+        write_yaml(self.home / "meta.yaml", {"version": 1, "sources": [source("own/kit"), source("own/new")]})
+        for name in ("own/kit", "own/new", "own/orphan", "Dist/Kit", "zz/orphan"):
+            (self.home / name).mkdir(parents=True)
+        self.close(self.home / "own")
+        s, err = self.status()
+        self.assertEqual(s["problems"], [f"{self.home / 'own'}: 폴더를 읽을 수 없어 건너뜀 (PermissionError)"])
+        self.assertEqual(s["orphan_clones"], ["zz/orphan"])
+        self.assertEqual([(e["id"], e["clone"]) for e in s["sources"] + s["pending_add"]],
+                         [("own/kit", "없음"), ("own/new", "없음")])
+        self.assertEqual(err, "")
+
+    def test_clone_folder_is_a_problem(self):
+        init_repo(self.home / "own" / "kit", one_skill("mine"), self.env)
+        self.close(self.home / "own" / "kit")
+        s, _ = self.status()
+        self.assertEqual(s["problems"], ["own/kit: clone HEAD를 읽을 수 없음"])
+        self.assertEqual([(e["id"], e["clone"], e["head"]) for e in s["sources"]], [("own/kit", "어긋남", "")])

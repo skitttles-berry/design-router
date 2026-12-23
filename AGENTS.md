@@ -2,7 +2,7 @@
 
 ## 개요
 
-여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하고, 디자인 요청을 등록 스킬로 라우팅하는 Claude Code, Codex 겸용 플러그인 `design-router`다. 서버나 네트워크 서비스가 없다. 플러그인 폴더 `plugins/design-router/`에 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서가 있다. Python 스크립트 `plugins/design-router/scripts/sync.py`가 데이터 폴더의 선언 파일 `meta.yaml`을 읽어 상세 인덱스 `index.yaml`과 라우팅용 축약 인덱스 `routes.yaml`을 생성한다. 데이터 폴더는 `--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정하며, 작성자의 데이터 폴더(배포 목록 원본)는 이 저장소의 `repo/`다. `.distributed/`가 있는 데이터 폴더는 다른 설치자의 사용자 모드 폴더이고, `plugins/design-router/scripts/data_home.py`가 준비, 배포 사본 갱신, 필요 시 내려받기를 맡는다. source의 추가, 제거, 최신화는 스킬 `managing-design-skills`가, 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 일은 라우터 스킬 `using-design-skills`가 맡는다. 두 스킬은 Claude Code에서 `/design-router:<스킬 이름>`, Codex에서 `$design-router:<스킬 이름>`으로 부른다.
+여러 GitHub 디자인 스킬 저장소를 한곳에 모아 인덱싱하고, 디자인 요청을 등록 스킬로 라우팅하는 Claude Code, Codex 겸용 플러그인 `design-router`다. 서버나 네트워크 서비스가 없다. 플러그인 폴더 `plugins/design-router/`에 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서가 있다. Python 스크립트 `plugins/design-router/scripts/sync.py`가 데이터 폴더의 선언 파일 `meta.yaml`을 읽어 상세 인덱스 `index.yaml`과 라우팅용 축약 인덱스 `routes.yaml`을 생성한다. 데이터 폴더는 `--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서로 정하며, 작성자의 데이터 폴더(배포 목록 원본)는 이 저장소의 `repo/`다. `.distributed/`가 있는 데이터 폴더는 다른 설치자의 사용자 모드 폴더이고, `plugins/design-router/scripts/data_home.py`가 준비, 배포 사본 갱신, 필요 시 내려받기, 사용 기록을 맡는다. 사용자 모드의 설정 파일 `overrides.yaml`로 스킬을 끄거나 우선순위를 바꾼다. source의 추가, 제거, 최신화와 사용자 설정은 스킬 `managing-design-skills`가, 디자인 요청을 알맞은 스킬로 라우팅해 실행하는 일은 라우터 스킬 `using-design-skills`가 맡는다. 두 스킬은 Claude Code에서 `/design-router:<스킬 이름>`, Codex에서 `$design-router:<스킬 이름>`으로 부른다.
 
 ## 프로젝트 구조
 
@@ -14,6 +14,7 @@ design-router/
 ├── .claude-plugin/marketplace.json  ← Claude Code 마켓플레이스 (Codex도 읽음)
 ├── .agents/plugins/marketplace.json ← Codex 마켓플레이스
 ├── .github/assets/               ← README 대표 이미지
+├── .github/workflows/test.yml    ← 자동 테스트 CI
 ├── docs/                         ← 개발용 문서
 │   ├── architecture.md           ← 구성 요소, sync 실행 흐름
 │   ├── standards.md              ← 반드시 지킬 규칙, 커밋 규칙, 검증 기준
@@ -27,14 +28,20 @@ design-router/
 ├── plugins/design-router/        ← 플러그인 폴더 (설치 대상, 폴더 밖을 참조하지 않음)
 │   ├── .claude-plugin/plugin.json
 │   ├── .codex-plugin/plugin.json
-│   ├── skills/managing-design-skills/   ← source 추가, 제거, 최신화, 현황 스킬
+│   ├── skills/managing-design-skills/   ← source 추가, 제거, 최신화, 현황, 사용자 설정, 점검 스킬
 │   ├── skills/using-design-skills/ ← 디자인 요청을 등록 스킬로 라우팅해 실행하는 스킬
 │   ├── skills/using-design-skills/assets/compare.html ← 시안 비교 페이지 틀
 │   ├── skills/using-design-skills/scripts/render_compare.py ← JSON으로 시안 비교 페이지 생성
 │   ├── scripts/
 │   │   ├── sync.py               ← 인덱스 생성
-│   │   ├── data_home.py          ← 데이터 폴더 준비, 배포 사본 갱신, 필요 시 내려받기
-│   │   ├── common.py             ← 다섯 스크립트가 함께 쓰는 공용 모듈
+│   │   ├── data_home.py          ← 데이터 폴더 준비, 배포 사본 갱신, 필요 시 내려받기, 사용 기록, 점검
+│   │   ├── read_sections.py      ← 규칙 문서의 절을 제목으로 출력
+│   │   ├── common.py             ← 공용 모듈: 잠금, 등록 목록 읽기, 교체와 복구, git 실행
+│   │   ├── meta_rules.py         ← 공용 모듈: meta.yaml 검증, source id 규칙
+│   │   ├── overrides.py          ← 공용 모듈: 사용자 설정 overrides.yaml 해석
+│   │   ├── meta_edit.py          ← 공용 모듈: meta.yaml 줄 단위 편집
+│   │   ├── partial_clone.py      ← 공용 모듈: 일부 clone 준비
+│   │   ├── doctor.py             ← 공용 모듈: 점검 항목
 │   │   └── AGENTS.md             ← 스크립트의 범위, 불변 조건, 테스트 기준
 │   └── docs/                     ← 실행 중에 읽는 규칙 문서
 │       ├── business-rules.md     ← 수집, 분야, 자동 호출, 요약, 우선순위, 데이터 폴더 모드 규칙
@@ -64,8 +71,9 @@ design-router/
 - 모든 작업: `docs/standards.md`, `plugins/design-router/docs/engineering-notes.md`, 수정할 디렉토리의 `AGENTS.md`
 - `sync.py`의 추출 규칙을 바꿀 때: `plugins/design-router/docs/business-rules.md`의 해당 규칙, `plugins/design-router/docs/contracts.md`의 필드 순서와 생략 규칙. routes.yaml은 라우터가 읽는 계약이므로 필드 이름이나 의미를 바꾸면 라우터가 깨진다. 기존 필드의 이름이나 의미를 바꾸거나 필수 필드를 더하면 version 값을 올리고, 선택 필드를 더할 때는 올리지 않는다.
 - `data_home.py`나 데이터 폴더 구성을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "데이터 폴더", "CLI: data_home.py", `plugins/design-router/docs/business-rules.md`의 데이터 폴더 모드 규칙
+- 사용자 설정이나 사용 기록을 바꿀 때: `plugins/design-router/docs/contracts.md`의 "overrides.yaml (사용자 설정)", `plugins/design-router/docs/security.md`의 라우터 쓰기 범위. 두 기능은 사용자 모드에서만 동작한다.
 - source를 추가하거나 `include`, `exclude`를 고칠 때: `managing-design-skills` 스킬을 쓴다. 손으로 고칠 때는 `plugins/design-router/docs/engineering-notes.md`의 배포용 사본 함정, `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴, `docs/operations.md`를 본다.
-- 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 `common.py`에 두며, import 전에 `__pycache__`를 막는 순서를 지킨다.
+- 스크립트를 고칠 때: `plugins/design-router/scripts/AGENTS.md`. 여러 스크립트가 함께 쓰는 코드는 공용 모듈에 두고 스크립트끼리는 import하지 않는다. import 전에 `__pycache__`를 막는 순서를 지킨다.
 - 스킬이나 플러그인 `docs/`를 고칠 때: 스킬은 규칙 문서를 절 제목으로 가리켜 필요한 절만 읽는다. 절 제목을 바꾸거나 절을 옮기면 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다.
 - `managing-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/managing-design-skills/SKILL.md`, 같은 폴더의 `references/`
 - `using-design-skills` 스킬을 고칠 때: `plugins/design-router/skills/using-design-skills/SKILL.md`, 같은 폴더의 `references/`, `plugins/design-router/docs/security.md`의 라우터 신뢰 규칙, `plugins/design-router/docs/business-rules.md`의 "스킬 연계". 보조 스크립트의 호출 형식과 종료 코드는 `plugins/design-router/docs/contracts.md`가 계약이다.

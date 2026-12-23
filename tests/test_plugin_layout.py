@@ -1,4 +1,7 @@
-"""플러그인 구성: 공용 모듈을 쓰는 스크립트를 실행해도 플러그인 폴더에 __pycache__가 생기지 않는다."""
+"""플러그인 구성: 스크립트는 공용 모듈만 import하고, 실행해도 플러그인 폴더에 __pycache__가 생기지 않는다."""
+
+import ast
+import unittest
 
 from tests.helpers import (
     DATA_HOME, FIND_SKILLS, INSPECT_CLONE, PLUGIN, REGISTRY_STATUS, SYNC, ScriptTestCase, make_env, make_home, skill_md,
@@ -7,6 +10,23 @@ from tests.helpers import (
 SID = "acme/repo"
 META = {"version": 1, "category_groups": {"ui": ["ui"]},
         "sources": [{"id": SID, "url": "u", "include": ["skills/*/SKILL.md"], "category": "ui"}]}
+
+
+class ImportRuleTest(unittest.TestCase):
+    def test_scripts_are_never_imported(self):
+        files = sorted([*PLUGIN.glob("scripts/*.py"), *PLUGIN.glob("skills/*/scripts/*.py")])
+        # 단독으로 실행하는 스크립트에는 PEP 723 헤더가 있고 공용 모듈에는 없다.
+        scripts = {f.stem for f in files if f.read_text(encoding="utf-8").startswith("# /// script")}
+        self.assertLessEqual({"sync", "data_home", "find_skills", "registry_status", "inspect_clone"}, scripts)
+        self.assertFalse({"common", "meta_edit", "meta_rules", "overrides", "partial_clone"} & scripts)
+        for f in files:
+            imported = set()
+            for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    imported |= {a.name for a in node.names}
+                elif isinstance(node, ast.ImportFrom):
+                    imported.add(node.module)
+            self.assertEqual(imported & scripts, set(), f.name)
 
 
 class NoBytecodeTest(ScriptTestCase):
