@@ -26,8 +26,9 @@
 
 ## clone에서 실행하는 git
 
-- **메커니즘**: sync는 clone에서 git을 실행할 때 `--git-dir=.git`을 준다.
-- **함정**: 이 옵션이 없으면 `.git`이 비었거나 손상된 clone에서 git이 상위 폴더의 저장소를 찾는다. 작성자 모드에서는 배포 저장소, 사용자 모드에서는 데이터 폴더 저장소에서 `reset --hard`를 실행해 커밋하지 않은 변경을 지운다.
+- **메커니즘**: sync는 clone에서 git을 실행할 때 `--git-dir=.git`을 준다. origin 주소는 `git config --get remote.origin.url`로 읽는다.
+- **함정**: 이 옵션이 없으면 `.git`이 비었거나 손상된 clone에서 git이 상위 폴더의 저장소를 찾는다. 작성자 모드에서는 배포 저장소, 사용자 모드에서는 데이터 폴더 저장소의 origin이 바뀌고 `reset --hard`로 커밋하지 않은 변경이 사라진다.
+- **함정**: `git remote get-url`은 사용자의 `insteadOf` 설정을 적용한 주소를 돌려준다. 이 값을 `meta.yaml`의 `url`과 비교하면 같은 clone도 매번 다르다고 나온다.
 
 ## MengTo 미리보기 위치
 

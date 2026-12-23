@@ -239,24 +239,41 @@ skills:
 |---|---|
 | `uv run <플러그인>/scripts/sync.py [--home <데이터 폴더>]` | 모든 source를 clone 또는 fetch한 뒤 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --offline [--home <데이터 폴더>]` | 네트워크 접근 없이 기존 clone으로 두 인덱스를 다시 쓴다. |
+| `uv run <플러그인>/scripts/sync.py --source <id> [--source <id> ...] [--home <데이터 폴더>]` | 지정한 source만 clone 또는 fetch하고, 나머지는 기존 clone으로 인덱싱해 두 인덱스를 다시 쓴다. |
 | `uv run <플러그인>/scripts/sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고>] [--home <데이터 폴더>]` | 위와 같이 두 인덱스를 다시 쓰고, 최신화 판정 자료(아래 "최신화 보고")를 stdout에 JSON으로 낸다. |
+
+`--source`와 `--keep-going`은 서로, 그리고 `--report`와 함께 쓸 수 있다.
+
+| 옵션 | 동작 |
+|---|---|
+| `--source <id>` (여러 번 가능) | 지정한 source만 내려받는다. id는 대소문자를 무시한다. `meta.yaml`에 없는 id가 하나라도 있으면 아무것도 내려받지 않고 종료 코드 1로 끝낸다. `--offline`과 함께 쓰면 사용법 오류(종료 코드 2)다. |
+| `--keep-going` | 기존 clone이 있는 source의 fetch가 실패하면 중단하지 않고 경고를 낸 뒤 그 clone으로 계속한다. 하나라도 실패했으면 두 인덱스를 기록한 뒤 종료 코드 4로 끝낸다. `--offline`과 함께 쓸 수 있고 이때는 효과가 없다. |
+
+clone이 아직 없는 source는 다음과 같이 처리한다.
+
+- 내려받는 source(`--source`로 지정한 source, `--source`가 없으면 모든 source)이면 새로 clone한다. 이 clone이 실패하면 `--keep-going`이어도 종료 코드 1이다.
+- 내려받지 않는 source(`--offline`의 모든 source, `--source`로 지정하지 않은 source)이면 `clone 없음` 오류와 종료 코드 1로 끝내고 두 인덱스를 쓰지 않는다. source는 `meta.yaml` 순서로 처리하므로, 앞에 있는 지정한 source의 clone은 이미 최신화되었을 수 있다. 문구의 `--offline 없이 실행하면 내려받음`은 `--source` 없이 실행하거나 그 source도 `--source`로 지정하라는 뜻으로 읽는다.
+
+그 밖의 동작은 다음과 같다.
 
 - 데이터 폴더는 "데이터 폴더"의 순서로 정한다. 인덱싱하는 목록은 데이터 폴더 최상위의 `meta.yaml`뿐이다. 사용자 모드에서는 사용자 목록만 다루며, 배포 사본(`.distributed/`)은 읽기만 하고 다시 만들지 않는다. 다만 중단된 배포 사본 교체가 남아 있으면 이전 사본을 `.distributed/`로 되돌린 뒤 읽는다(위 "데이터 폴더").
 - 배포 사본에서는 `meta.yaml`만 읽으며, 미등록 clone과 그룹 차이의 경고에 쓴다. 이때만 데이터 폴더 잠금을 잡고, git을 실행하는 동안에는 잡지 않는다. 그 파일을 읽을 수 없거나 형식이 달라도 오류로 끝내지 않는다. 알아볼 수 없는 source는 배포 사본에 없는 것으로 본다.
 - 내려받거나 쓰기 전에 `meta.yaml` 전체를 확인한다(위 "meta.yaml (입력)"). 문제가 있으면 git을 실행하지 않는다.
+- 기존 clone을 내려받을 때 origin이 `meta.yaml`의 `url`과 다르면(origin이 없는 경우도 포함) origin을 그 `url`로 바꾼 뒤 받는다. 끝의 `/`와 `.git`만 다른 주소는 같은 주소로 본다.
 - clone에서 실행하는 git은 그 clone의 `.git`만 쓴다. `.git`이 없거나 손상되었으면 상위 폴더의 저장소를 찾지 않고 git 실패로 처리한다.
 - clone의 텍스트 파일에서 UTF-8로 해석할 수 없는 바이트는 대체 문자(U+FFFD)로 읽는다. SKILL.md이면 경고를 낸다. `agents/openai.yaml`이면 YAML 오류와 같이 파일이 없는 것으로 처리한다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 두 생성 파일의 내용, 기존 파일 사본과 복구 기록을 데이터 폴더 안 임시 폴더에 준비한다. sync와 지원 reader는 데이터 폴더의 디렉터리 잠금을 공유한다. 쓰기 오류나 프로세스 종료가 기록 도중 발생하면 다음 지원 reader가 기존 파일 쌍을 복원한 뒤 반환한다. 동시에 시작한 지원 reader는 잠금이 풀릴 때까지 기다린다. 완료 기록이 남아 있으면 새 파일 쌍을 유지하고 임시 자료를 정리한다. 기존 출력 파일의 심볼릭 링크와 권한은 유지한다.
 - 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 디렉터리 전체를 교체하므로 reader가 열린 디렉터리에서 두 파일을 읽는다.
-- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. git 실패를 삼키고 이전 clone으로 계속하지 않는다.
+- 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. `--keep-going`의 fetch 실패가 아니면 git 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. |
-| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류), 형식이 "meta.yaml (입력)"의 규칙에 맞지 않거나, `--offline`인데 clone이 없거나, git 명령(clone, fetch, reset, rev-parse)이 실패했거나, `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
-| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+| 1 | `meta.yaml`을 읽을 수 없거나(파일 없음, YAML 오류), 형식이 "meta.yaml (입력)"의 규칙에 맞지 않거나, `--source`로 지정한 id가 `meta.yaml`에 없거나, 내려받지 않는 source의 clone이 없거나, git 명령(clone, config, fetch, reset, rev-parse)이 실패했거나(`--keep-going`의 fetch 실패는 제외), `--against`나 `--baseline`으로 준 파일을 읽을 수 없거나, 생성 파일을 준비하거나 쓰지 못했다. 기록 중 실패하면 기존 내용을 복구하며, 복구에도 실패하면 원인과 사본 경로를 알린다. 실패 전에 처리한 source의 stdout 집계 줄은 남는다. |
+| 2 | 사용법 오류(모르는 옵션이나 인자, `--report` 없이 쓴 `--against`나 `--baseline`, `--offline`과 함께 쓴 `--source`). 아무것도 내려받지 않고 아무 파일도 쓰지 않았다. |
+| 4 | `--keep-going`으로 실행했고 source 하나 이상을 최신화하지 못했다. 두 인덱스는 그 source의 기존 clone 기준으로 기록했다. stdout은 종료 코드 0일 때와 같다. |
 
 - stderr 오류 (종료 코드 1, `error:`로 시작하는 한 줄):
 
@@ -264,8 +281,9 @@ skills:
 |---|---|
 | `meta.yaml 을 읽을 수 없음 (<경로>): <원인>` | 파일이 없거나 읽을 수 없거나 YAML 오류가 있다. |
 | `meta.yaml 의 <문제> (<경로>)`, `meta.yaml 의 <문제> (<경로>): <이유>` | 형식이 규칙에 맞지 않는다. 문구와 조건은 위 "meta.yaml (입력)"의 표에 있다. |
-| `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | `--offline`인데 clone 폴더가 없다. |
-| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
+| `--source <id> 가 meta.yaml 에 없음 (<경로>)` | `--source`로 지정한 id가 없다. 여럿이면 처음 지정한 하나를 적는다. 아무것도 내려받지 않았다. |
+| `<source>: clone 없음 (<clone 경로>), --offline 없이 실행하면 내려받음` | 내려받지 않는 source(`--offline`이거나 `--source`로 지정하지 않음)의 clone 폴더가 없다. |
+| `<source>: git <동작> 실패 (<clone 경로>): <git 오류 원문>` | `<동작>`은 clone, config(origin 주소 변경), fetch, reset, rev-parse다. 원문은 git stderr의 `fatal:`, `error:` 줄이며, 없으면 마지막 줄이다. |
 | `비교할 인덱스를 읽을 수 없음 (<경로>): <원인>`, `비교할 인덱스의 최상위가 매핑이 아님 (<경로>)` | `--against`로 준 파일을 읽을 수 없다. |
 | `앞선 보고를 읽을 수 없음 (<경로>): <원인>` | `--baseline`으로 준 파일이 JSON이 아니거나 `baseline_warnings` 목록이 없다. |
 | `인덱스 기록 준비 실패 (<경로>): <원인>`, `인덱스 기록 실패 (<경로>): <원인>` | 임시 파일이나 기존 파일을 읽거나 쓸 수 없다. 복구에도 실패하면 해당 경로와 임시 폴더를 함께 알린다. |
@@ -276,6 +294,8 @@ skills:
 |---|---|
 | `<source>: include 에 맞는 SKILL.md 없음` | include와 exclude를 적용한 결과가 비었다. |
 | `<source>: exclude <glob> 에 맞는 파일 없음` | exclude 패턴 하나가 아무 파일에도 걸리지 않았다. |
+| `<source>: clone 의 origin 이 meta.yaml 의 url 과 다름 (<origin>), 이 source 를 내려받는 실행에서 새 주소로 바꿈` | 내려받지 않는 source의 clone이 다른 주소에서 받은 것이다. 인덱스는 그 clone 기준으로 만든다. origin이 없는 clone은 경고하지 않는다. |
+| `<source>: git fetch 실패, 기존 clone 으로 계속 (<clone 경로>): <git 오류 원문>` | `--keep-going`에서 fetch가 실패했다. source마다 한 번 나온다. |
 | `<SKILL.md 경로>: UTF-8 이 아닌 바이트가 있어 대체 문자로 읽음` | SKILL.md에 UTF-8로 해석할 수 없는 바이트가 있다. |
 | `<SKILL.md 경로>: name <값> 을 쓸 수 없어 폴더 이름 사용` | frontmatter `name`을 스킬 이름으로 쓸 수 없다(`business-rules.md`의 "수집 규칙"). 제어 문자가 든 값은 따옴표로 감싸고 이스케이프해 적는다. |
 | `<SKILL.md 경로>: description 없음` | frontmatter에 description이 없다. |
@@ -298,9 +318,11 @@ skills:
 | `baseline_warnings` | 경고 기준선. `--baseline`이 있으면 그 보고의 `baseline_warnings`이고, 없으면 실행 전 상태를 내려받지 않고 인덱싱했을 때의 `warn:` 줄이다(clone이 없어 인덱싱할 수 없으면 빈 목록). 정렬한 목록이다. |
 | `new_warnings` | 이번 실행의 `warn:` 줄 가운데 기준선에 없는 것. 정렬한 목록이다. |
 | `sources` | 비교 기준과 스킬 id 집합이나 커밋이 다른 source만, id(대소문자 무시) 순서로. 항목은 `id`, `before`, `after`(스킬 수, 한쪽에 없으면 `null`), `commit_before`, `commit_after`(없으면 `null`), `added`(새 스킬의 `id`, `category`, `group`, `description`, id 순서), `removed`(사라진 스킬 id, 정렬)다. |
+| `failed_sources` | `--keep-going`에서 최신화하지 못한 source의 id 목록, `meta.yaml` 순서. 항상 있는 키이고 없으면 빈 목록이다. 비어 있지 않으면 종료 코드가 4다. |
 
 - 비교 기준은 `--against`로 준 `index.yaml`이고, 없으면 실행 전의 데이터 폴더 `index.yaml`(없으면 빈 인덱스)이다.
 - `warn:`, `error:` 줄은 보통 실행과 같이 stderr로 나온다. 기준선과 결정성 확인을 위한 인덱싱의 경고는 내지 않는다.
+- `--keep-going`의 fetch 실패 경고도 `new_warnings`에 들어간다. 최신화하지 못한 source는 커밋과 스킬이 그대로이므로 비교 기준이 실행 전 인덱스이면 `sources`에 나오지 않는다.
 - 생성 파일을 쓰기 전의 실패는 보통 실행과 같이 종료 코드 1이다. 쓴 뒤의 다시 인덱싱이 실패하면 종료 코드 0과 `deterministic: false`다.
 
 ## CLI: data_home.py

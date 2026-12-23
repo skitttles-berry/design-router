@@ -8,6 +8,8 @@
     uv run sync.py                          # fetch 후 인덱싱
     uv run sync.py --offline                # fetch 없이 인덱싱만 (meta.yaml 수정 후 확인용)
     uv run sync.py --home <데이터 폴더>      # 데이터 폴더 지정
+    uv run sync.py --source <owner>/<repo>  # 지정한 source만 fetch하고 나머지는 기존 clone으로 인덱싱 (여러 번 가능)
+    uv run sync.py --keep-going             # 기존 clone의 fetch가 실패하면 그 clone으로 계속 (종료 코드 4)
     uv run sync.py --report [--offline] [--against <index.yaml>] [--baseline <앞선 보고 JSON>]
                                             # 인덱싱 뒤 최신화 판정 자료를 JSON으로
 
@@ -34,7 +36,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
     DIST_DIR, INDEX_VERSION, ROUTES_VERSION, git, git_error, id_key, is_unknown_clone, is_usable_name, load_yaml,
-    locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, select_skill_files,
+    locked_home, parse_frontmatter, read_generated, read_yaml, resolve_home, same_address, select_skill_files,
     warn as write_warning, write_generated_pair,
 )
 from meta_rules import meta_problem  # noqa: E402
@@ -71,6 +73,14 @@ class SyncError(Exception):
     """main()이 stderr의 error: 한 줄과 종료 코드 1로 바꾸는 실패."""
 
 
+class GitFailure(SyncError):
+    """git 명령 하나의 실패. detail은 git 오류 원문의 핵심 줄이다."""
+
+    def __init__(self, src: dict, op: str, dest: Path, detail: str):
+        super().__init__(f"{src['id']}: git {op} 실패 ({dest}): {detail}")
+        self.detail = detail
+
+
 def warn(message: str) -> None:
     write_warning(f"warn: {message}")
 
@@ -80,27 +90,57 @@ CLONE_GIT = "--git-dir=.git"
 
 
 def run_git(home: Path, src: dict, op: str, *args: str) -> str:
-    """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 SyncError로 올린다."""
+    """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 GitFailure로 올린다."""
     dest = home / src["id"]
     try:
         return git(op, *args) if op == "clone" else git(CLONE_GIT, op, *args, cwd=dest)
     except subprocess.CalledProcessError as e:
-        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {git_error(e)}") from None
+        raise GitFailure(src, op, dest, git_error(e)) from None
     except OSError as e:
         # git이 설치되지 않았거나 실행할 수 없을 때도 traceback 대신 한 줄로 알린다.
-        raise SyncError(f"{src['id']}: git {op} 실패 ({dest}): {e}") from None
+        raise GitFailure(src, op, dest, str(e)) from None
 
 
-def fetch(home: Path, src: dict) -> None:
+def clone_origin(home: Path, src: dict) -> str:
+    """clone의 설정에 적힌 origin 주소를 돌려준다. 없으면 빈 문자열이다."""
+    try:
+        # remote get-url은 사용자의 insteadOf 설정으로 바꾼 주소를 돌려주므로 설정 값을 그대로 읽는다.
+        return git(CLONE_GIT, "config", "--get", "remote.origin.url", cwd=home / src["id"])
+    except (subprocess.CalledProcessError, OSError):
+        return ""
+
+
+def fetch(home: Path, src: dict, keep_going: bool) -> bool:
+    """source를 clone하거나 최신화한다. keep_going이면 기존 clone의 fetch 실패를 경고로 알리고 거짓을 돌려준다."""
     dest = home / src["id"]
     branch = src.get("branch") or "main"
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         run_git(home, src, "clone", "--depth", "1", "--branch", branch, src["url"], str(dest))
-        return
+        return True
+    if not same_address(clone_origin(home, src), src["url"]):
+        run_git(home, src, "config", "remote.origin.url", src["url"])
+    try:
+        run_git(home, src, "fetch", "--depth", "1", "origin", branch)
+    except GitFailure as e:
+        if not keep_going:
+            raise
+        warn(f"{src['id']}: git fetch 실패, 기존 clone 으로 계속 ({dest}): {e.detail}")
+        return False
     # clone은 upstream 미러이므로 로컬 변경을 보존하지 않는다(force push에도 대응).
-    run_git(home, src, "fetch", "--depth", "1", "origin", branch)
     run_git(home, src, "reset", "--hard", "FETCH_HEAD")
+    return True
+
+
+def check_clone(home: Path, src: dict) -> None:
+    """내려받지 않는 source의 clone이 있는지, 주소가 meta.yaml과 같은지 확인한다."""
+    dest = home / src["id"]
+    if not dest.is_dir():
+        raise SyncError(f"{src['id']}: clone 없음 ({dest}), --offline 없이 실행하면 내려받음")
+    origin = clone_origin(home, src)
+    if origin and not same_address(origin, src["url"]):
+        warn(f"{src['id']}: clone 의 origin 이 meta.yaml 의 url 과 다름 ({origin}), "
+             "이 source 를 내려받는 실행에서 새 주소로 바꿈")
 
 
 def read_skill_md(home: Path, f: Path) -> str:
@@ -292,18 +332,21 @@ def distributed_meta(home: Path) -> dict | None:
         return load_yaml(home / DIST_DIR / "meta.yaml") if mode == "user" else None
 
 
-def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
-    """source마다 clone을 맞추고 인덱싱해 (index 항목, routes 항목, 고유 스킬 id 수)를 돌려준다."""
+def index_sources(home: Path, meta: dict, targets: set[str], keep_going: bool) -> tuple[list[dict], list[dict], int, list[str]]:
+    """source마다 clone을 맞추고 인덱싱해 (index 항목, routes 항목, 고유 스킬 id 수, 최신화하지 못한 id)를 돌려준다.
+
+    targets(id_key로 맞춘 source id)에 있는 source만 내려받는다.
+    """
     seen: dict[str, str] = {}
     names: dict[str, str] = {}
     groups = group_map(meta)
     ungrouped: set[str] = set()
-    sources, routes = [], []
+    sources, routes, failed = [], [], []
     for src in meta.get("sources") or []:
-        if not offline:
-            fetch(home, src)
-        elif not (home / src["id"]).is_dir():
-            raise SyncError(f"{src['id']}: clone 없음 ({home / src['id']}), --offline 없이 실행하면 내려받음")
+        if id_key(src["id"]) not in targets:
+            check_clone(home, src)
+        elif not fetch(home, src, keep_going):
+            failed.append(src["id"])
         commit = run_git(home, src, "rev-parse", "HEAD")
         priority = src.get("priority") or 0
         skills = index(home, src, groups)
@@ -322,7 +365,7 @@ def index_sources(home: Path, meta: dict, offline: bool) -> tuple[list[dict], li
 
     for cat in sorted(ungrouped):
         warn(f"분야 {cat} 가 category_groups 에 없음")
-    return sources, routes, len(seen)
+    return sources, routes, len(seen), failed
 
 
 def warn_group_mismatch(meta: dict, dist: dict | None) -> None:
@@ -358,6 +401,17 @@ def load_meta(home: Path) -> dict:
     return meta
 
 
+def download_targets(home: Path, meta: dict, offline: bool, named: list[str] | None) -> set[str]:
+    """내려받을 source의 id를 id_key 표기로 돌려준다. named(--source)가 없으면 모든 source다."""
+    known = {id_key(s["id"]) for s in meta.get("sources") or []}
+    for sid in named or []:
+        if id_key(sid) not in known:
+            raise SyncError(f"--source {sid} 가 meta.yaml 에 없음 ({home / 'meta.yaml'})")
+    if offline:
+        return set()
+    return {id_key(sid) for sid in named} if named else known
+
+
 def outputs(sources: list[dict], routes: list[dict]) -> dict[str, str]:
     return {"index.yaml": render(HEADER, {"version": INDEX_VERSION, "sources": sources}),
             "routes.yaml": render(ROUTES_HEADER, {"version": ROUTES_VERSION, "skills": routes})}
@@ -372,19 +426,19 @@ def write_outputs(home: Path, texts: dict[str, str]) -> None:
         warn(warning)
 
 
-def index_pass(home: Path, meta: dict, offline: bool) -> tuple[list[dict], list[dict], int]:
-    result = index_sources(home, meta, offline)
+def index_pass(home: Path, meta: dict, targets: set[str], keep_going: bool) -> tuple[list[dict], list[dict], int, list[str]]:
+    result = index_sources(home, meta, targets, keep_going)
     dist = distributed_meta(home)
     warn_group_mismatch(meta, dist)
     warn_unknown_clones(home, meta, dist)
     return result
 
 
-def captured(home: Path, meta: dict, offline: bool) -> tuple[tuple, str]:
+def captured(home: Path, meta: dict, targets: set[str], keep_going: bool = False) -> tuple[tuple, str]:
     """index_pass의 stdout은 버리고 stderr는 모아 (결과, stderr 원문)으로 돌려준다."""
     err = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-        result = index_pass(home, meta, offline)
+        result = index_pass(home, meta, targets, keep_going)
     return result, err.getvalue()
 
 
@@ -447,7 +501,8 @@ def read_baseline(path: Path) -> list[str]:
     return [str(line) for line in lines]
 
 
-def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline: Path | None) -> dict:
+def report(home: Path, meta: dict, targets: set[str], keep_going: bool, against: Path | None,
+           baseline: Path | None) -> dict:
     """인덱싱하고 두 생성 파일을 쓴 뒤, 최신화 판정에 쓰는 자료를 돌려준다.
 
     비교 기준은 against(없으면 실행 전의 index.yaml)다. 경고 기준선은 baseline으로 준 앞선 보고의 기준선이고,
@@ -460,15 +515,15 @@ def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline
         base_lines = read_baseline(baseline)
     else:
         try:
-            base_lines = warn_lines(captured(home, meta, True)[1])
+            base_lines = warn_lines(captured(home, meta, set())[1])
         except SyncError:
             base_lines = []  # 새로 더한 source처럼 clone이 아직 없으면 기준선 없이 모든 경고를 새 경고로 본다.
-    (sources, routes, total), err = captured(home, meta, offline)
+    (sources, routes, total, failed), err = captured(home, meta, targets, keep_going)
     sys.stderr.write(err)
     texts = outputs(sources, routes)
     write_outputs(home, texts)
     try:
-        (again_sources, again_routes, _), _ = captured(home, meta, True)
+        (again_sources, again_routes, *_), _ = captured(home, meta, set())
         deterministic = outputs(again_sources, again_routes) == texts
     except SyncError:
         deterministic = False  # 생성 파일을 쓴 뒤이므로 오류로 끝내지 않고 결정성 실패로 알린다.
@@ -479,6 +534,7 @@ def report(home: Path, meta: dict, offline: bool, against: Path | None, baseline
         "new_warnings": sorted({line for line in warn_lines(err) if line not in base}),
         "baseline_warnings": sorted(base),
         "sources": source_changes(old, sources),
+        "failed_sources": failed,
     }
 
 
@@ -486,25 +542,34 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--home")
+    parser.add_argument("--source", action="append")
+    parser.add_argument("--keep-going", action="store_true")
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--against")
     parser.add_argument("--baseline")
     args = parser.parse_args()
     if (args.against or args.baseline) and not args.report:
         parser.error("--against 와 --baseline 은 --report 와 함께 쓴다")
+    if args.source and args.offline:
+        parser.error("--source 는 --offline 과 함께 쓸 수 없다")
     home = resolve_home(args.home)
     try:
         meta = load_meta(home)
+        targets = download_targets(home, meta, args.offline, args.source)
         if args.report:
             against, baseline = (Path(a).expanduser().resolve() if a else None for a in (args.against, args.baseline))
-            print(json.dumps(report(home, meta, args.offline, against, baseline), ensure_ascii=False, indent=2))
-            return
-        sources, routes, total = index_pass(home, meta, args.offline)
-        write_outputs(home, outputs(sources, routes))
+            data = report(home, meta, targets, args.keep_going, against, baseline)
+            failed = data["failed_sources"]
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            sources, routes, total, failed = index_pass(home, meta, targets, args.keep_going)
+            write_outputs(home, outputs(sources, routes))
+            print(f"total: {total} skills")
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
-    print(f"total: {total} skills")
+    if failed:
+        sys.exit(4)  # 인덱스는 기록했지만 내려받지 못한 source가 있다(--keep-going).
 
 
 if __name__ == "__main__":

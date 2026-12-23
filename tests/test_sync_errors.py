@@ -326,7 +326,7 @@ sync.main()
         before = tree_files(self.tmp / "victim" / ".git")
         for sid in ("../victim", str(victim), "a/..", "a/../../victim", "../gone"):
             write_yaml(home / "meta.yaml", {"sources": [source(url=upstream.as_uri()), source(sid, upstream.as_uri())]})
-            for args in ((), ("--offline",), ("--report",)):
+            for args in ((), ("--offline",), ("--report",), ("--keep-going", "--source", sid)):
                 with self.subTest(sid=sid, args=args):
                     line = self.assert_error(self.run_script(SYNC, *args, "--home", home), "sources 2번째 항목의 id 형식이 잘못됨")
                     self.assertTrue(line.startswith(f"error: meta.yaml 의 sources 2번째 항목의 id 형식이 잘못됨 ({home / 'meta.yaml'}): "))
@@ -346,7 +346,7 @@ sync.main()
         home = outer / "home"
         write_yaml(home / "meta.yaml", {"sources": [source(url=str(upstream))]})
         (home / "acme" / "kit" / ".git").mkdir(parents=True)
-        for args in ((), ("--offline",)):
+        for args in ((), ("--keep-going",), ("--offline",)):
             with self.subTest(args):
                 self.assert_error(self.run_script(SYNC, *args, "--home", home), "acme/kit: git ")
                 self.assert_no_index(home)
