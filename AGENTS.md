@@ -34,9 +34,12 @@ design-router/
 │   ├── skills/using-design-skills/scripts/render_compare.py ← JSON으로 시안 비교 페이지 생성
 │   ├── scripts/
 │   │   ├── sync.py               ← 인덱스 생성
-│   │   ├── data_home.py          ← 데이터 폴더 준비, 배포 사본 갱신, 필요 시 내려받기, 사용 기록, 점검
+│   │   ├── data_home.py          ← 데이터 폴더 명령행, 준비, 필요 시 내려받기, 사용 기록, 점검
 │   │   ├── read_sections.py      ← 규칙 문서의 절을 제목으로 출력
-│   │   ├── common.py             ← 공용 모듈: 잠금, 등록 목록 읽기, 교체와 복구, git 실행
+│   │   ├── common.py             ← 공용 모듈: YAML, frontmatter, git 실행
+│   │   ├── data_folder_state.py  ← 공용 모듈: 잠금, 생성 파일 기록과 복구, 배포 사본 교체
+│   │   ├── registry.py           ← 공용 모듈: 등록 목록과 사용자 설정 해석
+│   │   ├── distribution.py       ← 공용 모듈: 배포 사본 준비와 전체 갱신 절차
 │   │   ├── meta_rules.py         ← 공용 모듈: meta.yaml 검증, source id 규칙
 │   │   ├── overrides.py          ← 공용 모듈: 사용자 설정 overrides.yaml 해석
 │   │   ├── meta_edit.py          ← 공용 모듈: meta.yaml 줄 단위 편집

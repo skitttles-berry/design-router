@@ -1,4 +1,4 @@
-"""common.load_registry: 모드별로 합친 등록 목록, 배포 사본 우선, 대소문자 무시 중복 제거, 잘못된 id 제외, 읽기 실패."""
+"""registry.load_registry: 모드별로 합친 등록 목록, 배포 사본 우선, 대소문자 무시 중복 제거, 잘못된 id 제외, 읽기 실패."""
 
 import json
 
@@ -7,7 +7,7 @@ from tests.helpers import PLUGIN, ScriptTestCase, load_yaml, run_module, write_y
 LOAD = """
 import json, sys
 from pathlib import Path
-from common import ListError, load_registry
+from registry import ListError, load_registry
 try:
     reg = load_registry(Path(sys.argv[1]) if len(sys.argv) > 1 else Path({home!r}))
 except ListError as e:

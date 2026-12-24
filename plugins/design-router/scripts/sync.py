@@ -44,10 +44,11 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    DIST_DIR, INDEX_VERSION, ROUTES_VERSION, CloneLoader, as_line, git, git_error, id_key, is_file_in, is_unknown_clone,
-    is_usable_name, load_yaml, locked_home, parse_frontmatter, parse_yaml, read_generated, read_yaml, resolve_home, same_address,
-    select_skill_files, unpack, warn as write_warning, write_generated_pair,
+    INDEX_VERSION, ROUTES_VERSION, CloneLoader, as_line, git, git_error, id_key, is_file_in, is_unknown_clone,
+    is_usable_name, load_yaml, parse_frontmatter, parse_yaml, read_yaml, resolve_home, same_address,
+    select_skill_files, unpack, warn as write_warning,
 )
+from data_folder_state import DIST_DIR, locked_home, read_generated, write_generated_pair  # noqa: E402
 from meta_rules import meta_problem  # noqa: E402
 from skill_scan import REVIEW, Scan, ScanError, has_commit, read_tree, scan_commit  # noqa: E402
 

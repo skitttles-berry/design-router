@@ -11,10 +11,9 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from common import (
-    DIST_DIR, INDEX_VERSION, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, ListError, Pending, git, git_error, git_ok,
-    load_registry, locked_home, pending_dist_swap, pending_index_write, read_list, read_overrides,
-)
+from common import INDEX_VERSION, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_error, git_ok
+from data_folder_state import DIST_DIR, Pending, locked_home, pending_dist_swap, pending_index_write
+from registry import ListError, load_registry, read_list, read_overrides
 
 # 보고하는 순서이기도 하다.
 CHECKS = ("git", "uv", "data_folder", "writable", "pending_index_write", "dist_swap", "lists", "format_version",

@@ -27,10 +27,11 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import (  # noqa: E402
-    OVERRIDES_FILE, git, id_key, is_source_id, is_unknown_clone, locked_home, parse_yaml, read_generated, read_overrides,
-    read_yaml, resolve_home, resolve_overrides,
-)
+from common import git, id_key, is_unknown_clone, parse_yaml, read_yaml, resolve_home  # noqa: E402
+from data_folder_state import locked_home, read_generated  # noqa: E402
+from meta_rules import is_source_id  # noqa: E402
+from overrides import resolve_overrides  # noqa: E402
+from registry import OVERRIDES_FILE, read_overrides  # noqa: E402
 
 OWNER = r"[A-Za-z0-9-]+"
 NAME = r"[A-Za-z0-9_.-]+"

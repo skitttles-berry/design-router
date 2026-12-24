@@ -116,8 +116,8 @@ sync.main()
         reader = run_module(PLUGIN / "scripts", f"""
 import json
 from pathlib import Path
-import common
-print(json.dumps(common.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
+import data_folder_state as state
+print(json.dumps(state.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
 """, env=self.env)
         self.assertEqual(reader.code, 0, reader.err)
         self.assertEqual(
@@ -144,8 +144,8 @@ print(json.dumps(common.read_generated(Path({str(home)!r}), ('index.yaml', 'rout
         writer_code = f"""
 import os, sys, time
 from pathlib import Path
-import common, sync
-original = common.shutil.copyfile
+import data_folder_state as state, sync
+original = state.shutil.copyfile
 def hold_after_index(src, dst, *args, **kwargs):
     result = original(src, dst, *args, **kwargs)
     if Path(dst) == Path({str(home / "index.yaml")!r}):
@@ -156,16 +156,16 @@ def hold_after_index(src, dst, *args, **kwargs):
         if not Path({str(release)!r}).exists():
             os._exit(24)
     return result
-common.shutil.copyfile = hold_after_index
+state.shutil.copyfile = hold_after_index
 sys.argv = ['sync.py', '--offline', '--home', {str(home)!r}]
 sync.main()
 """
         reader_code = f"""
 import json
 from pathlib import Path
-import common
+import data_folder_state as state
 Path({str(reader_started)!r}).touch()
-print(json.dumps(common.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
+print(json.dumps(state.read_generated(Path({str(home)!r}), ('index.yaml', 'routes.yaml'))))
 """
         env = {**self.env, "PYTHONPATH": str(PLUGIN / "scripts")}
         writer = subprocess.Popen(

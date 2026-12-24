@@ -22,7 +22,7 @@ class ConcurrentRefreshTest(DataHomeCase):
     READ = """
 import argparse, contextlib, io, json
 from pathlib import Path
-import common, data_home
+import data_home, registry
 home, stop = Path({home!r}), Path({stop!r})
 args = argparse.Namespace(ids=["acme/kit/foo"], extra=None, include_disabled=False)
 count, bad = 0, []
@@ -42,7 +42,7 @@ print(json.dumps([count, bad[:5]]))
         "ensure": """got = data_home.cmd_ensure(home, args)
         if got[1] or len(got[0]["ready"]) != 1:
             bad.append(got)""",
-        "find": """got = common.load_registry(home)
+        "find": """got = registry.load_registry(home)
         if got.mode != "user" or [r["id"] for _, r in got.routes] != ["acme/kit/bar", "acme/kit/foo"]:
             bad.append(repr(got))""",
     }
@@ -112,7 +112,7 @@ class CleanLocalTest(DataHomeCase):
         return [p.name for p in self.home.iterdir() if p.name.startswith(".tmp")]
 
     def refresh_with(self, patch):
-        return run_module(SCRIPTS, f"import common, os, shutil\nimport data_home\n{patch}\n" + MAIN.format(home=str(self.home)),
+        return run_module(SCRIPTS, f"import common, os, shutil\nimport data_home, distribution\n{patch}\n" + MAIN.format(home=str(self.home)),
                           env=self.env)
 
     def test_symlinked_files_stay_links(self):
@@ -153,7 +153,7 @@ class CleanLocalTest(DataHomeCase):
 
     STOPS = {
         # meta.yaml을 바꾼 뒤 인덱스를 게시하기 전
-        "before pair": "data_home.write_generated_pair = lambda *a: os._exit(23)",
+        "before pair": "distribution.write_generated_pair = lambda *a: os._exit(23)",
         # 인덱스 두 개 가운데 하나만 기록한 뒤
         "inside pair": """
 copy = shutil.copyfile
@@ -177,7 +177,7 @@ shutil.copyfile = stop""",
             with self.subTest(name):
                 self.stop_at(name)
                 # 배포 사본이 먼저이므로 검색 결과는 그동안에도 같다.
-                ids = run_module(SCRIPTS, f"import common, pathlib\nprint(sorted(r['id'] for _, r in common.load_registry(pathlib.Path({str(self.home)!r})).routes))", env=self.env)
+                ids = run_module(SCRIPTS, f"import registry, pathlib\nprint(sorted(r['id'] for _, r in registry.load_registry(pathlib.Path({str(self.home)!r})).routes))", env=self.env)
                 self.assertEqual(ids.out.strip(), "['acme/kit/bar', 'acme/kit/foo', 'dist/dup/s', 'own/keep/s']", ids.err)
                 r = self.dh("refresh-dist")
                 self.assert_finished(r, head)
@@ -214,7 +214,7 @@ shutil.copyfile = stop""",
         r = self.refresh_with("""
 def broken(*args):
     raise OSError("injected")
-data_home.write_generated_pair = broken""")
+distribution.write_generated_pair = broken""")
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual((r.json()["changed"], r.json()["local_skipped"], r.json()["removed_local"]), (True, True, []))
         self.assertIn("사용자 목록 정리를 건너뛰었습니다: injected", r.err)
@@ -227,12 +227,12 @@ data_home.write_generated_pair = broken""")
         self.publish_dup()
         edited = self.old_meta + "# 정리하는 동안 고침\n"
         r = self.refresh_with(f"""
-run = data_home.run_sync
+run = distribution.run_sync
 def run_sync(home):
     done = run(home)
     (common.Path({str(self.home)!r}) / "meta.yaml").write_text({edited!r}, encoding="utf-8")
     return done
-data_home.run_sync = run_sync""")
+distribution.run_sync = run_sync""")
         self.assertEqual((r.code, r.json()["local_skipped"], r.json()["removed_local"]), (0, True, []), r.err)
         self.assertIn("정리하는 동안 바뀌어 정리를 건너뛰었습니다", r.err)
         self.assertEqual((self.home / "meta.yaml").read_text(encoding="utf-8"), edited)

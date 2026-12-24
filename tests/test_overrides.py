@@ -7,7 +7,8 @@ from tests.helpers import PLUGIN, SYNC, ScriptTestCase, run_module, write_yaml
 LOAD = """
 import json
 from pathlib import Path
-import common
+import data_folder_state as state
+import registry
 home = Path({home!r})
 def dump(reg):
     return {{"mode": reg.mode, "overrides": reg.overrides._asdict(), "disabled": sorted(reg.disabled),
@@ -15,9 +16,9 @@ def dump(reg):
             "skills": {{k["id"]: k["priority"] for _, s in reg.sources for k in s["skills"]}},
             "see_also": {{k["id"]: k["see_also"] for _, s in reg.sources for k in s["skills"] if "see_also" in k}},
             "routes": {{r["id"]: r.get("priority") for _, r in reg.routes}}}}
-full = common.load_registry(home, include_disabled=True)
-print(json.dumps({{"default": dump(common.load_registry(home)), "full": dump(full), "dropped": dump(common.drop_disabled(full)),
-                  "settings": common.read_overrides(home, common.home_mode(home))._asdict()}}))
+full = registry.load_registry(home, include_disabled=True)
+print(json.dumps({{"default": dump(registry.load_registry(home)), "full": dump(full), "dropped": dump(registry.drop_disabled(full)),
+                  "settings": registry.read_overrides(home, state.home_mode(home))._asdict()}}))
 """
 EMPTY = {"disabled_sources": [], "disabled_skills": [], "priority": {}, "usage_log": False, "problem": None, "unknown": []}
 ALL = {"Dist/Kit/one": 3, "Dist/Kit/two": 3, "dist/other/one": 0, "own/kit/mine": 1}

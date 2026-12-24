@@ -2,20 +2,14 @@
 
 ## 범위
 
-이 디렉토리에는 플러그인 공용 스크립트 세 개(`sync.py`, `data_home.py`, `read_sections.py`)와 공용 모듈 일곱 개(`common.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
+이 디렉토리에는 플러그인 공용 스크립트 세 개(`sync.py`, `data_home.py`, `read_sections.py`)와 공용 모듈 열 개(`common.py`, `data_folder_state.py`, `registry.py`, `distribution.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)가 있다. 공용 모듈은 단독으로 실행하지 않는 파일이며 PEP 723 헤더가 없다. 호출 형식, 출력, 종료 코드의 계약은 `../docs/contracts.md`에 있다.
 
-`common.py`가 하는 일 (`sync.py`, `data_home.py`와 스킬 폴더의 네 스크립트가 import한다):
+`common.py`가 하는 일:
 - 데이터 폴더 결정 `resolve_home()` (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
-- 모드 판정 `home_mode()` (`.distributed/`가 있으면 `user`, 없으면 `author`). 데이터 폴더 잠금 안에서 판정하고, 중단된 배포 사본 교체를 먼저 되돌린다.
-- 데이터 폴더 잠금 `locked_home()`: 모드 판정과 그 모드에 따른 파일 읽기, 읽은 뒤 고쳐 쓰기를 한 상태에서 하게 한다.
-- 배포 사본 교체 `swap_dist()`와 중단된 교체의 복구
-- 끝나지 않은 작업을 복구하지 않고 알아내는 `pending_index_write()`, `pending_dist_swap()` (점검 명령용)
 - YAML 해석 `parse_yaml()` (해석하지 못하면 언제나 `yaml.YAMLError`나 `ValueError`), YAML 파일 읽기 `read_yaml()` (읽기 오류와 해석 오류를 올림), `load_yaml()` (딕셔너리가 아니거나 읽을 수 없으면 `None`)
 - stderr 안내 `warn()`. 앞머리는 부르는 스크립트가 붙인다. sync.py는 `warn:`을 붙이고 data_home.py는 붙이지 않는다.
 - source와 스킬 id의 비교용 표기 `id_key()` (`meta_rules.py`의 함수를 그대로 내보낸다)
 - 미등록 clone 판정 `is_unknown_clone()`. 폴더 순회는 부르는 스크립트가 한다. 읽을 수 없는 폴더를 만났을 때 sync.py는 알리지 않고 건너뛰고 registry_status.py는 `problems`에 적기 때문이다.
-- 합쳐진 등록 목록 `load_registry()`: 모드에 맞게 배포 사본과 사용자 목록을 잇고, 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. 검색, 상세 조회와 스킬 준비가 같은 스킬을 쓰도록 routes 항목도 같은 순서로 중복을 제거한다. `meta_rules.is_source_id()`에 맞지 않는 id의 source는 빼고 `warn:` 한 줄을 쓴다. 목록 파일을 읽을 수 없으면 경로와 모드를 담은 `ListError`를 낸다. 종료 코드와 안내 문구는 부르는 스크립트가 정한다(find_skills.py, data_home.py의 `ensure`).
-- 사용자 설정 적용: `load_registry()`는 사용자 모드에서 `read_overrides()`로 `overrides.yaml`을 읽어 우선순위를 바꾸고 꺼진 스킬을 뺀다. `include_disabled=True`이면 꺼진 스킬을 남기며, 그 결과에 `drop_disabled()`를 쓰면 기본 목록이 된다. 꺼진 스킬은 `Registry.disabled`, 해석한 설정은 `Registry.overrides`에 있다.
 - clone의 YAML을 읽는 `CloneLoader`와, 읽은 값을 글로 바꾸는 `as_line()`. 별칭으로 부풀린 값이 펼쳐지지 않게 한다.
 - SKILL.md frontmatter 읽기 `parse_frontmatter()` (BOM으로 시작하는 파일과 깨진 frontmatter의 fallback 포함)
 - frontmatter `name`을 스킬 이름으로 쓸 수 있는지 보는 `is_usable_name()`. 안내는 부르는 스크립트가 낸다.
@@ -24,8 +18,12 @@
 - 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`. 시간 제한(`timeout`)을 주면 초과할 때 git과 그 자식 프로세스를 모두 끝내고 `GitTimeout`(`git_ok()`는 거짓)으로 알린다. 기본은 제한 없음이다.
 - 검사한 커밋을 작업 트리에 푸는 `unpack()`과, 저장소의 속성 파일을 무시하게 하는 `ignore_attributes()`
-- 목록 파일 이름 `LIST_FILES`, 형식 version `INDEX_VERSION`, `ROUTES_VERSION`
-- sync가 관리하는 `index.yaml`, `routes.yaml` 쌍을 잠금 안에서 게시하고, 지원 reader가 종료된 쓰기를 복구하게 한다. `read_list()`와 `load_registry()`는 한 잠금 안에서 원문을 모두 읽고 잠금 밖에서 해석한다.
+
+`data_folder_state.py`가 하는 일: 데이터 폴더 잠금과 모드 판정, `.distributed/` 교체와 복구, 생성 파일 쌍의 게시와 복구, 점검용 `pending_index_write()`와 `pending_dist_swap()`을 맡는다. 생성 파일을 지원하는 reader는 `read_generated()`를 거친다. 목록 파일 내용은 이 모듈에 넣지 않는다.
+
+`registry.py`가 하는 일: `LIST_FILES`, `OVERRIDES_FILE`, `ListError`, `Registry`, `read_list()`, `read_overrides()`, `load_registry()`, `drop_disabled()`를 맡는다. 등록 목록은 모드에 맞게 합치며 같은 source id와 스킬 id(대소문자 무시)는 앞의 것만 남긴다. `meta_rules.is_source_id()`에 맞지 않는 source는 빼고 경고한다. 사용자 모드에서는 `overrides.yaml`로 우선순위와 비활성 상태를 해석한다. 파일 형식 오류는 경로와 모드를 담은 `ListError`로 돌려주고 종료 코드와 안내 문구는 호출자가 정한다.
+
+`distribution.py`가 하는 일: 배포 목록을 처음 받을 때 쓰는 `dist_url()`, `download_dist()`, `write_dist()`, `run_sync()`와 전체 `refresh-dist` 절차, 갱신 실패 기록, 사용자 목록 정리와 커밋을 맡는다. `data_home.py`는 명령행과 설정을 처리하고 이 모듈의 갱신 함수를 호출한다.
 
 `meta_rules.py`가 하는 일: source id의 규칙 `is_source_id()`와 `meta.yaml` 전체 검증 `meta_problem()`. 처음 찾은 문제의 문구를 돌려주며 파일을 읽거나 쓰지 않는다. 종료는 부르는 스크립트가 정한다. 다른 공용 모듈을 import하지 않는다.
 
@@ -61,7 +59,7 @@
 `read_sections.py`가 하는 일: 규칙 문서의 절을 제목으로 찾아 원문을 출력한다. 의존성이 없고 공용 모듈을 import하지 않으며 데이터 폴더에 접근하지 않는다.
 
 이 디렉토리의 범위가 아닌 것:
-- 데이터 폴더 `meta.yaml`의 source 편집: 사람이나 managing-design-skills 스킬이 한다. `data_home.py`가 쓰는 사용자 목록 `meta.yaml`은 준비 때의 빈 목록과 배포 사본 갱신 때의 중복 항목 정리, `category_groups` 맞춤뿐이다.
+- 데이터 폴더 `meta.yaml`의 source 편집: 사람이나 managing-design-skills 스킬이 한다. `distribution.py`가 쓰는 사용자 목록 `meta.yaml`은 준비 때의 빈 목록과 배포 사본 갱신 때의 중복 항목 정리, `category_groups` 맞춤뿐이다.
 - clone 안의 파일 수정이나 스킬 코드 실행
 - 라우팅 판단 (using-design-skills 스킬의 몫)
 - 요약 생성용 외부 API 호출
@@ -90,15 +88,15 @@
 - `overrides.yaml`은 사용자 모드에서만 연다. 작성자 모드에서는 존재 여부를 결과에 반영하지 않는다. sync.py는 이 파일을 읽지 않으며, 설정이 `index.yaml`, `routes.yaml`의 출력에 영향을 주지 않는다. 형식 오류는 종료 코드를 바꾸지 않고, 경고는 프로세스마다 한 번만 낸다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 설치와 업데이트 때 새로 복사되기 때문이다. 모든 상태는 데이터 폴더에 둔다.
 - 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 이 폴더에 두며 다른 공용 모듈을 import할 수 있다. 스크립트는 import 전에 `sys.dont_write_bytecode = True`를 켜고 공용 모듈이 있는 폴더의 실제 경로(`os.path.realpath(__file__)`에서 계산)를 `sys.path` 앞에 넣어 플러그인 폴더에 `__pycache__`를 남기지 않는다. 스킬 폴더의 스크립트는 자신의 실제 위치에서 세 단계 위의 `scripts/`를 쓰므로 스킬 폴더가 링크여도 동작한다. `data_home.py`는 같은 폴더의 sync.py를 `--offline --home`과 함께 하위 프로세스로 실행한다.
-- `data_home.py`의 쓰기는 임시 폴더에서 마친 뒤 이름을 바꿔 반영한다. `setup`은 데이터 폴더와 같은 상위 폴더(쓸 수 없으면 시스템 임시 폴더)에, 배포 사본 교체, 사용자 목록 정리, 일부 clone은 데이터 폴더 안 `.tmp`로 시작하는 폴더에 만든다. 실패하면 임시 폴더를 지우고 기존 상태를 그대로 둔다. 배포 사본 교체는 `common.swap_dist()`로만 한다.
-- 사용자 목록 정리는 `meta.yaml`을 먼저 바꾸고 두 인덱스를 `write_generated_pair()`로 게시한다. 게시하는 동안 `.tmp-local-publish`에 새 `meta.yaml`의 내용을 두고, 끝나면 지운다. 이 파일이 남아 있고 내용이 지금의 `meta.yaml`과 같으면 도중에 종료된 정리이므로 다음 `refresh-dist`가 sync로 마친다. 다르면 사용자가 고친 것이므로 표시만 지운다.
+- `data_home.py`와 `distribution.py`의 쓰기는 임시 폴더에서 마친 뒤 이름을 바꿔 반영한다. `setup`은 데이터 폴더와 같은 상위 폴더(쓸 수 없으면 시스템 임시 폴더)에, 배포 사본 교체, 사용자 목록 정리, 일부 clone은 데이터 폴더 안 `.tmp`로 시작하는 폴더에 만든다. 실패하면 임시 폴더를 지우고 기존 상태를 그대로 둔다. 배포 사본 교체는 `data_folder_state.swap_dist()`로만 한다.
+- 사용자 목록 정리는 `meta.yaml`을 먼저 바꾸고 두 인덱스를 `data_folder_state.write_generated_pair()`로 게시한다. 게시하는 동안 `.tmp-local-publish`에 새 `meta.yaml`의 내용을 두고, 끝나면 지운다. 이 파일이 남아 있고 내용이 지금의 `meta.yaml`과 같으면 도중에 종료된 정리이므로 다음 `refresh-dist`가 sync로 마친다. 다르면 사용자가 고친 것이므로 표시만 지운다.
 - `record-usage`에는 요청 문장, 프로젝트 경로, 파일 이름을 받는 인자를 두지 않는다. 스킬 id와 그룹은 등록 목록에 있는 값만 적어 다른 문장이 기록에 들어가지 않게 한다. 작성자 모드에서는 설정과 관계없이 쓰지 않는다.
 - 커밋 서명 설정을 끄는 옵션이나 설정을 git에 넘기지 않는다. 서명 실패는 원인과 해결 안내만 더한다.
 - 배포 목록 세 파일은 한 커밋에서 받는다. 형식 version이 맞지 않으면 종료 코드 5로 끝낸다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록한다.
 - `ensure`는 인덱스에 기록된 커밋만 받는다. 작성자 모드에서는 내려받지 않는다.
-- 잠금, 모드 판정, 배포 사본 교체를 바꿀 때는 `tests/test_dist_swap.py`에서 교체와 읽기를 겹친 실제 프로세스, 단계마다 중단한 교체의 복구, 복구하지 않는 점검을 확인한다.
+- 잠금, 모드 판정, 배포 사본 교체를 바꿀 때는 `tests/test_dist_swap.py`에서 교체와 읽기를 겹친 실제 프로세스, 단계마다 중단한 교체의 복구, 복구하지 않는 점검을 확인한다. 구현은 `data_folder_state.py`에 둔다.
 - 생성 파일 기록을 바꿀 때는 `tests/test_sync_errors.py`에서 쓰기 실패 복구, 프로세스 강제 종료 뒤 지원 reader 복구, 기록 도중 reader 대기를 확인한다. raw 파일 직접 읽기는 이 보장 범위에 포함하지 않는다.
-- 원격에 접근하는 git 호출의 시간 제한은 `data_home.py`가 쓰는 호출에만 둔다. 일부 clone에서는 `cat-file`, `sparse-checkout`, `checkout`도 없는 객체를 받으므로 이 호출에도 둔다. `GitTimeout`은 `CalledProcessError`이므로 먼저 잡는다. sync.py의 git 호출에는 두지 않는다. 제한이 있는 git은 새 세션에서 실행되므로 Ctrl-C는 `git()`이 받아 git까지 끝낸다.
+- 원격에 접근하는 git 호출의 시간 제한은 `distribution.py`와 `partial_clone.py`가 쓰는 호출에만 둔다. 일부 clone에서는 `cat-file`, `sparse-checkout`, `checkout`도 없는 객체를 받으므로 이 호출에도 둔다. `GitTimeout`은 `CalledProcessError`이므로 먼저 잡는다. sync.py의 git 호출에는 두지 않는다. 제한이 있는 git은 새 세션에서 실행되므로 Ctrl-C는 `git()`이 받아 git까지 끝낸다.
 - 데이터 폴더 커밋은 데이터 폴더 저장소 안에서, 바꾼 파일만 경로를 지정해 한다. push하지 않는다.
 - 종료 코드와 `skipped` 이유는 `../docs/contracts.md`의 표와 같아야 한다. 네트워크, 권한 오류의 stderr에는 스크립트의 실제 위치에서 계산한 실행 환경 문서(`../docs/environment.md`)의 절대 경로 안내를 넣는다. 실행 중인 도구는 판별하지 않는다.
 
@@ -108,8 +106,8 @@
 - 추출 규칙 하나당 작은 함수 하나를 둔다 (`skill_name`, `openai_meta`, `invocation`, `category`, `keywords`, `subcommands`, `mentions_keys`, `see_also`, `demo_file`, `summarize`, `truncate`). `skill_entry()`가 조합하고 `index()`가 source마다 모으며 `route()`가 파생한다. `see_also`는 source의 스킬 이름을 모두 알아야 하므로 `skill_entry()`의 리터럴에는 자리만 두고 `index()`가 채운 뒤 빈 선택 필드를 거른다.
 - 분야에서 그룹으로 가는 대응은 `group_map()`이 meta.yaml을 한 번 읽어 만들고 `index()`에 넘긴다. 그룹 없는 분야 경고는 `index_sources()`가 분야마다 한 번만 낸다.
 - sync.py는 실행 중에 바뀌는 전역 값을 두지 않는다. 데이터 폴더 경로는 `main()`이 정해 인자로 넘긴다.
-- 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `data_home.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `RETRY_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`, `REMOTE_CHECK_TIMEOUT`, `LIST_FETCH_TIMEOUT`, `CLONE_FETCH_TIMEOUT`)는 모듈 상단에 둔다.
-- `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 종료 코드를 담은 `Fail` 예외로 `main()`까지 올린다. 네트워크, 권한, git 오류(종료 코드 4)의 `Fail`은 `fail()` 하나로 만든다.
+- 상수(`SUMMARY_MAX`, `KEY_RE`, `KEY_EXTS`, `distribution.py`의 `DEFAULT_DIST`, `STALE_AFTER`, `RETRY_AFTER`, `common.py`의 `INDEX_VERSION`, `ROUTES_VERSION`, `REMOTE_CHECK_TIMEOUT`, `LIST_FETCH_TIMEOUT`, `CLONE_FETCH_TIMEOUT`, `registry.py`의 `LIST_FILES`)는 모듈 상단에 둔다.
+- `data_home.py`의 하위 명령은 `cmd_<이름>` 함수 하나씩이며, 실패는 `distribution.Fail` 예외로 `main()`까지 올린다. 네트워크, 권한, git 오류(종료 코드 4)의 예외는 `distribution.fail()` 하나로 만든다.
 - 주석은 코드로 드러나지 않는 이유만 한 줄로, 한국어 문어체로 쓴다.
 - sync.py의 YAML 쓰기는 `render()` 하나로 통일한다 (`sort_keys=False`, `allow_unicode=True`, `width=1000`). `data_home.py`는 배포 목록 세 파일을 받은 바이트 그대로 쓰고, 사용자 목록 `meta.yaml`은 `dump_meta()` 하나로 쓴다.
 
@@ -148,5 +146,5 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 형식 version이 다르면 종료 코드 5다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록하며 그 밖에는 바뀐 것이 없다.
 
 공통:
-- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 테스트 프로세스에서 플러그인 스크립트를 import하지 않는다. 명령은 하위 프로세스로 실행하고, 순수 함수(`common.load_registry`, `meta_edit.edit_meta_text` 등)는 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다.
+- 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 테스트 프로세스에서 플러그인 스크립트를 import하지 않는다. 명령은 하위 프로세스로 실행하고, 순수 함수(`registry.load_registry`, `meta_edit.edit_meta_text` 등)는 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다.
 - 다른 코드에서 스크립트를 import해 확인했다면 이 디렉토리의 `__pycache__/`를 지운다.

@@ -1,6 +1,6 @@
 """사용자 설정 overrides.yaml의 해석과 대상 id의 분류. 파일을 읽거나 쓰지 않는다.
 
-파일을 읽고 등록 목록에 적용하는 일은 common.py의 read_overrides()와 load_registry()가 한다.
+파일을 읽고 등록 목록에 적용하는 일은 registry.py의 read_overrides()와 load_registry()가 한다.
 단독 실행용이 아니며 PEP 723 헤더가 없다.
 """
 

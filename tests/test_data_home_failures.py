@@ -129,7 +129,8 @@ class RefreshFailureTest(FailureCase):
         r = self.slow("none", "refresh-dist", "--home", str(self.home), patch="""
 def swap_dist(home, write):
     raise OSError("injected")
-common.swap_dist = swap_dist
+import distribution
+distribution.swap_dist = swap_dist
 """)
         self.assertEqual(r.code, 4)
         self.assertIn("배포 사본을 바꾸지 못했습니다: injected", r.err)

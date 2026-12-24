@@ -20,7 +20,7 @@ SCRIPTS = PLUGIN / "scripts"
 LIB = """
 import json, os, signal, sys, time
 from pathlib import Path
-import common, yaml
+import data_folder_state as state, registry, yaml
 home = Path({home!r})
 def write_gen(gen):
     def write(dest):
@@ -33,7 +33,7 @@ def write_gen(gen):
             (dest / name).write_text(yaml.safe_dump(doc))
     return write
 def seen():
-    reg = common.load_registry(home)
+    reg = registry.load_registry(home)
     return [reg.mode, reg.meta.get("gen"), [s["commit"] for _, s in reg.sources], [r["id"] for _, r in reg.routes]]
 def whole(gen):
     return ["user", gen, [str(gen)], ["a/b/s%s" % gen]]
@@ -95,14 +95,14 @@ def rename(src, dst):
         os._exit(23)
     return original(src, dst)
 os.rename = rename
-common.swap_dist(home, write_gen(1))
+state.swap_dist(home, write_gen(1))
 """)
         self.assertEqual(r.code, 23, r.err)
 
 
 class SwapTest(SwapCase):
     def test_swap_replaces_copy(self):
-        self.assertEqual(self.py("common.swap_dist(home, write_gen(1)); print(json.dumps(seen()))"),
+        self.assertEqual(self.py("state.swap_dist(home, write_gen(1)); print(json.dumps(seen()))"),
                          ["user", 1, ["1"], ["a/b/s1"]])
         self.assertEqual(self.leftovers(), [])
 
@@ -111,7 +111,7 @@ class SwapTest(SwapCase):
 def broken(dest):
     dest.mkdir()
     raise OSError("injected")
-common.swap_dist(home, broken)
+state.swap_dist(home, broken)
 """)
         self.assertIn("injected", r.err)
         self.assertEqual(self.py("print(json.dumps(seen() == whole(0)))"), True)
@@ -130,7 +130,7 @@ def rename(src, dst):
     return original(src, dst)
 os.rename = rename
 try:
-    common.swap_dist(home, write_gen(1))
+    state.swap_dist(home, write_gen(1))
 except BaseException as e:
     print(json.dumps([type(e).__name__, seen() == whole(0)]))
 """), [error.partition("(")[0], True])
@@ -145,7 +145,7 @@ def rename(src, dst):
         raise OSError("injected")
     return original(src, dst)
 os.rename = rename
-common.swap_dist(home, write_gen(1))
+state.swap_dist(home, write_gen(1))
 """)
         self.assertIn("injected", r.err)
         self.assertFalse(self.dist.exists())
@@ -154,7 +154,7 @@ common.swap_dist(home, write_gen(1))
 
     def test_author_folder_is_not_turned_into_user_mode(self):
         shutil.rmtree(self.dist)
-        r = self.run_code("common.swap_dist(home, write_gen(1))")
+        r = self.run_code("state.swap_dist(home, write_gen(1))")
         self.assertIn("FileNotFoundError", r.err)
         self.assertEqual((self.dist.exists(), self.leftovers()), (False, []))
 
@@ -163,12 +163,12 @@ class RecoveryTest(SwapCase):
     def test_interrupted_swap_is_undone_by_mode_check(self):
         self.interrupt_swap(2)
         self.assertFalse(self.dist.exists())
-        self.assertEqual(self.py("print(json.dumps([common.home_mode(home), seen() == whole(0)]))"), ["user", True])
+        self.assertEqual(self.py("print(json.dumps([state.home_mode(home), seen() == whole(0)]))"), ["user", True])
         self.assertEqual(self.leftovers(), [])
 
     def test_swap_starts_by_undoing_an_interrupted_one(self):
         self.interrupt_swap(2)
-        self.assertEqual(self.py("common.swap_dist(home, write_gen(2)); print(json.dumps(seen() == whole(2)))"), True)
+        self.assertEqual(self.py("state.swap_dist(home, write_gen(2)); print(json.dumps(seen() == whole(2)))"), True)
         self.assertEqual(self.leftovers(), [])
 
     def test_interrupted_before_first_rename_keeps_copy(self):
@@ -203,7 +203,7 @@ class RecoveryTest(SwapCase):
         for make in (lambda: self.dist.mkdir(), lambda: self.dist.write_text("x"), lambda: self.dist.symlink_to("gone")):
             make()
             before = snapshot(self.home)
-            self.run_code("common.home_mode(home)")
+            self.run_code("state.home_mode(home)")
             self.assertEqual(snapshot(self.home), before)
             self.dist.rmdir() if self.dist.is_dir() else self.dist.unlink()
 
@@ -217,7 +217,7 @@ class RecoveryTest(SwapCase):
                     if path.exists():
                         path.chmod(perm)
                         self.addCleanup(path.chmod, 0o755)
-                    self.assertEqual(self.py(f"print(json.dumps(common.home_mode(Path({str(path)!r}))))"), expected)
+                    self.assertEqual(self.py(f"print(json.dumps(state.home_mode(Path({str(path)!r}))))"), expected)
         self.assertFalse((self.tmp / "none").exists())
         self.home.chmod(0o555)
         self.assertEqual(self.py("print(json.dumps(seen() == whole(0)))"), True)
@@ -230,9 +230,9 @@ class RecoveryTest(SwapCase):
             self.skipTest("현재 사용자가 읽기 전용 폴더에도 쓸 수 있음")
         self.assertEqual(self.py("""
 try:
-    common.load_registry(home)
-except common.ListError as e:
-    print(json.dumps([common.home_mode(home), e.mode, str(e.path)]))
+    registry.load_registry(home)
+except registry.ListError as e:
+    print(json.dumps([state.home_mode(home), e.mode, str(e.path)]))
 """), ["user", "user", str(self.dist)])
 
 
@@ -240,37 +240,37 @@ class LockTest(SwapCase):
     def test_nested_lock_in_one_process(self):
         self.assertEqual(self.py("""
 signal.alarm(10)
-with common.locked_home(home) as mode:
-    with common.locked_home(home) as again:
-        common.read_generated(home, ("index.yaml",))
-        common.read_generated(home / ".distributed", ("index.yaml",))
-        common.write_generated_pair(home, {n: (home / n).read_text() for n in ("index.yaml", "routes.yaml")})
-        common.swap_dist(home, write_gen(1))
-        print(json.dumps([mode, again, common.home_mode(home), seen() == whole(1)]))
+with state.locked_home(home) as mode:
+    with state.locked_home(home) as again:
+        state.read_generated(home, ("index.yaml",))
+        state.read_generated(home / ".distributed", ("index.yaml",))
+        state.write_generated_pair(home, {n: (home / n).read_text() for n in ("index.yaml", "routes.yaml")})
+        state.swap_dist(home, write_gen(1))
+        print(json.dumps([mode, again, state.home_mode(home), seen() == whole(1)]))
 """), ["user", "user", "user", True])
 
     def test_nested_use_keeps_outer_lock(self):
         holder = self.spawn("""
-with common.locked_home(home):
-    common.home_mode(home)
+with state.locked_home(home):
+    state.home_mode(home)
     print("held", flush=True)
     time.sleep(0.6)
     print(time.monotonic(), flush=True)
 """)
         self.assertEqual(holder.stdout.readline(), "held\n")
-        got = self.py("common.home_mode(home); print(json.dumps(time.monotonic()))")
+        got = self.py("state.home_mode(home); print(json.dumps(time.monotonic()))")
         self.assertGreaterEqual(got, float(holder.communicate()[0]))
 
     def test_lock_is_released_for_child_sync(self):
         """공용 함수는 돌아온 뒤 잠금을 남기지 않으므로 부모가 이어서 sync.py를 하위 프로세스로 실행할 수 있다."""
         self.assertEqual(self.py(f"""
 import subprocess
-common.home_mode(home); seen(); common.swap_dist(home, write_gen(1))
+state.home_mode(home); seen(); state.swap_dist(home, write_gen(1))
 try:
-    common.swap_dist(home, lambda dest: 1 / 0)
+    state.swap_dist(home, lambda dest: 1 / 0)
 except ZeroDivisionError:
     pass
-with common.locked_home(home):
+with state.locked_home(home):
     pass
 p = subprocess.run(["uv", "run", "--quiet", {str(SYNC)!r}, "--offline", "--home", str(home)], capture_output=True, text=True, timeout=30)
 print(json.dumps([p.returncode, p.stderr]))
@@ -281,11 +281,11 @@ print(json.dumps([p.returncode, p.stderr]))
         self.assertEqual(self.py(f"""
 import subprocess
 def write(dest):
-    out = subprocess.run([sys.executable, "-B", "-c", "import common, pathlib, sys; print(common.home_mode(pathlib.Path(sys.argv[1])))", str(home)],
+    out = subprocess.run([sys.executable, "-B", "-c", "import data_folder_state as state, pathlib, sys; print(state.home_mode(pathlib.Path(sys.argv[1])))", str(home)],
                          capture_output=True, text=True, timeout=10)
     assert out.stdout.strip() == "user", out
     write_gen(1)(dest)
-common.swap_dist(home, write)
+state.swap_dist(home, write)
 print(json.dumps(seen() == whole(1)))
 """), True)
 
@@ -294,8 +294,8 @@ class InspectTest(SwapCase):
     INSPECT = """
 def show(found):
     return found and [found.state, [str(p) for p in found.paths], found.detail]
-with common.locked_home(home, recover=False) as mode:
-    print(json.dumps([mode, show(common.pending_index_write(home)), show(common.pending_dist_swap(home))]))
+with state.locked_home(home, recover=False) as mode:
+    print(json.dumps([mode, show(state.pending_index_write(home)), show(state.pending_dist_swap(home))]))
 """
 
     def inspect(self):
@@ -332,17 +332,17 @@ def copy(src, dst, **kw):
         os._exit(23)
     return result
 def stop(self, **kw):
-    if self.name == common.TRANSACTION_MARKER:
+    if self.name == state.TRANSACTION_MARKER:
         os._exit(23)
     return unlink(self, **kw)
 shutil.copyfile, Path.unlink = copy, stop
-common.write_generated_pair(home, {{"index.yaml": "sources: []\\n", "routes.yaml": "skills: []\\n"}})
+state.write_generated_pair(home, {{"index.yaml": "sources: []\\n", "routes.yaml": "skills: []\\n"}})
 """)
                 self.assertEqual(r.code, 23, r.err)
                 _, index, swap = self.inspect()
                 self.assertEqual((index[0], swap), (state, None))
                 self.assertEqual(sorted(index[1]), [str(self.home / name) for name in self.leftovers()])
-                self.py("common.read_generated(home, ('index.yaml',))")
+                self.py("state.read_generated(home, ('index.yaml',))")
                 self.assertEqual(self.leftovers(), [])
 
     def test_broken_marker(self):
@@ -356,17 +356,17 @@ common.write_generated_pair(home, {{"index.yaml": "sources: []\\n", "routes.yaml
 
     def test_registry_can_be_read_without_recovery(self):
         self.assertEqual(self.py("""
-with common.locked_home(home, recover=False):
-    print(json.dumps([r["id"] for _, r in common.load_registry(home, recover=False).routes]))
+with state.locked_home(home, recover=False):
+    print(json.dumps([r["id"] for _, r in registry.load_registry(home, recover=False).routes]))
 """), ["a/b/s0"])
 
     def test_recovering_call_inside_inspection_is_an_error(self):
         self.interrupt_swap(2)
         before = snapshot(self.home)
-        for call in ("common.home_mode(home)", "common.load_registry(home)", "common.read_generated(home, ('index.yaml',))",
-                     "common.swap_dist(home, write_gen(3))"):
+        for call in ("state.home_mode(home)", "registry.load_registry(home)", "state.read_generated(home, ('index.yaml',))",
+                     "state.swap_dist(home, write_gen(3))"):
             with self.subTest(call):
-                r = self.run_code(f"with common.locked_home(home, recover=False):\n    {call}\n")
+                r = self.run_code(f"with state.locked_home(home, recover=False):\n    {call}\n")
                 self.assertIn("RuntimeError", r.err)
         self.assertEqual(snapshot(self.home).keys(), before.keys())
 
@@ -381,7 +381,7 @@ def rename(src, dst):
         print("between", flush=True)
         time.sleep(0.5)
 os.rename = rename
-common.swap_dist(home, write_gen(1))
+state.swap_dist(home, write_gen(1))
 """)
         self.assertEqual(swapper.stdout.readline(), "between\n")
         self.assertEqual(self.py(self.INSPECT), ["user", None, None])
@@ -394,12 +394,12 @@ class ConcurrentTest(SwapCase):
 count, bad = 0, []
 print("ready", flush=True)
 while not Path({stop!r}).exists():
-    if common.home_mode(home) != "user":
+    if state.home_mode(home) != "user":
         bad.append("author")
     got = seen()
     if got != whole(got[1]):
         bad.append(got)
-    with common.locked_home(home) as mode:
+    with state.locked_home(home) as mode:
         folder = home / ".distributed"
         texts = [yaml.safe_load((folder / n).read_text()) for n in ("source.yaml", "meta.yaml")]
         if mode != "user" or texts[0]["commit"] != str(texts[1]["gen"]):
@@ -425,7 +425,7 @@ print(json.dumps([count, bad]))
     def test_readers_see_old_or_new_copy(self):
         stop = self.tmp / "stop"
         readers = self.readers(stop)
-        swapper = self.spawn("for gen in range(1, 60):\n    common.swap_dist(home, write_gen(gen))\n")
+        swapper = self.spawn("for gen in range(1, 60):\n    state.swap_dist(home, write_gen(gen))\n")
         _, err = swapper.communicate(timeout=60)
         stop.touch()
         self.assertEqual(swapper.returncode, 0, err)
@@ -436,17 +436,17 @@ print(json.dumps([count, bad]))
     def test_whole_registry_is_read_under_one_lock(self):
         """index와 routes를 읽은 뒤 meta를 읽기 전에 교체를 시작해도 세 파일의 세대가 같다."""
         reader = self.spawn("""
-original = common.read_generated
+original = registry.read_generated
 def slow(*args, **kwargs):
     data = original(*args, **kwargs)
     print("read", flush=True)
     time.sleep(0.3)
     return data
-common.read_generated = slow
+registry.read_generated = slow
 print(json.dumps(seen() == whole(0)))
 """)
         self.assertEqual(reader.stdout.readline(), "read\n")
-        self.py("common.swap_dist(home, write_gen(1))")
+        self.py("state.swap_dist(home, write_gen(1))")
         out, err = reader.communicate(timeout=10)
         self.assertEqual(out.splitlines()[-1], "true", err)
 
@@ -456,7 +456,7 @@ print(json.dumps(seen() == whole(0)))
         rng = random.Random(7)
         for n in range(6):
             swapper = self.spawn(f"print('go', flush=True)\ngen = {n * 100000 + 1}\n"
-                                 "while True:\n    common.swap_dist(home, write_gen(gen)); gen += 1\n")
+                                 "while True:\n    state.swap_dist(home, write_gen(gen)); gen += 1\n")
             self.assertEqual(swapper.stdout.readline(), "go\n")
             time.sleep(rng.uniform(0.01, 0.12))
             swapper.send_signal(signal.SIGKILL)

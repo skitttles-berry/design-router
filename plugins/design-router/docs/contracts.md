@@ -305,7 +305,7 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`나 `--check`이면 JSON 하나만 낸다.
 - 생성 파일 머리말은 실행 경로를 적지 않는다. 같은 입력이면 설치 위치와 관계없이 바이트가 같다.
 - 두 생성 파일의 내용, 기존 파일 사본과 복구 기록을 데이터 폴더 안 임시 폴더에 준비한다. sync와 지원 reader는 데이터 폴더의 디렉터리 잠금을 공유한다. 쓰기 오류나 프로세스 종료가 기록 도중 발생하면 다음 지원 reader가 기존 파일 쌍을 복원한 뒤 반환한다. 동시에 시작한 지원 reader는 잠금이 풀릴 때까지 기다린다. 완료 기록이 남아 있으면 새 파일 쌍을 유지하고 임시 자료를 정리한다. 기존 출력 파일의 심볼릭 링크와 권한은 유지한다.
-- 지원 reader는 `common.py`의 `read_generated()`를 사용한다. `common.load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_home.py`가 같은 잠금 안에서 디렉터리 전체를 교체하므로 reader는 한 사본의 두 파일을 읽는다.
+- 지원 reader는 `data_folder_state.py`의 `read_generated()`를 사용한다. `registry.py`의 `load_registry()`를 쓰는 `find_skills.py`와 `data_home.py`, `sync.py --report`, `registry_status.py`가 해당한다. 개별 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed`는 `data_folder_state.py`가 같은 잠금 안에서 디렉터리 전체를 교체하므로 reader는 한 사본의 두 파일을 읽는다. 전체 최신화 절차와 사용자 목록 정리는 `distribution.py`가 맡는다.
 - 종료 코드는 아래 표와 같다. 데이터 문제는 `warn:`으로 알리고 0을 유지한다. 실패하면 stderr에 `error:`로 시작하는 원인 한 줄을 낸다. `--keep-going`의 fetch 실패와 검사에 걸린 경우가 아니면 실패를 삼키고 이전 clone으로 계속하지 않는다.
 
 | 코드 | 뜻 |

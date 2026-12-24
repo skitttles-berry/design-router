@@ -320,8 +320,8 @@ class SwapStatusTest(UserHomeCase):
         swap = f"""
 import shutil
 from pathlib import Path
-import common
-common.swap_dist(Path({str(self.home)!r}), lambda dest: shutil.copytree({str(self.tmp / "next")!r}, dest))
+import data_folder_state as state
+state.swap_dist(Path({str(self.home)!r}), lambda dest: shutil.copytree({str(self.tmp / "next")!r}, dest))
 """
         r = run_module(REGISTRY_STATUS.parent, f"""
 import json, os, subprocess, sys

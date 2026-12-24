@@ -115,14 +115,14 @@ class DoctorTest(DataHomeCase):
                 self.home.chmod(0o755)
 
     def interrupt(self, code):
-        r = run_module(SCRIPTS, f"import common, os, shutil\nfrom pathlib import Path\nhome = Path({str(self.home)!r})\n{code}",
+        r = run_module(SCRIPTS, f"import data_folder_state as state, os, shutil\nfrom pathlib import Path\nhome = Path({str(self.home)!r})\n{code}",
                        env=self.env)
         self.assertEqual(r.code, 23, r.err)
 
     def test_interrupted_index_write(self):
         self.interrupt("""
 shutil.copyfile = lambda src, dst, original=shutil.copyfile: os._exit(23) if Path(dst).parent == home else original(src, dst)
-common.write_generated_pair(home, {"index.yaml": "a: 1\\n", "routes.yaml": "a: 1\\n"})
+state.write_generated_pair(home, {"index.yaml": "a: 1\\n", "routes.yaml": "a: 1\\n"})
 """)
         self.expect(self.doctor("--offline"), pending_index_write="warn", lists="skipped", format_version="skipped")
         (self.home / ".tmp-sync-transaction").write_text("garbage", encoding="utf-8")
@@ -141,7 +141,7 @@ def rename(src, dst):
     original(src, dst)
     os._exit(23)
 os.rename = rename
-common.swap_dist(home, lambda new: new.mkdir())
+state.swap_dist(home, lambda new: new.mkdir())
 """)
         env = {k: v for k, v in self.env.items() if k != "DESIGN_ROUTER_DIST"}
         self.expect(self.doctor(env=env), dist_swap="warn", lists="skipped", format_version="skipped", dist_remote="warn")

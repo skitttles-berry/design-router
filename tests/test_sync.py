@@ -741,7 +741,7 @@ class SyncUserModeTest(ScriptTestCase):
         swapper = subprocess.Popen([sys.executable, "-B", "-c", f"""
 import os, shutil, time
 from pathlib import Path
-import common
+import data_folder_state as state
 home, original, calls = Path({str(home)!r}), os.rename, []
 def rename(src, dst):
     original(src, dst)
@@ -750,7 +750,7 @@ def rename(src, dst):
         print("between", flush=True)
         time.sleep(3)
 os.rename = rename
-common.swap_dist(home, lambda dest: shutil.copytree(home / ".distributed", dest))
+state.swap_dist(home, lambda dest: shutil.copytree(home / ".distributed", dest))
 """], env={**self.env, "PYTHONPATH": str(PLUGIN / "scripts")}, cwd=tempfile.gettempdir(), stdout=subprocess.PIPE, text=True)
         self.addCleanup(swapper.communicate)
         self.assertEqual(swapper.stdout.readline(), "between\n")

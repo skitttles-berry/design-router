@@ -27,7 +27,8 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import ListError, Registry, drop_disabled, id_key, load_registry, resolve_home  # noqa: E402
+from common import id_key, resolve_home  # noqa: E402
+from registry import ListError, Registry, drop_disabled, load_registry  # noqa: E402
 
 DEFAULT_LIMIT = 30
 OUTSIDE_LIMIT = 10  # 그룹 밖 후보의 최대 표시 건수(조정값)
