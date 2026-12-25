@@ -15,6 +15,8 @@
 - frontmatter `name`을 스킬 이름으로 쓸 수 있는지 보는 `is_usable_name()`. 안내는 부르는 스크립트가 낸다.
 - include, exclude로 SKILL.md를 고르는 `select_skill_files()`와 그 경고 문구 (sync.py와 inspect_clone.py가 함께 쓴다)
 - 파일의 실제 경로가 clone 안인지 보는 `is_file_in()`. sync.py가 clone의 파일을 읽기 전에 쓴다.
+- 데이터 폴더 경로와 clone의 git 메타데이터가 링크나 common dir을 통해 외부로 나가는지 확인하는 `is_safe_path()`, `is_safe_git_dir()`, `is_safe_clone_path()`.
+- Git 진단 문구의 URL 값을 가리는 `redact_url_credentials()`, 단독 URL 표기를 가리는 `redact_url()`, YAML 오류 값 노출을 막는 `yaml_error_summary()`, 원문 바이트를 보존하는 `git_bytes()`, 하위 명령 판별 `git_operation()`, clone Git hook을 끄는 `NO_GIT_HOOKS`, 저장소 경로 환경 변수를 제거하는 `GIT_PATH_ENV`와 `git_environment()`.
 - 저장소 주소 비교 `same_address()` (끝의 `/`와 `.git`만 빼고 비교)
 - git 실행 `git()`, `git_ok()`. 시간 제한(`timeout`)을 주면 초과할 때 git과 그 자식 프로세스를 모두 끝내고 `GitTimeout`(`git_ok()`는 거짓)으로 알린다. 기본은 제한 없음이다.
 - 검사한 커밋을 작업 트리에 푸는 `unpack()`과, 저장소의 속성 파일을 무시하게 하는 `ignore_attributes()`
@@ -25,7 +27,7 @@
 
 `distribution.py`가 하는 일: 배포 목록을 처음 받을 때 쓰는 `dist_url()`, `download_dist()`, `write_dist()`, `run_sync()`와 전체 `refresh-dist` 절차, 갱신 실패 기록, 사용자 목록 정리와 커밋을 맡는다. `data_home.py`는 명령행과 설정을 처리하고 이 모듈의 갱신 함수를 호출한다.
 
-`meta_rules.py`가 하는 일: source id의 규칙 `is_source_id()`와 `meta.yaml` 전체 검증 `meta_problem()`. 처음 찾은 문제의 문구를 돌려주며 파일을 읽거나 쓰지 않는다. 종료는 부르는 스크립트가 정한다. 다른 공용 모듈을 import하지 않는다.
+`meta_rules.py`가 하는 일: source id의 규칙 `is_source_id()`, URL 인증 정보 검사 `has_url_credentials()`, `meta.yaml` 전체 검증 `meta_problem()`. 처음 찾은 문제의 문구를 돌려주며 파일을 읽거나 쓰지 않는다. 종료는 부르는 스크립트가 정한다. 다른 공용 모듈을 import하지 않는다.
 
 `overrides.py`가 하는 일: `overrides.yaml` 원문의 해석과 형식 확인 `parse_overrides()`, 적힌 id를 등록 목록에 맞추어 source, 스킬, 없는 id로 나누는 `resolve_overrides()`. 파일을 읽거나 쓰지 않는다.
 
@@ -35,7 +37,7 @@
 
 `doctor.py`가 하는 일: `data_home.py doctor`가 쓰는 점검 `run_checks()`와 커밋 서명 설정 확인 `signing_on()`. 데이터 폴더를 바꾸지 않는다.
 
-`skill_scan.py`가 하는 일: clone의 커밋 하나를 git 객체로 읽어 악성 신호를 찾는 `scan_commit()`. 규칙, 단계(`STOP`, `REVIEW`), 출력 형식을 모두 여기에 둔다. `sync.py`와 `scan_clone.py`가 쓴다. clone을 바꾸지 않고 네트워크를 쓰지 않는다. 적용할지는 부르는 쪽이 정한다.
+`skill_scan.py`가 하는 일: clone의 커밋 하나를 git 객체로 읽어 악성 신호를 찾는 `scan_commit()`. 규칙, 단계(`STOP`, `REVIEW`), 출력 형식을 모두 여기에 둔다. `sync.py`와 `scan_clone.py`가 쓴다. Git 하위 프로세스도 `common.git_environment()`을 거친다. clone을 바꾸지 않고 네트워크를 쓰지 않는다. 적용할지는 부르는 쪽이 정한다.
 
 `sync.py`가 하는 일:
 - 데이터 폴더 결정 (`--home`, `DESIGN_ROUTER_HOME`, `~/.design-router` 순서, 링크를 따라감)
@@ -117,6 +119,7 @@
 
 sync.py를 바꾼 뒤 확인할 사항:
 - 작성자 데이터 폴더에서 `uv run <플러그인>/scripts/sync.py --offline --home <작성자 데이터 폴더>`의 종료 코드가 0이고, 연속 2회 실행 결과의 해시가 같다.
+- source clone 경로나 git 메타데이터가 안전하지 않으면 sync와 ensure는 clone을 사용하지 않는다. `.git/commondir`를 거부하고 작업 트리를 바꾸는 Git 호출은 clone 경로를 명시한다. 임시 사용자 목록 정리에서 만든 링크는 지정된 원본 폴더 안의 같은 안전한 clone으로 연결된 경우에만 허용한다.
 - 수치를 직전 커밋의 생성 파일과 비교한다: 총 스킬 수, manual 수, impeccable 하위 명령 수(2026-12-05 기준 index 24, routes 23), `see_also`가 있는 스킬 수와 가리킴 수(2026-12-13 기준 122개, 165건).
 - `sources: []`인 meta.yaml로 실행하면 종료 코드 0과 source 없는 인덱스 두 개가 나온다.
 - 부분 최신화를 바꿀 때는 `tests/test_sync_report.py`에서 지정하지 않은 source의 clone과 인덱스가 그대로인지, `--keep-going`의 종료 코드와 `failed_sources`, 두 옵션이 없을 때 첫 실패에서 끝나는지를 확인한다.
@@ -142,6 +145,9 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 배포 원본에 새 커밋이 생기면 `refresh-dist`가 사본을 바꾸고 커밋하며, 사용자 목록의 중복 항목을 뺀다. `--if-stale`은 24시간 안에서는 아무것도 하지 않고, 실패한 뒤 1시간 안에는 원격을 확인하지 않는다.
 - `refresh-dist`를 되풀이하는 동안 실행한 다른 명령이 작성자 모드로 판정하지 않고, 사용자 목록 정리를 단계마다 중단해도 다음 sync나 `refresh-dist`가 맞춘다.
 - `ensure`가 스킬 폴더만 기록된 커밋으로 받는다(받은 폴더 크기와 HEAD 확인). SKILL.md가 링크나 코드 표기로 가리키는 폴더 밖 파일은 함께 받고 `followed`에 적으며, 폴더와 저장소 밖 경로는 따르지 않는다. 받을 수 없는 커밋이면 `commit_unavailable`로 건너뛴다. 끈 스킬은 `disabled`로 건너뛴다.
+- `ensure`가 안전하지 않은 clone 또는 git 메타데이터 경로를 `unsafe_path`로 건너뛰고, sync와 `scan_clone.py --unpack`이 외부 파일을 수정하지 않는지 확인한다. `.git/commondir`은 거부하고 `core.worktree`, `GIT_DIR`, `GIT_INDEX_FILE`가 있어도 작업 대상이 clone에 고정되는지 시험한다. clone Git hook은 실행하지 않는다.
+- `refresh-dist`가 데이터 폴더 자체의 저장소만 커밋하고, 저장소가 없을 때 상위 저장소의 index와 이력을 바꾸지 않는지 확인한다.
+- `setup`과 `refresh-dist`가 목록 파일 세 개만 지연 수신하고, UTF-8이 아닌 목록 파일에는 traceback 없이 종료 코드 5를 내는지 확인한다.
 - `doctor`를 정상, 기록 중단, 교체 중단, 손상, 빈 폴더, 없는 폴더에서 실행해도 데이터 폴더의 항목, 내용, 수정 시각이 같다.
 - 형식 version이 다르면 종료 코드 5다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록하며 그 밖에는 바뀐 것이 없다.
 

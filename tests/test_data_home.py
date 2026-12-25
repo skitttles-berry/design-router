@@ -181,6 +181,70 @@ sys.exit(data_home.main())
         self.assertEqual(r.code, 4)
         self.assertEqual(list(parent.iterdir()), [])
 
+
+    def test_setup_rejects_credentials_without_persisting_them(self):
+        parent = self.tmp / "parent"
+        parent.mkdir()
+        secret = "design-router-test-secret"
+        url = f"https://user:{secret}@example.invalid/design-router.git"
+        env = dict(self.env, DESIGN_ROUTER_DIST=url)
+        r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json", env=env)
+        self.assertEqual(r.code, 4)
+        self.assertNotIn(secret, r.out + r.err)
+        self.assertIn("Git credential helper", r.err)
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_doctor_rejects_credentials_without_querying_remote(self):
+        secret = "design-router-test-secret"
+        url = f"https://user:{secret}@example.invalid/design-router.git"
+        env = dict(self.env, DESIGN_ROUTER_DIST=url)
+        r = self.run_script(DATA_HOME, "doctor", "--home", self.tmp / "missing", "--json", env=env)
+        self.assertEqual(r.code, 1, r.err)
+        self.assertNotIn(secret, r.out + r.err)
+        remote = next(check for check in r.json()["checks"] if check["name"] == "dist_remote")
+        self.assertEqual(remote["status"], "fail")
+        self.assertIn("Git credential helper", remote["detail"])
+
+    def test_distribution_operations_reject_url_credentials_before_io(self):
+        workdir = self.tmp / "download"
+        workdir.mkdir()
+        dest = self.tmp / "dist"
+        secret = "design-router-test-secret"
+        urls = [f"https://user:{secret}@example.invalid/design-router.git",
+                f"https://example.invalid/design-router.git?token={secret}",
+                f"user:{secret}@example.invalid:design-router.git",
+                f"git@example.invalid:design-router.git?token={secret}"]
+        code = f"""
+import json
+from pathlib import Path
+import distribution
+from distribution import Fail
+distribution.git = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("git was called"))
+workdir = Path({str(workdir)!r})
+dest = Path({str(dest)!r})
+urls = {urls!r}
+errors = []
+for url in urls:
+    for operation in (
+        lambda: distribution.latest_commit(url),
+        lambda: distribution.download_dist(url, workdir),
+        lambda: distribution.write_dist(dest, url, "a" * 40, {{}}),
+    ):
+        try:
+            operation()
+        except Fail as error:
+            errors.append(str(error))
+print(json.dumps({{"errors": errors, "workdir": list(workdir.iterdir()), "dest_exists": dest.exists()}}))
+"""
+        r = run_module(SCRIPTS, code, env=self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        result = r.json()
+        self.assertEqual(len(result["errors"]), 12)
+        self.assertTrue(all("Git credential helper" in error for error in result["errors"]))
+        self.assertNotIn(secret, r.out + r.err)
+        self.assertEqual(result["workdir"], [])
+        self.assertFalse(result["dest_exists"])
+
     def test_wrong_version_fails_cleanly(self):
         d = self.own_dist()
         parent = self.tmp / "parent"
@@ -192,6 +256,52 @@ sys.exit(data_home.main())
                 self.assertEqual(r.code, 5, r.err)
                 self.assertNotIn("Traceback", r.err)
                 self.assertEqual(list(parent.iterdir()), [])
+
+    def test_invalid_utf8_dist_fails_cleanly(self):
+        d = self.own_dist()
+        parent = self.tmp / "parent-invalid-utf8"
+        parent.mkdir()
+        commit_files(d.path, {"repo/index.yaml": b"\xff\n"}, self.env)
+        r = self.run_script(DATA_HOME, "setup", "--home", parent / "home", "--json")
+        self.assertEqual(r.code, 5, r.err)
+        self.assertIn("UTF-8", r.err)
+        self.assertNotIn("Traceback", r.err)
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_download_dist_fetches_only_needed_blobs(self):
+        d = self.own_dist()
+        commit = commit_files(d.path, {"unused.bin": b"x" * 1_000_000}, self.env)
+        large_oid = git(d.path, "hash-object", "unused.bin", env=self.env)
+        workdir = self.tmp / "partial-download"
+        workdir.mkdir()
+        code = f"""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from distribution import download_dist
+workdir = Path({str(workdir)!r})
+url = {d.path.as_uri()!r}
+large_oid = {large_oid!r}
+original_rmtree = shutil.rmtree
+shutil.rmtree = lambda *args, **kwargs: None
+try:
+    commit, texts = download_dist(url, workdir)
+finally:
+    shutil.rmtree = original_rmtree
+repo = next(workdir.glob(".tmp-fetch-*/repo"))
+packs = "\\n".join(subprocess.check_output(["git", "verify-pack", "-v", str(idx)],
+    cwd=repo, text=True) for idx in (repo / "objects" / "pack").glob("*.idx"))
+print(json.dumps({{"commit": commit, "texts": texts, "large_blob": large_oid in packs}}))
+original_rmtree(next(workdir.glob(".tmp-fetch-*")), ignore_errors=True)
+"""
+        r = run_module(PLUGIN / "scripts", code, env=self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        result = r.json()
+        self.assertEqual(result["commit"], commit)
+        self.assertFalse(result["large_blob"])
+        for name in LIST_FILES:
+            self.assertEqual(result["texts"][name].encode(), d.show(commit, name))
 
     def test_home_from_env(self):
         target = self.tmp / "envhome"
@@ -317,7 +427,7 @@ class RefreshTest(DataHomeCase):
         r = self.dh("refresh-dist")
         self.assertEqual(r.code, 0, r.err)
         data = r.json()
-        self.assertEqual((data["removed_local"], data["local_skipped"]), (["dist/dup"], False))
+        self.assertEqual((data["removed_local"], data["local_skipped"]), (["dist/dup"], False), (data, r.err))
         text = (self.home / "meta.yaml").read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# 사용자 목록 머리 주석\n"), text)
         self.assertIn("sources:\n" + keep, text)
@@ -400,6 +510,47 @@ class RefreshTest(DataHomeCase):
 
 
 class EnsureTest(DataHomeCase):
+    def test_partial_clone_does_not_run_checkout_hooks(self):
+        repo = self.tmp / "hook-repo"
+        old = init_repo(repo, {"file.md": "old\n"}, self.env)
+        commit_files(repo, {"file.md": "new\n"}, self.env)
+        commit = git(repo, "rev-parse", "HEAD", env=self.env)
+        git(repo, "checkout", "-q", old, env=self.env)
+        marker = self.tmp / "hook-ran"
+        hook = repo / ".git" / "hooks" / "post-checkout"
+        target = self.tmp / "external-post-checkout"
+        target.write_text(f"#!/bin/sh\n: > '{marker}'\n", encoding="utf-8")
+        target.chmod(0o755)
+        hook.symlink_to(target)
+        code = f"""
+from pathlib import Path
+from partial_clone import fetching_git
+fetching_git("checkout", "-q", "--detach", {commit!r}, cwd=Path({str(repo)!r}))
+"""
+        result = run_module(SCRIPTS, code, env=self.env)
+        self.assertEqual((result.code, marker.exists()), (0, False), result.err)
+
+    def test_partial_clone_ignores_git_dir_environment(self):
+        repo = self.tmp / "repo"
+        old = init_repo(repo, {"file.md": "old\n"}, self.env)
+        commit_files(repo, {"file.md": "new\n"}, self.env)
+        commit = git(repo, "rev-parse", "HEAD", env=self.env)
+        git(repo, "checkout", "-q", old, env=self.env)
+        external = self.tmp / "external"
+        git(self.tmp, "clone", "-q", str(repo), str(external), env=self.env)
+        git(external, "checkout", "-q", old, env=self.env)
+        env = dict(self.env, GIT_DIR=str(external / ".git"))
+        code = f"""
+from pathlib import Path
+from partial_clone import fetching_git
+fetching_git("checkout", "-q", "--detach", {commit!r}, cwd=Path({str(repo)!r}))
+"""
+        result = run_module(SCRIPTS, code, env=env)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertEqual(git(repo, "rev-parse", "HEAD", env=self.env), commit)
+        self.assertEqual(git(external, "rev-parse", "HEAD", env=self.env), old)
+        self.assertEqual((repo / "file.md").read_text(encoding="utf-8"), "new\n")
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -421,6 +572,20 @@ class EnsureTest(DataHomeCase):
         self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), self.recorded)
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_ensure_rejects_unsafe_distributed_source_url_before_clone(self):
+        secret = "unit-malformed-secret"
+        meta_path = self.home / ".distributed" / "meta.yaml"
+        meta = load_yaml(meta_path)
+        meta["sources"][0]["url"] = f"https://[::1/repo.git?access_token={secret}"
+        write_yaml(meta_path, meta)
+
+        r = self.dh("ensure", "acme/kit/foo")
+
+        self.assertEqual(r.code, 1, r.err)
+        self.assertEqual(r.json()["skipped"], [{"id": "acme/kit/foo", "reason": "unsafe_url"}])
+        self.assertNotIn(secret, r.out + r.err)
+        self.assertFalse((self.home / "acme" / "kit").exists())
 
     def test_content_is_what_the_author_scanned(self):
         """저장소의 속성 파일이 내용을 바꾸지 못하고, 커밋 id를 이름으로 쓴 브랜치 대신 기록된 커밋을 푼다."""
@@ -629,6 +794,65 @@ class EnsureTest(DataHomeCase):
         r = self.dh("ensure", "acme/kit/foo")
         self.assertEqual((r.code, len(r.json()["skipped"])), (1, 1), r.err)
         self.assertEqual(snapshot(self.home / ".git"), before)
+
+    def test_ensure_does_not_modify_clone_through_parent_symlink(self):
+        victim = self.tmp / "outside" / "kit"
+        init_repo(victim, {"skills/foo/SKILL.md": skill_md("foo", "Foo.")}, self.env)
+        skill = victim / "skills" / "foo" / "SKILL.md"
+        skill.write_text("uncommitted user content\n", encoding="utf-8")
+        head = git(victim, "rev-parse", "HEAD", env=self.env)
+        status = git(victim, "status", "--porcelain", env=self.env)
+        config = (victim / ".git" / "config").read_bytes()
+        (self.home / "acme").symlink_to(victim.parent, target_is_directory=True)
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 1, r.err)
+        self.assertEqual(r.json()["skipped"], [{"id": "acme/kit/foo", "reason": "unsafe_path"}])
+        self.assertIn("안전하지 않습니다", r.err)
+        self.assertEqual((skill.read_text(encoding="utf-8"), git(victim, "rev-parse", "HEAD", env=self.env),
+                          git(victim, "status", "--porcelain", env=self.env),
+                          (victim / ".git" / "config").read_bytes()),
+                         ("uncommitted user content\n", head, status, config))
+
+    def test_ensure_rejects_git_index_symlink(self):
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 0, r.err)
+        index = self.home / "acme" / "kit" / ".git" / "index"
+        index.unlink()
+        outside = self.tmp / "index"
+        outside.write_text("keep", encoding="utf-8")
+        index.symlink_to(outside)
+        mtime = outside.stat().st_mtime_ns
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 1, r.err)
+        self.assertEqual(r.json()["skipped"], [{"id": "acme/kit/foo", "reason": "unsafe_path"}])
+        self.assertEqual((outside.read_text(encoding="utf-8"), outside.stat().st_mtime_ns), ("keep", mtime))
+
+    def test_ensure_rejects_external_common_git_directory(self):
+        outside = self.tmp / "outside-git-dir"
+        init_repo(outside, KIT, self.env)
+        config = (outside / ".git" / "config").read_bytes()
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        clone = self.home / "acme" / "kit"
+        (clone / ".git" / "commondir").write_text(str(outside / ".git"), encoding="utf-8")
+        r = self.dh("ensure", "acme/kit/foo")
+        self.assertEqual(r.code, 1, r.err)
+        self.assertEqual(r.json()["skipped"], [{"id": "acme/kit/foo", "reason": "unsafe_path"}])
+        self.assertEqual((outside / ".git" / "config").read_bytes(), config)
+
+    def test_ensure_uses_the_clone_as_worktree(self):
+        self.assertEqual(self.dh("ensure", "acme/kit/foo").code, 0)
+        clone = self.home / "acme" / "kit"
+        outside = self.tmp / "outside-worktree"
+        external = outside / "skills" / "bar" / "SKILL.md"
+        external.parent.mkdir(parents=True)
+        external.write_text("outside user content\n", encoding="utf-8")
+        git(clone, "config", "core.worktree", str(outside), env=self.env)
+        r = self.dh("ensure", "acme/kit/bar")
+        self.assertEqual((r.code, r.json()["skipped"]), (0, []), r.err)
+        self.assertEqual((clone / "skills" / "bar" / "SKILL.md").read_text(encoding="utf-8"), skill_md("bar", "Bar skill.", body=(
+            "Read [ref](../foo/ref.md) and `../../shared/x.md`.\n"
+            "Not followed: `../`, `../foo/`, `../../../outside.md`, [gone](../missing/none.md#part).\n")))
+        self.assertEqual(external.read_text(encoding="utf-8"), "outside user content\n")
 
     def test_extra_outside_repo_is_usage_error(self):
         for value in ("acme/kit/foo=/etc", "acme/kit/foo=..", "acme/kit/foo=../up", "acme/kit/foo=a/../../b",

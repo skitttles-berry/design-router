@@ -199,6 +199,7 @@ class Dist:
         self.upstream = root / "upstream"
         self.meta = {"version": 1, "category_groups": category_groups, "sources": []}
         init_repo(self.path, {".gitignore": "/repo/*/\n"}, env)
+        git(self.path, "config", "uploadpack.allowFilter", "true", env=env)
 
     @property
     def home(self) -> Path:
@@ -208,6 +209,7 @@ class Dist:
         """upstream 저장소를 만들어 배포 목록에 넣는다(publish 전까지 커밋하지 않음). upstream HEAD를 돌려준다."""
         up = self.upstream / sid
         commit = init_repo(up, files, self.env)
+        git(up, "config", "uploadpack.allowFilter", "true", env=self.env)
         (self.home / sid).parent.mkdir(parents=True, exist_ok=True)
         git(self.root, "clone", "-q", up.as_uri(), self.home / sid, env=self.env)
         self.meta["sources"].append({"id": sid, "url": up.as_uri(), "branch": "main", **fields})

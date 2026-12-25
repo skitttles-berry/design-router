@@ -39,6 +39,12 @@
 - 라우터 절차 문서 분리(0038, 2026-12-23): 해당할 때만 쓰거나 나중 단계에서 쓰는 절차를 `using-design-skills`의 `references/` 문서 일곱 개로 옮겼다. 시작할 때 읽는 분량을 46,848자에서 37,433자로 줄였고, 상한 38,000자를 자동 테스트로 확인한다.
 - 악성 스킬 검사(0039, 2026-12-24): 추가와 최신화에서 새로 받은 커밋을 적용하기 전에 공용 모듈 `skill_scan.py`로 검사하고, 에이전트가 문맥을 읽어 판정하며, 정지 신호는 사용자가 정한다. sync에 `--check`, `--accept`, `--accept-stops`를 더했고, 기록된 커밋과 다른 커밋은 검사 없이 적용하지 않는다. `git pull`이라고 적은 요청은 최신화로 처리한다.
 - 모듈 경계 정리(0040, 2026-12-24): 데이터 폴더 잠금과 복구를 `data_folder_state.py`, 목록 병합과 설정을 `registry.py`, `refresh-dist` 전체 흐름을 `distribution.py`로 옮겼다. 저장소 내부 caller만 새 경로로 갱신하고 원자적 기록, 복구, CLI 계약을 보존한다. 전체 자동 테스트 430개와 핵심 회귀 테스트 65개를 통과했다. offline sync 두 번이 378개 스킬과 같은 경고를 출력했고 생성 파일 해시는 바뀌지 않았다.
+- 목록 배포 부분 clone(0041): 배포 목록 수신은 `blob:none`으로 시작하고 필요한 목록 세 파일만 지연 수신한다. 잘못된 UTF-8은 traceback 대신 계약된 오류 코드로 알린다.
+- Git 쓰기 경계 보강(0042, 0043, 0044): clone의 심볼릭 링크와 `.git/commondir`를 거부하고 작업 트리를 clone에 고정한다. 부모의 저장소와 index 경로 환경 변수를 제거하고 clone Git hook을 끈다. `refresh-dist`는 데이터 폴더 저장소 루트에만 지정 파일을 커밋하며 상위 저장소를 찾지 않는다.
+- clone 메타데이터 링크 검사(0045): `.git` 아래 모든 경로를 재귀 검사해 객체 저장소를 포함한 중첩 심볼릭 링크도 거부한다.
+- 추적 URL 보호(0046): `meta.yaml`과 `source.yaml`에 인증 정보를 저장하지 않으며 Git 호출 전에 거부한다. `doctor`는 환경 변수 재정의와 관계없이 저장된 배포 URL을 검사한다. URL과 YAML 오류 출력에서 userinfo, query, fragment를 가린다. 비공개 HTTP(S) 저장소는 Git credential helper를 쓴다.
+
+2026-12-26 보안 감사 검증: 전체 테스트 467개가 통과했다. 오프라인 sync 두 차례가 모두 378개 스킬과 같은 중복 경고 4건을 냈고, `repo/index.yaml`과 `repo/routes.yaml`의 해시는 시작값과 같았다. URL, YAML 오류, 잘못된 source ID와 스킬 이름 진단은 사용자 값을 그대로 출력하지 않는다. `claude plugin validate plugins/design-router`와 `claude plugin validate .`는 종료 코드 0으로 끝났다. 플러그인 디렉터리 검사에서는 라이선스 제출 거부와 아이콘, 버전 경고가 나왔다.
 
 검증 상태: 자동 테스트가 `tests/`에 있다(`uv run --with 'pyyaml>=6' python -B -m unittest discover -s tests -t .`). 추출 규칙의 경계 사례, sync 실행과 경고, 데이터 폴더 준비와 갱신, 필요 시 내려받기, 검색, 등록 현황, 문서의 절 참조, 정의 파일을 확인한다. 작성자 목록의 수치 비교는 `uv run plugins/design-router/scripts/sync.py --offline --home repo`의 종료 코드 0, 직전 커밋과 비교한 수치, 두 번 실행 결과의 해시 일치로 손으로 확인한다. managing-design-skills 스킬은 프로젝트 복사본에서 실제 저장소로 추가 승인과 거절, 중복 추가, 제거, 직접 적은 항목의 승인과 거절, 현황, 최신화를 수동으로 시험했다(2026-12-05). using-design-skills 스킬은 `find_skills.py`의 하위 명령별 출력과 종료 코드, 예시 요청 8건의 스킬 찾기, 빈 임시 프로젝트에서 실제 제작 요청(시안 3개, 선택, 최종 디자인)과 이어지는 점검 요청을 수동으로 시험했다(2026-12-06). 플러그인 구조로 옮긴 뒤의 회귀 기준은 `repo/index.yaml`, `repo/routes.yaml`의 차이가 머리말 줄뿐이고 `repo/meta.yaml`의 차이가 실행 경로 주석 한 줄뿐인 것이다. 플러그인 통합 시험은 2026-12-07에 수동으로 했다. 격리한 설정 폴더에서 두 도구의 설치, 사용자 모드 데이터 폴더의 준비, 배포 사본 갱신, 필요 시 내려받기와 실패 처리, managing-design-skills의 무료 사용 판정(제외, 등록 거부, 배포 사본 source 제거 거부), 별도 작업자의 실제 요청 처리를 확인했다.
 

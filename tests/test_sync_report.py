@@ -69,11 +69,19 @@ class SyncReportTest(ScriptTestCase):
         commit_files(self.up, {"two/SKILL.md": skill_md("two", "Two.")}, self.env)
         bad = self.tmp / "bad.json"
         bad.write_text("{}", encoding="utf-8")
-        for args, message in ((("--against", self.tmp / "none.yaml"), "비교할 인덱스를 읽을 수 없음"),
-                              (("--baseline", bad), "앞선 보고를 읽을 수 없음")):
+        secret = "unit-against-yaml-secret"
+        bad_index = self.tmp / "bad-index.yaml"
+        bad_index.write_text(f'url: "https://example.invalid/repo?token={secret}\n', encoding="utf-8")
+        cases = (
+            (("--against", self.tmp / "none.yaml"), "비교할 인덱스를 읽을 수 없음"),
+            (("--against", bad_index), "비교할 인덱스를 읽을 수 없음"),
+            (("--baseline", bad), "앞선 보고를 읽을 수 없음"),
+        )
+        for args, message in cases:
             r = self.run_script(SYNC, "--home", self.home, "--report", *args)
             self.assertEqual(r.code, 1, args)
             self.assertIn(f"error: {message}", r.err)
+            self.assertNotIn(secret, r.err)
             self.assertEqual((self.home / "index.yaml").read_bytes(), before)
 
 
@@ -129,9 +137,19 @@ class OriginTest(RefreshCase):
         self.write_meta()
         return before, commit
 
-    def warning(self, sid, origin):
-        return (f"warn: {sid}: clone 의 origin 이 meta.yaml 의 url 과 다름 ({origin}), "
+    def warning(self, sid):
+        return (f"warn: {sid}: clone 의 origin 이 meta.yaml 의 url 과 다름, "
                 "이 source 를 내려받는 실행에서 새 주소로 바꿈")
+
+    def test_origin_credentials_are_not_logged(self):
+        clone = self.home / "a" / "one"
+        secret = "secret-token"
+        git(clone, "config", "--replace-all", "remote.origin.url",
+            f"https://user:{secret}@example.invalid/private.git", env=self.env)
+        r = self.run_sync("--offline")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertNotIn(secret, r.err)
+        self.assertEqual(r.err.splitlines(), [self.warning("a/one")])
 
     def test_fetch_uses_the_new_address(self):
         _, commit = self.move()
@@ -147,7 +165,7 @@ class OriginTest(RefreshCase):
         for args in (("--offline",), ("--source", "a/one")):
             with self.subTest(args):
                 r = self.run_sync(*args)
-                self.assertEqual((r.code, r.err.splitlines()), (0, [self.warning("a/two", before)]))
+                self.assertEqual((r.code, r.err.splitlines()), (0, [self.warning("a/two")]))
                 self.assertEqual((self.origin("a/two"), self.commits()), (before, self.old))
 
     def test_trailing_slash_and_git_suffix_are_the_same_address(self):
@@ -181,7 +199,7 @@ class OriginTest(RefreshCase):
     def test_report_does_not_count_the_fixed_address_as_new(self):
         before, _ = self.move()
         data = self.run_sync("--report").json()
-        self.assertEqual((data["baseline_warnings"], data["new_warnings"]), ([self.warning("a/two", before)], []))
+        self.assertEqual((data["baseline_warnings"], data["new_warnings"]), ([self.warning("a/two")], []))
 
 
 class PartialRefreshTest(RefreshCase):

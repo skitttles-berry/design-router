@@ -31,8 +31,8 @@ source_backup=$(mktemp "${TMPDIR:-/tmp}/managing-design-skills-source-meta.XXXXX
 uv run $S/registry_status.py --parse-url "<입력>" --json
 ```
 
-- 받는 형식: `https://github.com/<owner>/<repo>`(스킴 생략, `http://`, `www.`, 끝의 `.git`과 `/` 허용), `.../tree/<branch>[/<경로>]`, `.../blob/<branch>/<경로>`, `git@github.com:<owner>/<repo>.git`, `ssh://git@github.com/<owner>/<repo>.git`, `<owner>/<repo>`. 쿼리와 프래그먼트, `issues` 같은 그 밖의 하위 경로는 떼고 저장소 주소로 읽는다.
-- 종료 코드가 1이면 GitHub 저장소 주소가 아니다. GitHub가 아닌 호스트는 지원하지 않는다고 알리고 이 입력의 처리를 중단한다. 아무것도 바꾸지 않는다.
+- 받는 형식: `https://github.com/<owner>/<repo>`(스킴 생략, `http://`, `www.`, 끝의 `.git`과 `/` 허용), `.../tree/<branch>[/<경로>]`, `.../blob/<branch>/<경로>`, `git@github.com:<owner>/<repo>.git`, `ssh://git@github.com/<owner>/<repo>.git`, `<owner>/<repo>`. 쿼리와 프래그먼트, `issues` 같은 그 밖의 하위 경로는 떼고 저장소 주소로 읽는다. 저장할 Git URL에는 userinfo, query, fragment를 넣지 않으며, SSH 이외의 URL에는 사용자 이름도 넣지 않는다. 비공개 HTTPS 저장소는 Git credential helper를 사용한다.
+- 종료 코드가 1이면 주소가 지원 형식이 아니거나 인증 정보가 URL에 들어 있다. 지원하지 않는 호스트라면 이유를 알리고, 인증 정보가 있다면 URL에서 지우고 Git credential helper를 사용하도록 안내한다. 주소 원문을 출력하지 않는다. 아무것도 바꾸지 않는다.
 - 정식 대소문자와 기본 브랜치를 GitHub에 묻는다.
   ```bash
   gh api repos/<owner>/<repo> --jq '.full_name + " " + .default_branch'
@@ -295,7 +295,7 @@ rg --color=never --no-filename -o -r '$1' '^    name: (.+)$' <home>/index.yaml |
 
 사람이 `<home>/meta.yaml`에 미리 적어 둔 source(미처리 추가)는 `url`이나 `id` 중 하나만 있어도 된다. `references/status.md`의 처리 순서에서 이 절차로 넘어온다.
 
-- `id`가 없으면 `url`을, `url`이 없으면 `id`를 2번 "입력 해석"에 넣어 나머지 값을 구한다.
+- `id`가 없으면 `url`을, `url`이 없으면 `id`를 2번 "입력 해석"에 넣어 나머지 값을 구한다. `registry_status`가 URL 인증 정보를 보고하면 원문 URL을 대화에 복사하지 않고 처리를 멈춘다. 사용자가 URL을 정리하고 인증 정보를 교체해야 한다고 안내한다.
 - 사람이 적은 필드의 값은 그대로 둔다. `url`이 정규형(`.git` 끝)과 달라도 바꾸지 않는다. 스킬은 빠진 필드만 채운다. `id`가 없으면 sync가 실패하므로 `id`는 반드시 채운다. 예외로 5번 7의 무료 사용 판정에서 걸린 스킬의 `exclude` 줄은 더한다. 사람이 흐름 목록(`[a, b]`)으로 적은 `exclude`가 있으면 기존 값을 그대로 둔 채 블록 목록으로 바꾸어 더한다.
 - 필드 순서는 다른 항목과 같게 `id, url, branch, include, exclude, category` 순으로 맞춘다. 사람이 `- url: <값>`으로 시작했다면 `- id: <id>`를 첫 줄로 넣고 그 줄을 `  url: <값>`으로 바꾼다. 값은 바꾸지 않는다.
 - 항목 위치는 사람이 적은 자리 그대로 둔다. 맨 끝으로 옮기지 않는다.

@@ -44,4 +44,4 @@ README(약 18KB)에는 설치자에게 필요한 정보와 작성자, 개발자�
 
 - 코드를 바꿀 때 README에 세부 동작을 다시 적지 않는다. README의 범위와 이미지 규칙은 `docs/standards.md`의 "README"에 있다.
 - README에서 지운 정보는 원래 있던 문서에서 찾는다. 데이터 폴더의 세부는 플러그인 `docs/contracts.md`, `docs/business-rules.md`, `docs/first-setup.md`, 시안 절차와 지시 문구는 라우터 스킬 문서와 `references/`, 작성자 모드와 직접 적은 항목의 마무리는 `docs/operations.md`, 내부 구조는 `docs/architecture.md`, 지킬 규칙은 `CLAUDE.md`, `docs/standards.md`, 플러그인 `docs/security.md`에 있다.
-- 처음 준비와 배포 목록 갱신에서 저장소의 최신 파일 전체를 받는 문제는 고치지 않고 `docs/tracking/findings.md`에 남긴다.
+- 처음 준비와 배포 목록 갱신에서 저장소의 최신 파일 전체를 받던 문제는 결정 기록 0041에서 부분 clone으로 고쳤다.

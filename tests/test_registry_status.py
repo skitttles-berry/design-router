@@ -60,6 +60,8 @@ class ParseUrlTest(ScriptTestCase):
     }
     REJECT = [
         "https://gitlab.com/o/r", "git@gitlab.com:o/r.git", "https://github.com/o", "not a url", "o/r/extra",
+        "https://unit-user:unit-secret@github.com/o/r", "https://token@github.com/o/r", "ssh://git:unit-secret@github.com/o/r.git",
+        "unit-user:unit-secret@github.com:o/r.git",
         "gitlab.com/o/r", "github.com/o", "https://github.com.evil.example/o/r", "https://notgithub.com/o/r",
         "https://evil.example/?u=https://github.com/o/r", "https://github.com/?u=o/r", "",
         # source id의 규칙이 받지 않는 이름
@@ -81,7 +83,56 @@ class ParseUrlTest(ScriptTestCase):
                 r = self.run_script(REGISTRY_STATUS, "--parse-url", text)
                 self.assertEqual(r.code, 1)
                 self.assertEqual(r.out, "")
+                self.assertNotIn("unit-secret", r.err)
                 self.assertRegex(r.err, r"\Aerror: [^\n]*\n\Z")
+
+    def test_status_redacts_credential_url(self):
+        home = self.tmp / "credential-url"
+        make_home(home, {"version": 1, "sources": []}, {}, self.env)
+        self.assertEqual(sync(home, self.env).code, 0)
+        direct = source("a/b")
+        direct["url"] = "https://unit-user:unit-secret@github.com/a/b.git"
+        query = source("c/d")
+        query["url"] = "https://github.com/c/d?access_token=unit-query-secret"
+        fragment = source("e/f")
+        fragment["url"] = "https://github.com/e/f#unit-fragment-secret"
+        scp = source("g/h")
+        scp["url"] = "unit-user:unit-scp-secret@github.com:g/h.git"
+        malformed = source("i/j")
+        malformed["url"] = "https://[::1/repo.git?access_token=unit-malformed-secret"
+        schemeless = source("k/l")
+        schemeless["url"] = "github.com/k/l?access_token=unit-schemeless-secret"
+        bad_userinfo = source("m/n")
+        bad_userinfo["url"] = "git:unit-userinfo-secret@github.com/m/n"
+        newline_userinfo = source("p/q")
+        newline_userinfo["url"] = "http://user:unit-status-linebreak-secret\n@127.0.0.1:1/repo.git"
+        newline_query = source("r/s")
+        newline_query["url"] = "https://github.com/r/s?token=unit-status-query-first\nunit-status-query-second"
+        newline_fragment = source("t/u")
+        newline_fragment["url"] = "https://github.com/t/u#unit-status-fragment-first\nunit-status-fragment-second"
+        query_only = source("v/w")
+        query_only["url"] = "?token=unit-status-query-only-secret"
+        scheme_relative = source("x/y")
+        scheme_relative["url"] = "//github.com/x/y?token=unit-status-relative-secret"
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [direct, query, fragment, scp, malformed, schemeless,
+                                                                      bad_userinfo, newline_userinfo, newline_query,
+                                                                      newline_fragment, query_only, scheme_relative]})
+        secrets = ("unit-secret", "unit-query-secret", "unit-fragment-secret", "unit-scp-secret",
+                   "unit-malformed-secret", "unit-schemeless-secret", "unit-userinfo-secret", "unit-status-linebreak-secret",
+                   "unit-status-query-first", "unit-status-query-second", "unit-status-fragment-first",
+                   "unit-status-fragment-second", "unit-status-query-only-secret", "unit-status-relative-secret")
+        r = self.run_script(REGISTRY_STATUS, "--home", home, "--json")
+        self.assertEqual(r.code, 0, r.err)
+        for secret in secrets:
+            self.assertNotIn(secret, r.out + r.err)
+        self.assertIn("<redacted>@github.com/a/b.git", r.out)
+        self.assertIn("https://github.com/c/d?<redacted>", r.out)
+        self.assertIn("https://github.com/e/f#<redacted>", r.out)
+        self.assertIn("<redacted>@github.com:g/h.git", r.out)
+        self.assertIn("URL에 사용자 이름", r.out)
+        human = self.run_script(REGISTRY_STATUS, "--home", home)
+        for secret in secrets:
+            self.assertNotIn(secret, human.out + human.err)
 
     def test_human_output(self):
         r = self.run_script(REGISTRY_STATUS, "--parse-url", "https://github.com/o/r/tree/dev")

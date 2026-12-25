@@ -13,7 +13,7 @@ KIT = {"skills/a/SKILL.md": skill_md("a", "A skill.")}
 OLD = "old\n"
 
 
-def source(sid: str = "acme/kit", url: str = "unused", **fields) -> dict:
+def source(sid: str = "acme/kit", url: object = "unused", **fields) -> dict:
     return {"id": sid, "url": url, "include": ["skills/*/SKILL.md"], **fields}
 
 
@@ -355,6 +355,85 @@ sync.main()
         self.assertEqual(git(outer, "remote", "get-url", "origin", env=self.env), upstream.as_uri())
         self.assertFalse((outer / ".git" / "FETCH_HEAD").exists())
 
+    def test_source_clone_symlink_is_not_modified(self):
+        victim = self.tmp / "victim"
+        init_repo(victim, KIT, self.env)
+        skill = victim / "skills" / "a" / "SKILL.md"
+        skill.write_text("uncommitted user content\n", encoding="utf-8")
+        head = git(victim, "rev-parse", "HEAD", env=self.env)
+        status = git(victim, "status", "--porcelain", env=self.env)
+        config = (victim / ".git" / "config").read_bytes()
+        for number, args in enumerate((("--offline",), ())):
+            with self.subTest(args=args):
+                home = self.tmp / f"home-{number}"
+                write_yaml(home / "meta.yaml", {"version": 1, "sources": [source("acme/kit", victim.as_uri())]})
+                (home / "acme").mkdir()
+                (home / "acme" / "kit").symlink_to(victim, target_is_directory=True)
+                r = self.run_script(SYNC, *args, "--home", home)
+                self.assert_error(r, "안전하지 않아")
+                self.assertFalse((home / "index.yaml").exists())
+                self.assertFalse((home / "routes.yaml").exists())
+                self.assertEqual((skill.read_text(encoding="utf-8"), git(victim, "rev-parse", "HEAD", env=self.env),
+                                  git(victim, "status", "--porcelain", env=self.env),
+                                  (victim / ".git" / "config").read_bytes()),
+                                 ("uncommitted user content\n", head, status, config))
+
+    def test_git_dir_symlink_is_not_modified(self):
+        outside = self.tmp / "outside"
+        init_repo(outside, KIT, self.env)
+        config = (outside / ".git" / "config").read_bytes()
+        head = git(outside, "rev-parse", "HEAD", env=self.env)
+        home = self.tmp / "home-gitdir"
+        clone = home / "acme" / "kit"
+        init_repo(clone, KIT, self.env)
+        shutil.rmtree(clone / ".git")
+        (clone / ".git").symlink_to(outside / ".git", target_is_directory=True)
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source("acme/kit", outside.as_uri())]})
+        r = self.run_script(SYNC, "--offline", "--home", home)
+        self.assert_error(r, "안전하지 않아")
+        self.assert_no_index(home)
+        self.assertFalse((outside / ".git" / "info" / "attributes").exists())
+        self.assertEqual((git(outside, "rev-parse", "HEAD", env=self.env),
+                          git(outside, "status", "--porcelain", env=self.env),
+                          (outside / ".git" / "config").read_bytes()),
+                         (head, "", config))
+
+    def test_reflog_symlink_is_not_modified(self):
+        home = self.tmp / "home-reflog"
+        clone = home / "acme" / "kit"
+        init_repo(clone, KIT, self.env)
+        outside = self.tmp / "reflog"
+        outside.write_text("keep", encoding="utf-8")
+        log = clone / ".git" / "logs" / "HEAD"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.unlink(missing_ok=True)
+        log.symlink_to(outside)
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source("acme/kit", clone.as_uri())]})
+        r = self.run_script(SYNC, "--offline", "--home", home)
+        self.assert_error(r, "안전하지 않아")
+        self.assert_no_index(home)
+        self.assertEqual(outside.read_text(encoding="utf-8"), "keep")
+
+    def test_core_worktree_cannot_redirect_sync(self):
+        upstream = self.tmp / "upstream-worktree"
+        init_repo(upstream, KIT, self.env)
+        home = self.tmp / "home-worktree"
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source("acme/kit", upstream.as_uri())]})
+        self.assertEqual(self.run_script(SYNC, "--home", home).code, 0)
+        clone = home / "acme" / "kit"
+        outside = self.tmp / "outside-worktree"
+        external = outside / "skills" / "a" / "SKILL.md"
+        external.parent.mkdir(parents=True)
+        external.write_text("outside user content\n", encoding="utf-8")
+        commit_files(upstream, {"skills/a/SKILL.md": skill_md("a", "Updated.")}, self.env)
+        expected = git(upstream, "rev-parse", "HEAD", env=self.env)
+        git(clone, "config", "core.worktree", str(outside), env=self.env)
+        r = self.run_script(SYNC, "--home", home)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(git(clone, "rev-parse", "HEAD", env=self.env), expected)
+        self.assertEqual((clone / "skills" / "a" / "SKILL.md").read_text(encoding="utf-8"), skill_md("a", "Updated."))
+        self.assertEqual(external.read_text(encoding="utf-8"), "outside user content\n")
+
     def test_option_like_values_are_not_git_options(self):
         """-로 시작하는 url과 branch를 git이 옵션으로 읽으면 meta.yaml의 값으로 명령이 실행된다."""
         marker, upstream, home = self.tmp / "marker", self.tmp / "upstream", self.tmp / "home"
@@ -379,6 +458,7 @@ sync.main()
         item, groups = "meta.yaml 의 sources 2번째 항목의 {} 형식이 잘못됨", "meta.yaml 의 category_groups 형식이 잘못됨"
         for n, (meta, message) in enumerate((
             ({"sources": [good, source("a/b", 5)]}, item.format("url")),
+            ({"sources": [good, source("a/b", url="https://user:unit-secret@example.invalid/repo.git")]}, item.format("url")),
             ({"sources": [good, source("a/b", include=["/etc/SKILL.md"])]}, item.format("include")),
             ({"sources": [good, source("a/b", exclude=["../x/SKILL.md"])]}, item.format("exclude")),
             ({"sources": [good, source("a/b", priority="5")]}, item.format("priority")),
@@ -393,7 +473,33 @@ sync.main()
                 write_yaml(home / "meta.yaml", meta)
                 line = self.assert_error(self.run_script(SYNC, "--home", home))
                 self.assertTrue(line.startswith(f"error: {message} ({home / 'meta.yaml'})"), line)
+                self.assertNotIn("unit-secret", line)
                 self.assertEqual(sorted(p.name for p in home.iterdir()), ["meta.yaml"])
+
+    def test_invalid_yaml_error_redacts_credentials(self):
+        home = self.tmp / "malformed-meta"
+        home.mkdir()
+        secret = "unit-yaml-secret"
+        (home / "meta.yaml").write_text(
+            f'version: 1\nsources:\n  - url: "https://example.invalid/repo.git?token={secret}\n',
+            encoding="utf-8",
+        )
+
+        parsed = run_module(PLUGIN / "scripts", f"""
+from pathlib import Path
+import sync
+try:
+    sync.load_meta(Path({str(home)!r}))
+except sync.SyncError as error:
+    print(error)
+""", env=self.env)
+        self.assertEqual((parsed.code, parsed.err), (0, ""))
+        self.assertNotIn(secret, parsed.out)
+
+        result = self.run_script(SYNC, "--home", home)
+
+        self.assertEqual(result.code, 1, result.err)
+        self.assertNotIn(secret, result.out + result.err)
 
     def test_null_optional_fields_are_absent(self):
         upstream = self.tmp / "upstream"
@@ -439,7 +545,10 @@ class SyncGitMissingTest(ScriptTestCase):
         write_yaml(home / "meta.yaml", {"version": 1, "sources": [source(url=str(self.tmp / "nowhere"))]})
         bindir = self.tmp / "bin"
         bindir.mkdir()
-        (bindir / "uv").symlink_to(shutil.which("uv"))
+        uv = shutil.which("uv")
+        if not uv:
+            self.skipTest("uv가 PATH에 없음")
+        (bindir / "uv").symlink_to(uv)
         r = run_script(SYNC, "--home", home, env=dict(self.env, PATH=str(bindir)))
         self.assertEqual(r.code, 1, r.err)
         self.assertNotIn("Traceback", r.err)

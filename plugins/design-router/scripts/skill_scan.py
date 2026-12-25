@@ -11,7 +11,6 @@ import binascii
 import bisect
 import ipaddress
 import json
-import os
 import posixpath
 import re
 import struct
@@ -21,7 +20,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
-from common import parse_frontmatter
+from common import git_environment, parse_frontmatter
 
 STOP, REVIEW = "stop", "review"
 MAX_TEXT = 4 * 1024 * 1024  # 이보다 큰 글 파일은 검사하지 않고 정지 신호로 알린다. 정규화가 메모리를 크게 늘릴 수 있다.
@@ -463,7 +462,9 @@ class Entry(NamedTuple):
 
 def _command(clone: Path, *args: str) -> dict:
     # 일부만 받은 clone에서 없는 객체를 몰래 내려받지 않게 하고, 없으면 검사하지 못했다고 알린다.
-    return {"args": ["git", "--no-replace-objects", "--git-dir=.git", *args], "cwd": clone, "env": {**os.environ, "GIT_NO_LAZY_FETCH": "1"}}
+    env = git_environment()
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    return {"args": ["git", "--no-replace-objects", "--git-dir=.git", *args], "cwd": clone, "env": env}
 
 
 def has_commit(clone: Path, commit: str) -> bool:

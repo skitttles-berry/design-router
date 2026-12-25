@@ -86,6 +86,14 @@ except subprocess.CalledProcessError as e:
         self.assertIs(self.py(WAIT_STARTED.format(pids=str(pids)) + "print(json.dumps(common.git_ok('ls-remote', 'x', timeout=0.2)))"), False)
         self.assert_ended(pids)
 
+    def test_timeout_name_skips_global_git_options(self):
+        message = self.py("""
+error = common.GitTimeout(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                           "--git-dir=.git", "--work-tree=/tmp/clone", "checkout"], 1.5)
+print(json.dumps(str(error)))
+""")
+        self.assertEqual(message, "시간 초과: git checkout 가 1.5초 안에 끝나지 않아 중단함")
+
     def test_results_within_limit_match_unlimited_call(self):
         code = """
 out = []

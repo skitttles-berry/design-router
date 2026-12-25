@@ -10,10 +10,10 @@ from tests.test_data_home_failures import SLOW_GIT
 from tests.test_dist_swap import snapshot
 
 NAMES = ["git", "uv", "data_folder", "writable", "pending_index_write", "dist_swap", "lists", "format_version",
-         "leftovers", "overrides", "repo", "commit_signing", "dist_remote"]
+         "leftovers", "overrides", "repo", "commit_signing", "dist_url_credentials", "dist_remote"]
 NO_FOLDER = {n: "skipped" for n in NAMES} | {"git": "ok", "uv": "ok", "data_folder": "warn"}
 NO_MODE = {"lists": "skipped", "format_version": "skipped", "overrides": "skipped", "repo": "skipped",
-           "commit_signing": "skipped"}
+           "commit_signing": "skipped", "dist_url_credentials": "skipped"}
 
 
 class DoctorTest(DataHomeCase):
@@ -47,6 +47,8 @@ class DoctorTest(DataHomeCase):
 
     def expect(self, got, mode="user", **changed):
         base = {n: "ok" for n in NAMES} | {"dist_remote": "skipped"}
+        if mode != "user":
+            base["dist_url_credentials"] = "skipped"
         self.assertEqual(got, (mode, base | changed), self.detail)
 
     def test_healthy(self):
@@ -163,12 +165,17 @@ state.swap_dist(home, lambda new: new.mkdir())
         self.expect(self.doctor("--offline"), lists="fail", format_version="skipped")
 
     def test_format_version(self):
-        for name, text in (("index.yaml", "version: 3\nsources: x\n"), (".distributed/routes.yaml", "version: 2\nskills: []\n")):
+        secret = "unit-doctor-version-secret"
+        cases = (("index.yaml", "version: 3\nsources: x\n"),
+                 (".distributed/routes.yaml", "version: 2\nskills: []\n"),
+                 ("index.yaml", f'version: "https://user:{secret}@example.invalid/repo.git"\nsources: []\n'))
+        for name, text in cases:
             path = self.home / name
             before = path.read_bytes()
             path.write_text(text, encoding="utf-8")
             self.expect(self.doctor("--offline"), format_version="fail")
             self.assertIn(str(path), self.detail["format_version"])
+            self.assertNotIn(secret, self.detail["format_version"])
             path.write_bytes(before)
 
     def test_leftovers(self):
@@ -214,10 +221,60 @@ state.swap_dist(home, lambda new: new.mkdir())
         self.expect(self.doctor("--offline"))
 
     def test_dist_remote(self):
-        env = dict(self.env, DESIGN_ROUTER_DIST="file://user:secret@localhost/no/such")
+        env = dict(self.env, DESIGN_ROUTER_DIST="file:///no/such")
         self.expect(self.doctor(env=env), dist_remote="warn")
-        self.assertNotIn("secret", self.detail["dist_remote"])
         self.expect(self.doctor("--offline", env=env))
+
+        for url, secret in (
+            ("https://user:unit-secret@example.invalid/repo.git", "unit-secret"),
+            ("https://[::1/repo.git?access_token=unit-malformed-secret", "unit-malformed-secret"),
+            ("github.com/o/r?access_token=unit-schemeless-secret", "unit-schemeless-secret"),
+            ("git:unit-userinfo-secret@example.invalid/repo.git", "unit-userinfo-secret"),
+            ("http://user:unit-doctor-linebreak-secret\n@127.0.0.1:1/repo.git", "unit-doctor-linebreak-secret"),
+        ):
+            env["DESIGN_ROUTER_DIST"] = url
+            self.expect(self.doctor(env=env), dist_remote="fail")
+            self.assertNotIn(secret, self.detail["dist_remote"])
+        self.expect(self.doctor("--offline", env=env))
+
+    def test_stored_dist_credentials_are_checked_with_env_override(self):
+        urls = (
+            "https://user:unit-secret@example.invalid/repo.git",
+            "https://example.invalid/repo.git?token=unit-query-secret",
+            "git:unit-scp-secret@example.invalid:repo.git",
+            "https://[::1/repo.git?access_token=unit-malformed-secret",
+            "github.com/o/r?access_token=unit-schemeless-secret",
+            "git:unit-userinfo-secret@example.invalid/repo.git",
+        )
+        env = dict(self.env, DESIGN_ROUTER_DIST="file:///no/such")
+        secrets = ("unit-secret", "unit-query-secret", "unit-scp-secret", "unit-malformed-secret",
+                   "unit-schemeless-secret", "unit-userinfo-secret")
+        for url, secret in zip(urls, secrets):
+            with self.subTest(url_kind=secret):
+                write_yaml(self.home / ".distributed" / "source.yaml", {"url": url, "ref": "main"})
+                self.expect(self.doctor("--offline", env=env), dist_url_credentials="fail")
+                self.assertNotIn(secret, self.detail["dist_url_credentials"])
+
+    def test_invalid_list_yaml_redacts_credentials(self):
+        secret = "unit-doctor-yaml-secret"
+        (self.home / ".distributed" / "meta.yaml").write_text(
+            f'version: 1\nsources:\n  - id: acme/kit\n    url: "https://example.invalid/repo.git?token={secret}\n',
+            encoding="utf-8",
+        )
+
+        parsed = run_module(SCRIPTS, f"""
+from pathlib import Path
+from registry import ListError
+print(ListError(Path("meta.yaml"), "user", "ScannerError: bad value https://user:{secret}@example.invalid/repo.git"))
+""", env=self.env)
+        self.assertEqual((parsed.code, parsed.err), (0, ""))
+        self.assertNotIn(secret, parsed.out)
+        self.assertIn("<redacted>@example.invalid", parsed.out)
+
+        mode, checks = self.doctor("--offline")
+        self.assertEqual((mode, checks["lists"]), ("user", "fail"))
+
+        self.assertNotIn(secret, self.detail["lists"])
 
     def run_with_path(self, folder, *args, limit=30, **env):
         code = f"""

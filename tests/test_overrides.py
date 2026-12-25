@@ -133,6 +133,14 @@ class OverridesTest(ScriptTestCase):
                 self.assertEqual(data["default"]["overrides"], {**EMPTY, "problem": problem})
                 self.assertEqual(data["default"]["skills"], ALL)
 
+    def test_yaml_error_does_not_echo_secrets(self):
+        secret = "unit-overrides-yaml-secret"
+        for text in (f'version: 1\nnote: "https://x/?token={secret}', f"version: !!int '?token={secret}'\n"):
+            with self.subTest(text=text):
+                data, err = self.load(text)
+                self.assertNotIn(secret, err + json.dumps(data))
+                self.assertIn("YAML 로 해석할 수 없음", data["settings"]["problem"])
+
     def test_unreadable_file(self):
         def not_utf8():
             self.path.write_bytes(b"version: 1\n# \xff\n")

@@ -68,6 +68,8 @@ SKIP_NOTES = {
     "disabled": "사용자 설정 overrides.yaml 에서 끈 스킬입니다. 이번에만 쓰려면 --include-disabled 를 주십시오.",
     "not_found": "두 목록 어디에도 없는 스킬 id입니다.",
     "commit_unavailable": "기록된 커밋을 받을 수 없습니다. refresh-dist로 배포 목록을 갱신하십시오.",
+    "unsafe_path": "clone 경로 또는 git 메타데이터가 안전하지 않습니다. 링크나 별도 git 메타데이터 경로를 정리한 뒤 다시 시도하십시오.",
+    "unsafe_url": "배포 목록의 등록 URL에 인증 정보, query나 fragment가 있습니다. 배포 목록 관리자에게 주소 수정을 요청하십시오. 비공개 HTTPS는 Git credential helper를 사용해야 합니다.",
     "network": f"네트워크나 권한 오류로 받지 못했습니다. {ENV_HINT}",
     "author_mode_missing": "clone이 없습니다. sync.py를 실행해 clone을 받으십시오.",
     "local_missing": "사용자 목록 source의 clone이 없습니다. managing-design-skills 최신화를 실행하십시오.",

@@ -44,9 +44,9 @@ import yaml
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import (  # noqa: E402
-    INDEX_VERSION, ROUTES_VERSION, CloneLoader, as_line, git, git_error, id_key, is_file_in, is_unknown_clone,
-    is_usable_name, load_yaml, parse_frontmatter, parse_yaml, read_yaml, resolve_home, same_address,
-    select_skill_files, unpack, warn as write_warning,
+    INDEX_VERSION, ROUTES_VERSION, CloneLoader, as_line, git, git_error, id_key, is_file_in, is_safe_clone_path,
+    is_unknown_clone, is_usable_name, load_yaml, parse_frontmatter, parse_yaml, read_yaml, yaml_error_summary,
+    NO_GIT_HOOKS, resolve_home, same_address, select_skill_files, unpack, warn as write_warning,
 )
 from data_folder_state import DIST_DIR, locked_home, read_generated, write_generated_pair  # noqa: E402
 from meta_rules import meta_problem  # noqa: E402
@@ -116,7 +116,10 @@ def run_git(home: Path, src: dict, op: str, *args: str) -> str:
     """clone 경로에서 git을 실행한다. 실패는 삼키지 않고 git 오류 원문의 핵심 줄을 담은 GitFailure로 올린다."""
     dest = home / src["id"]
     try:
-        return git(op, *args) if op == "clone" else git(CLONE_GIT, op, *args, cwd=dest)
+        safe_options = (*NO_GIT_HOOKS, "-c", "core.fsmonitor=false")
+        return git(*safe_options, op, *args) if op == "clone" else git(
+            *safe_options, CLONE_GIT, f"--work-tree={dest.resolve()}", op, *args, cwd=dest
+        )
     except subprocess.CalledProcessError as e:
         raise GitFailure(src, op, dest, git_error(e)) from None
     except OSError as e:
@@ -216,7 +219,7 @@ def check_clone(home: Path, src: dict) -> None:
         raise SyncError(f"{src['id']}: clone 없음 ({dest}), --offline 없이 실행하면 내려받음")
     origin = clone_origin(home, src)
     if origin and not same_address(origin, src["url"]):
-        warn(f"{src['id']}: clone 의 origin 이 meta.yaml 의 url 과 다름 ({origin}), "
+        warn(f"{src['id']}: clone 의 origin 이 meta.yaml 의 url 과 다름, "
              "이 source 를 내려받는 실행에서 새 주소로 바꿈")
 
 
@@ -235,8 +238,7 @@ def skill_name(home: Path, f: Path, fm: dict) -> str:
     name = as_line(fm["name"])
     if is_usable_name(name):
         return name
-    # 제어 문자가 든 값은 경고가 한 줄로 남도록 repr로 적는다.
-    warn(f"{f.relative_to(home)}: name {name if name.isprintable() else repr(name)} 을 쓸 수 없어 폴더 이름 사용")
+    warn(f"{f.relative_to(home)}: name 형식이 올바르지 않아 스킬 폴더 이름 사용")
     return f.parent.name
 
 
@@ -406,7 +408,7 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str], committe
         "name": name,
         "path": str(f.parent.relative_to(home)),
         "category": optional(cat),
-        "group": groups.get(cat),
+        "group": groups.get(cat) if cat else None,
         "invocation": invocation(fm, policy),
         "description": desc,
         "short_description": optional(iface.get("short_description")),
@@ -477,7 +479,8 @@ def distributed_meta(home: Path) -> dict | None:
 
 
 def prepare(home: Path, meta: dict, targets: set[str], keep_going: bool = False, accepts: dict[str, Accept] | None = None,
-            trusted: dict[str, str] | None = None, check: bool = False) -> tuple[list[dict], list[str]]:
+            trusted: dict[str, str] | None = None, check: bool = False,
+            linked_source_root: Path | None = None) -> tuple[list[dict], list[str]]:
     """source마다 적용할 커밋을 정해 검사하고, 거부할 것이 없을 때만 작업 트리에 푼다.
 
     targets(id_key로 맞춘 source id)에 있는 source만 내려받는다. index.yaml에 기록된 커밋과 trusted의 커밋은 이미
@@ -488,16 +491,27 @@ def prepare(home: Path, meta: dict, targets: set[str], keep_going: bool = False,
     plan, scans, failed = [], [], []
     for src in meta.get("sources") or []:
         sid, key = src["id"], id_key(src["id"])
+        dest = home / sid
+        if not is_safe_clone_path(dest, home):
+            linked = linked_source_root / sid if linked_source_root else None
+            try:
+                allowed_link = (linked is not None and linked_source_root is not None and dest.is_symlink()
+                                and dest.resolve() == linked.resolve()
+                                and is_safe_clone_path(linked, linked_source_root))
+            except (OSError, RuntimeError):
+                allowed_link = False
+            if not allowed_link:
+                raise SyncError(f"{sid}: clone 경로 또는 git 메타데이터가 안전하지 않아 사용하지 않음 ({dest})")
         base = recorded.get(key)
         accept = (accepts or {}).get(key)
         if key in targets:
-            existing = (home / sid / ".git").exists()
+            existing = (dest / ".git").exists()
             try:
                 commit = receive(home, src)
             except GitFailure as e:
                 if not (keep_going and existing):
                     raise
-                warn(f"{sid}: git fetch 실패, 기존 clone 으로 계속 ({home / sid}): {e.detail}")
+                warn(f"{sid}: git fetch 실패, 기존 clone 으로 계속 ({dest}): {e.detail}")
                 failed.append(sid)
                 commit = None
             base = restore_recorded(home, src, base)
@@ -511,8 +525,8 @@ def prepare(home: Path, meta: dict, targets: set[str], keep_going: bool = False,
             # 커밋만 되돌리고 파일은 남긴 경우 등 작업 트리가 HEAD와 다르면 다시 푼다. 검사한 것은 커밋의 내용이다.
             if commit == head == base and not run_git(home, src, "status", "--porcelain", "--untracked-files=no"):
                 continue
-            if not has_commit(home / sid, commit):
-                raise SyncError(f"{sid}: 커밋 {commit} 이 clone 에 없음 ({home / sid}), --check 로 먼저 받아야 함")
+            if not has_commit(dest, commit):
+                raise SyncError(f"{sid}: 커밋 {commit} 이 clone 에 없음 ({dest}), --check 로 먼저 받아야 함")
         if commit not in (base, (trusted or {}).get(key)):
             try:
                 scan = examine(home, src, commit, base)
@@ -591,7 +605,7 @@ def load_meta(home: Path) -> dict:
     except OSError as e:
         raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {e.strerror or e}") from None
     except (ValueError, yaml.YAMLError) as e:
-        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+        raise SyncError(f"meta.yaml 을 읽을 수 없음 ({path}): {yaml_error_summary(e)}") from None
     problem = meta_problem(meta, path)
     if problem:
         raise SyncError(problem)
@@ -654,8 +668,10 @@ def read_index(path: Path, home: Path | None = None, missing_ok: bool = False) -
         else:
             text = path.read_text(encoding="utf-8")
         data = parse_yaml(text)
-    except (OSError, ValueError, yaml.YAMLError) as e:
-        raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {' '.join(str(e).split())}") from None
+    except OSError as e:
+        raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {type(e).__name__}: {e}") from None
+    except (ValueError, yaml.YAMLError) as e:
+        raise SyncError(f"비교할 인덱스를 읽을 수 없음 ({path}): {yaml_error_summary(e)}") from None
     if not isinstance(data, dict):
         raise SyncError(f"비교할 인덱스의 최상위가 매핑이 아님 ({path})")
     return data
@@ -784,6 +800,7 @@ def main() -> None:
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--against")
     parser.add_argument("--baseline")
+    parser.add_argument("--linked-source-root", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if (args.against or args.baseline) and not args.report:
         parser.error("--against 와 --baseline 은 --report 와 함께 쓴다")
@@ -793,13 +810,17 @@ def main() -> None:
         parser.error("--check 는 --offline, --report 와 함께 쓸 수 없다")
     if (args.accept or args.accept_stops) and not args.offline:
         parser.error("--accept 와 --accept-stops 는 --offline 과 함께 쓴다")
+    if args.linked_source_root and (not args.offline or args.check or args.report):
+        parser.error("--linked-source-root 은 내부 임시 동기화에서만 사용한다")
     home = resolve_home(args.home)
+    linked_source_root = Path(args.linked_source_root).expanduser().resolve() if args.linked_source_root else None
     try:
         meta = load_meta(home)
         targets = download_targets(home, meta, args.offline, args.source)
         accepts = parse_accepts(meta, args.accept, args.accept_stops)
         if args.check:
-            scans, failed = prepare(home, meta, targets, args.keep_going, check=True)
+            scans, failed = prepare(home, meta, targets, args.keep_going, check=True,
+                                    linked_source_root=linked_source_root)
             print(json.dumps({"sources": scans, "failed_sources": failed}, ensure_ascii=False, indent=2))
         elif args.report:
             against, baseline = (Path(a).expanduser().resolve() if a else None for a in (args.against, args.baseline))
@@ -807,7 +828,8 @@ def main() -> None:
             failed = data["failed_sources"]
             print(json.dumps(data, ensure_ascii=False, indent=2))
         else:
-            _, failed = prepare(home, meta, targets, args.keep_going, accepts)
+            _, failed = prepare(home, meta, targets, args.keep_going, accepts,
+                                linked_source_root=linked_source_root)
             sources, routes, total = index_pass(home, meta)
             write_outputs(home, outputs(sources, routes))
             print(f"total: {total} skills")

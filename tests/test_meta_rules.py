@@ -45,6 +45,39 @@ class MetaProblemTest(ScriptTestCase):
         ]
         self.assertEqual(self.problems(metas), [None] * len(metas))
 
+    def test_rejects_credentials_in_source_urls(self):
+        urls = (
+            "https://user:unit-secret@example.invalid/repo.git",
+            "https://token@example.invalid/repo.git",
+            "ssh://git:unit-secret@example.invalid/repo.git",
+            "https://example.invalid/repo.git?access_token=unit-secret",
+            "https://example.invalid/repo.git#unit-secret",
+            "https://[::1/repo.git?access_token=unit-secret",
+            "github.com/o/r?access_token=unit-secret",
+            "github.com/o/r#unit-secret",
+            "git:unit-secret@example.invalid/repo.git",
+            "user:unit-secret@example.invalid:repo.git",
+            "http://user:unit-linebreak-secret\n@127.0.0.1:1/repo.git",
+            "git\n:unit-secret@example.invalid/repo.git",
+            "git@example.invalid:repo.git?token=unit-secret",
+        )
+        problems = self.problems([{"sources": [source(url=url)]} for url in urls])
+        for problem in problems:
+            self.assertIn("URL에 사용자 이름", problem)
+            self.assertNotIn("unit-secret", problem)
+        self.assertEqual(self.problems([{"sources": [source(url="ssh://git@example.invalid/repo.git")]}]), [None])
+
+    def test_invalid_source_id_error_does_not_echo_value(self):
+        secret = "unit-meta-id-secret"
+        problems = self.problems([
+            {"sources": [source(f"https://user:{secret}@example.invalid/repo.git")]},
+            {"sources": [source(include=[f"https://user:{secret}@example.invalid/../SKILL.md"])]},
+            {"category_groups": {f"https://user:{secret}@example.invalid": []}},
+        ])
+        self.assertIn("<owner>/<repo>", problems[0])
+        for problem in problems:
+            self.assertNotIn(secret, problem)
+
     def test_each_field_reports_position_and_name(self):
         bad = {
             "id": ["../x", "a/..", "a/.", "a", "a/b/c", "/a/b", "a b/c", "a_b/c", "a/b\n", "a/", 5, ["a/b"]],

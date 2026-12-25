@@ -7,7 +7,7 @@ import tempfile
 
 import yaml
 
-from tests.helpers import SYNC, commit_files, init_repo, load_yaml, run_module, skill_md, sync
+from tests.helpers import SYNC, commit_files, git, init_repo, load_yaml, run_module, skill_md, sync
 from tests.test_data_home import GROUPS, LIST_FILES, SCRIPTS, DataHomeCase
 
 MAIN = """
@@ -15,6 +15,52 @@ import sys
 sys.argv = ["data_home.py", "refresh-dist", "--home", {home!r}, "--json"]
 sys.exit(data_home.main())
 """
+
+
+class CommitPathsTest(DataHomeCase):
+    def test_refresh_does_not_commit_to_a_parent_repository(self):
+        outer = self.tmp / "outer"
+        init_repo(outer, {"kept.md": "kept\n"}, self.env)
+        home = outer / "nested-home"
+        home.mkdir()
+        (home / "meta.yaml").write_text("version: 1\nsources: []\n", encoding="utf-8")
+        before = (git(outer, "rev-parse", "HEAD", env=self.env), git(outer, "status", "--porcelain", env=self.env))
+        code = f"""
+from pathlib import Path
+import distribution
+try:
+    distribution.commit_refresh(Path({str(home)!r}), "a" * 40, [], False)
+except distribution.Fail as e:
+    print(e)
+"""
+        result = run_module(SCRIPTS, code, env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn("데이터 폴더 커밋에 실패했습니다", result.out)
+        self.assertEqual((git(outer, "rev-parse", "HEAD", env=self.env), git(outer, "status", "--porcelain", env=self.env)), before)
+
+    def test_refresh_does_not_follow_core_worktree_outside_home(self):
+        home = self.tmp / "home-with-git"
+        init_repo(home, {"meta.yaml": "version: 1\nsources: []\n"}, self.env)
+        outside = self.tmp / "outside-worktree"
+        outside.mkdir()
+        external = outside / "meta.yaml"
+        external.write_text("outside user content\n", encoding="utf-8")
+        git(home, "config", "core.worktree", str(outside), env=self.env)
+        head = git(home, "rev-parse", "HEAD", env=self.env)
+        index = (home / ".git" / "index").read_bytes()
+        result = run_module(SCRIPTS, f"""
+from pathlib import Path
+import distribution
+try:
+    distribution.commit_refresh(Path({str(home)!r}), "a" * 40, [], False)
+except distribution.Fail as e:
+    print(e)
+""", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn("데이터 폴더 커밋에 실패했습니다", result.out)
+        self.assertEqual((external.read_text(encoding="utf-8"), git(home, "rev-parse", "HEAD", env=self.env),
+                          (home / ".git" / "index").read_bytes()),
+                         ("outside user content\n", head, index))
 
 
 class ConcurrentRefreshTest(DataHomeCase):
@@ -187,6 +233,20 @@ shutil.copyfile = stop""",
                 self.assertIn("Removed from the local list: dist/dup", self.git("log", "-1", "--format=%B"))
                 self.git("reset", "-q", "--hard", base)
 
+    def test_interrupted_publish_with_unreadable_index_does_not_expose_yaml_value(self):
+        self.commit()
+        self.publish_dup()
+        self.stop_at("before pair")
+        (self.home / "index.yaml").write_text("!!int unit-yaml-secret\n", encoding="utf-8")
+
+        r = self.dh("refresh-dist")
+
+        self.assertEqual(r.code, 0, r.err)
+        self.assertNotIn("unit-yaml-secret", r.out + r.err)
+        self.assertEqual((r.json()["removed_local"], r.json()["local_skipped"]), ([], False))
+        self.assertEqual(self.lists(), self.CLEAN)
+        self.assertEqual(self.leftovers(), [])
+
     def test_next_sync_finishes_interrupted_publish(self):
         self.commit()
         head = self.publish_dup()
@@ -228,8 +288,8 @@ distribution.write_generated_pair = broken""")
         edited = self.old_meta + "# 정리하는 동안 고침\n"
         r = self.refresh_with(f"""
 run = distribution.run_sync
-def run_sync(home):
-    done = run(home)
+def run_sync(home, linked_source_root=None):
+    done = run(home, linked_source_root=linked_source_root)
     (common.Path({str(self.home)!r}) / "meta.yaml").write_text({edited!r}, encoding="utf-8")
     return done
 distribution.run_sync = run_sync""")

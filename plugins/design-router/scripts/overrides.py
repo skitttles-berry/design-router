@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 import yaml
 
+from common import yaml_error_summary
 from meta_rules import id_key
 
 
@@ -44,7 +45,7 @@ def parse_overrides(text: str) -> Settings:
     try:
         data = yaml.safe_load(text)
     except (ValueError, yaml.YAMLError) as e:
-        return no_settings(f"YAML 로 해석할 수 없음 ({' '.join(str(e).split())})")
+        return no_settings(f"YAML 로 해석할 수 없음 ({yaml_error_summary(e)})")
     except Exception as e:  # PyYAML은 잘못된 태그 값이나 깊은 중첩에서 KeyError, RecursionError 등도 낸다.
         return no_settings(f"YAML 로 해석할 수 없음 ({type(e).__name__})")
     if not isinstance(data, dict):

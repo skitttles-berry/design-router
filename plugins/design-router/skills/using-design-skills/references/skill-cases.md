@@ -19,6 +19,8 @@
 | `not_found` | 두 목록 어디에도 없는 id | 없음. 검색 결과에서 id를 다시 고른다. |
 | `disabled` | 끈 스킬 | 사용자 설정에서 꺼져 있어 쓰지 않았다는 안내. 지정 스킬이면 건너뛰기 전에 `references/user-settings.md`의 "지정한 스킬이 꺼져 있을 때"대로 묻는다. |
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 | managing-design-skills 최신화로 목록을 갱신하라는 안내. 최신 내용으로 대신하지 않는다. |
+| `unsafe_path` | clone 경로가 데이터 폴더 밖이거나 clone 또는 git 메타데이터 경로가 안전하지 않음 | 링크나 별도 git 메타데이터 경로를 정리한 뒤 다시 시도하라는 안내. |
+| `unsafe_url` | 배포 목록의 등록 저장소 URL에 인증 정보, query 또는 fragment가 있음 | 배포 목록을 제공한 관리자에게 URL 수정을 요청하고, 비공개 HTTPS에는 Git credential helper를 쓰도록 안내한다. |
 | `network` | 네트워크나 권한 오류 | `references/failures.md`의 안내 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 | 데이터 폴더에서 sync를 실행하라는 안내 |
 | `local_missing` | 사용자 목록 source의 clone이 없음 | managing-design-skills 최신화를 실행하라는 안내 |

@@ -66,7 +66,7 @@
 
 | 키 | 값 |
 |---|---|
-| `url` | 배포 목록을 받은 git 주소 |
+| `url` | 배포 목록을 받은 git 주소. URL 사용자 정보, query, fragment를 넣지 않는다. SSH URL의 사용자 이름만 허용하고, 비공개 HTTP(S) 저장소는 Git credential helper로 인증한다 |
 | `ref` | 받은 브랜치 이름 (`main`) |
 | `commit` | 세 파일을 받은 커밋 (40자 16진수) |
 | `fetched_at` | 세 파일을 받은 시각 (UTC, ISO 8601, 초 단위) |
@@ -77,7 +77,7 @@
 - `overrides.yaml`의 형식은 아래 "overrides.yaml (사용자 설정)"에 있다. `usage.jsonl`은 한 줄에 JSON 하나를 담는다.
 - `.distributed/`는 데이터 폴더 안의 `.tmp-dist-<임의>/`에 새 사본을 다 쓴 뒤 이름을 두 번 바꿔 통째로 교체한다(이전 사본은 그 폴더의 `old`, 새 사본은 `new`). 교체, 모드 판정, 목록 읽기, 생성 파일 쌍의 기록은 데이터 폴더 자체의 잠금(`flock`) 하나를 함께 쓴다. 그래서 교체 중에 실행한 스크립트는 교체 전이나 후의 사본을 보며, 그 폴더를 작성자 모드로 판정하지 않는다.
 - 교체 도중 프로세스가 종료되어 `.distributed/`가 없고 `old`가 남아 있으면 사용자 모드다. 다음에 모드를 판정하거나 목록을 읽는 스크립트가 `old`를 `.distributed/`로 되돌리고 그 임시 폴더를 지운 뒤 진행한다. `.distributed/`가 있으면 덮어쓰지 않고 남은 임시 폴더도 지우지 않는다.
-- 배포 목록은 배포 저장소 `main` 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`이다. 주소는 환경 변수 `DESIGN_ROUTER_DIST`(git 주소, 로컬 경로 포함), `source.yaml`의 `url`, 기본 주소 `https://github.com/skitttles-berry/design-router.git` 순서로 정한다. 세 파일은 반드시 한 커밋에서 받는다.
+- 배포 목록은 배포 저장소 `main` 브랜치의 `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`이다. 주소는 환경 변수 `DESIGN_ROUTER_DIST`(git 주소, 로컬 경로 포함), `source.yaml`의 `url`, 기본 주소 `https://github.com/skitttles-berry/design-router.git` 순서로 정한다. URL에 userinfo, query나 fragment를 넣으면 종료 코드 4로 거부한다. SSH 이외의 URL 사용자 이름도 거부한다. 비공개 HTTP(S) 저장소는 Git credential helper로 인증한다. 세 파일은 반드시 한 커밋에서 받는다.
 - 사용자 목록 `meta.yaml`의 `category_groups`는 배포 사본과 같다. 처음 준비 때 복사하고, 배포 사본을 갱신할 때 다르면 덮어쓴다.
 
 ### 형식 호환
@@ -108,7 +108,7 @@ sources:
 | 필드 | 올바른 값 |
 |---|---|
 | `id` | 문자열. `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`에 맞고 `/` 뒤가 `.`이나 `..`이 아니다. 대소문자를 무시하고 목록에서 하나뿐이다. |
-| `url` | 비어 있지 않은 문자열 |
+| `url` | 비어 있지 않은 Git 주소. URL 사용자 정보, query, fragment를 넣지 않는다. SSH URL의 사용자 이름만 허용하고, 비공개 HTTP(S)는 Git credential helper로 인증한다 |
 | `branch` | 비어 있지 않은 문자열 |
 | `include` | 비어 있지 않은 목록. 항목은 비어 있지 않은 문자열이고, 절대 경로가 아니며 `..` 구간이 없다. |
 | `exclude` | 목록. 항목 규칙은 `include`와 같다. |
@@ -127,7 +127,7 @@ sync는 내려받거나 쓰기 전에 파일 전체를 확인한다. 어긋나�
 | `meta.yaml 의 sources 가 목록이 아님 (<경로>)` | |
 | `meta.yaml 의 sources <n>번째 항목이 매핑이 아님 (<경로>)` | |
 | `meta.yaml 의 sources <n>번째 항목에 필수 필드 <필드> 없음 (<경로>)` | 필수 필드가 없거나 값이 `null`이다. |
-| `meta.yaml 의 sources <n>번째 항목의 <필드> 형식이 잘못됨 (<경로>): <이유>` | 위 표를 어겼다. |
+| `meta.yaml 의 sources <n>번째 항목의 <필드> 형식이 잘못됨 (<경로>): <이유>` | 위 표를 어겼다. `url`에 userinfo, query나 fragment를 넣으면 거부한다. |
 | `meta.yaml 의 sources <n>번째와 <m>번째 항목의 id 가 같음 (<경로>): <id>` | 대소문자를 무시하고 같은 id가 두 번 나왔다. |
 | `meta.yaml 의 category_groups 형식이 잘못됨 (<경로>): <이유>` | 매핑이 아니거나 그룹의 값이 비어 있지 않은 문자열 목록이 아니다. |
 
@@ -300,6 +300,7 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 - 배포 사본에서는 `meta.yaml`만 읽으며, 미등록 clone과 그룹 차이의 경고에 쓴다. 이때만 데이터 폴더 잠금을 잡고, git을 실행하는 동안에는 잡지 않는다. 그 파일을 읽을 수 없거나 형식이 달라도 오류로 끝내지 않는다. 알아볼 수 없는 source는 배포 사본에 없는 것으로 본다.
 - 내려받거나 쓰기 전에 `meta.yaml` 전체를 확인한다(위 "meta.yaml (입력)"). 문제가 있으면 git을 실행하지 않는다.
 - 기존 clone을 내려받을 때 origin이 `meta.yaml`의 `url`과 다르면(origin이 없는 경우도 포함) origin을 그 `url`로 바꾼 뒤 받는다. 끝의 `/`와 `.git`만 다른 주소는 같은 주소로 본다.
+- source clone 경로, 데이터 폴더 아래의 상위 경로 또는 clone의 git 메타데이터가 안전하지 않으면 일반 sync는 git을 실행하기 전에 종료 코드 1로 끝낸다. 메타데이터의 심볼릭 링크와 `.git/commondir`를 거부하며 작업 트리 경로도 clone으로 고정한다. clone의 Git hook은 실행하지 않는다. git 오류는 URL userinfo, query와 fragment를 가리고 origin 불일치 경고는 주소를 출력하지 않는다.
 - clone에서 실행하는 git은 그 clone의 `.git`만 쓴다. `.git`이 없거나 손상되었으면 상위 폴더의 저장소를 찾지 않고 git 실패로 처리한다.
 - clone의 텍스트 파일에서 UTF-8로 해석할 수 없는 바이트는 대체 문자(U+FFFD)로 읽는다. SKILL.md이면 경고를 낸다. `agents/openai.yaml`이면 YAML 오류와 같이 파일이 없는 것으로 처리한다.
 - stdout: source마다 `<id>: <n> skills @ <커밋 7자>`, 마지막에 `total: <n> skills`. `--report`나 `--check`이면 JSON 하나만 낸다.
@@ -388,11 +389,15 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 
 - `setup`은 데이터 폴더와 같은 상위 폴더의 임시 폴더(상위 폴더에 쓸 수 없으면 시스템 임시 폴더)에서 git 저장소 만들기, 배포 목록 받기와 `source.yaml` 쓰기, 사용자 목록 `meta.yaml`(`sources: []`, `category_groups`는 배포 사본에서 복사) 만들기, sync로 빈 사용자 인덱스 만들기, `.gitignore` 쓰기, 첫 커밋을 마친 뒤 이름을 바꾼다. 대상 경로에 빈 폴더가 있으면 그 권한을 지키며 채운다. 다른 파일 시스템이거나 빈 폴더 위로 이름을 바꿀 수 없으면(마운트 지점, 쓸 수 없는 상위 폴더) 복사한다. 실패하면 임시 폴더를 지우며 데이터 폴더는 생기지 않는다. 이미 있던 빈 폴더는 빈 채로 남는다.
 - `refresh-dist`는 최신 커밋이 `source.yaml`의 `commit`과 같고 배포 사본의 세 파일을 모두 읽을 수 있으면 `checked_at`만 고치고 커밋하지 않는다. 받은 목록의 형식 version을 읽을 수 없으면 `checked_at`만 고치고 종료 코드 5로 끝나므로, 그 뒤 24시간 안의 `--if-stale`은 원격을 확인하지 않는다. 다르거나 사본이 손상되었으면 세 파일을 그 커밋에서 받아 `.distributed/`를 통째로 바꾸고, 사용자 목록을 정리한 뒤 바꾼 파일만 커밋한다. `source.yaml`을 읽을 수 없어도 주소를 환경 변수나 기본 주소로 정해 새로 받는다.
+- `setup`과 `refresh-dist`는 배포 저장소를 깊이 1, `blob:none`으로 부분 clone한 뒤 같은 커밋의 `meta.yaml`, `index.yaml`, `routes.yaml`만 읽는다. git 시간 제한은 목록 파일을 지연 수신할 때도 적용한다.
 - `refresh-dist`가 원격을 확인하거나 받는 단계에서 실패하면(시간 초과 포함) 실패 시각을 `.tmp-refresh-failed`에 적는다. 그 뒤 1시간 안의 `--if-stale`은 원격을 확인하지 않고 종료 코드 0, `checked: false`로 끝난다. `--if-stale` 없이 실행하면 항상 시도한다. 배포 사본을 바꾸었거나, 받을 것이 없음을 확인했거나, 종료 코드 5로 끝나면 파일을 지운다. 시각으로 읽을 수 없거나 미래인 값은 없는 것으로 보고 시도한다. `status`의 `dist.failed_at`은 이 파일의 시각이고, 파일이 없거나 시각으로 읽을 수 없으면 `null`이다.
+- `refresh-dist`는 커밋 전에 Git 작업 트리 루트가 데이터 폴더인지 확인하고 실제 Git 디렉터리와 작업 트리를 명시한다. 데이터 폴더가 저장소 루트가 아니거나 git 메타데이터가 안전하지 않으면 종료 코드 4로 끝내며 상위 저장소는 바꾸지 않는다.
 - 사용자 목록 정리는 임시 폴더에서 sync까지 성공한 뒤 `meta.yaml`을 먼저 바꾸고, 두 인덱스를 sync와 같은 잠금과 복구 기록으로 함께 게시한다. 파일이 심볼릭 링크이면 링크를 두고 가리키는 파일을 바꾼다. 쓰기에 실패하면 세 파일을 모두 되돌리고, 정리하는 동안 `meta.yaml`이 바뀌었으면 게시하지 않는다(둘 다 `local_skipped: true`). 게시 도중 프로세스가 종료되면 `.tmp-local-publish`가 남는다. 다음 sync가 두 인덱스를 맞추며, 다음 `refresh-dist`는 받을 것이 없어도 sync로 두 인덱스를 맞춘 뒤 커밋한다. 이때 `changed`는 `false`이고 `removed_local`, `commit`에 마친 결과가 들어간다. 그사이 사용자가 `meta.yaml`을 고쳤으면 그 파일을 그대로 둔다.
 - `data_home.py`가 원격에 접근하는 git 호출에는 시간 제한이 있다. 원격 확인(`git ls-remote`) 30초, 배포 목록 받기 120초, clone 받기 300초다. 초과하면 그 git과 자식 프로세스를 끝내고 네트워크 오류와 같이 처리한다(`setup`, `refresh-dist`는 종료 코드 4, `ensure`는 `network`). stderr에 `시간 초과: git <하위 명령> 가 <초>초 안에 끝나지 않아 중단함`을 낸다.
 - 데이터 폴더 커밋이 서명 실패로 끝나면 서명 설정을 바꾸지 않고 종료 코드 4로 끝낸다. 오류 줄 뒤에 원인이 커밋 서명이라는 것과 `environment.md`의 해당 항목을 가리키는 한 줄을 더한다.
 - `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다. 기존 clone의 origin이 배포 사본에 등록된 `url`과 다르면 origin을 그 `url`로 바꾼 뒤 받는다. 두 주소는 끝의 `/`와 `.git`을 빼고 비교한다.
+- clone 경로가 데이터 폴더 밖이거나, 그 경로 구성 요소 또는 clone의 git 메타데이터가 안전하지 않으면 내려받지 않고 `unsafe_path`로 건너뛴다. `.git/commondir`를 거부하고 작업 트리 경로를 clone으로 고정한다.
+- 등록 저장소 URL에 인증 정보, query 또는 fragment가 있으면 Git 호출 전에 내려받지 않고 `unsafe_url`로 건너뛴다.
 - 스킬 폴더를 받은 뒤 그 SKILL.md가 마크다운 링크(`](../경로)`)나 코드 표기(`` `../경로` ``)로 가리키는 스킬 폴더 밖 파일 가운데 아직 없는 것을 같은 커밋으로 더 받고, 받은 파일의 절대 경로를 `followed`에 적는다. 확장자가 없는 경로(폴더)와 저장소 밖을 가리키는 경로는 따르지 않으며, 받은 파일 속의 참조는 따르지 않는다. 받지 못한 참조는 stderr에 알리고 스킬은 그대로 `ready`에 둔다.
 - 스크립트가 만드는 데이터 폴더 커밋의 제목은 영어로 고정되어 있다(`chore: initialize design-router data folder`, `chore: update distributed list to <커밋 7자>`). 스크립트는 사용자의 언어를 알 수 없기 때문이다.
 
@@ -403,6 +408,8 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 | `not_found` | 두 목록 어디에도 없는 스킬 id |
 | `disabled` | 사용자 설정 `overrides.yaml`에서 끈 스킬. 이미 받아 둔 스킬도 해당한다 |
 | `commit_unavailable` | 기록된 커밋을 받을 수 없음 |
+| `unsafe_path` | clone 경로가 데이터 폴더 밖이거나 clone 또는 git 메타데이터가 안전하지 않음 |
+| `unsafe_url` | 등록 저장소 URL에 인증 정보, query 또는 fragment가 있음 |
 | `network` | 네트워크나 권한 오류(시간 초과 포함)로 받지 못함. stderr에 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내를 낸다 |
 | `author_mode_missing` | 작성자 모드에서 clone이 없음 (sync 안내) |
 | `local_missing` | 사용자 모드에서 사용자 목록 source의 clone이 없음 (managing-design-skills 최신화 안내) |
@@ -437,11 +444,12 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 | `overrides` | 사용자 설정을 읽을 수 있고 형식이 맞으며 등록 목록에 없는 id가 없는가. 아니면 `warn`. 작성자 모드이거나, 설정에 id가 있는데 등록 목록을 읽지 못했으면 `skipped` |
 | `repo` | 사용자 모드에서 데이터 폴더가 git 저장소이고 커밋할 사용자 정보가 있는가. 아니면 `fail` |
 | `commit_signing` | 그 저장소에서 커밋 서명이 켜져 있으면 `warn` |
+| `dist_url_credentials` | 사용자 모드의 `.distributed/source.yaml`에 인증 정보가 저장되어 있는가. 있으면 `fail`. 환경 변수 재정의와 `--offline` 여부에 관계없이 확인한다. 값을 파일에서 지우고 해당 인증 정보도 교체한다 |
 | `dist_remote` | 배포 주소에 닿는가(시간 제한 30초). 닿지 않으면 `warn`. `--offline`이거나 작성자 모드이면 `skipped`. 데이터 폴더가 없어도 처음 준비에 쓸 주소를 확인한다 |
 
 - 데이터 폴더가 없거나 준비되지 않아 볼 수 없는 점검, 작성자 모드에 해당하지 않는 점검, git을 실행할 수 없어 할 수 없는 점검은 `skipped`다.
 - `mode`는 `status`와 같다. 다만 `.distributed/`가 없고 교체용 임시 폴더에 이전 사본이 남아 있으면 되돌리지 않고 `user`로 알린다. 배포 주소도 그 이전 사본에서 읽는다.
-- `detail`에 주소를 적을 때 주소에 든 사용자 이름과 암호는 뺀다.
+- `detail`과 YAML 해석 오류에서 URL을 보여 줄 때 userinfo, query, fragment를 가린다. `dist_url_credentials`는 주소를 출력하지 않는다.
 
 | 종료 코드 | 뜻 |
 |---|---|
@@ -450,7 +458,7 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 | 2 | 사용법 오류, 또는 작성자 모드에서 `refresh-dist` |
 | 3 | `setup`: 대상 경로에 내용이 있는 폴더나 폴더가 아닌 것이 있음. 그 밖(`status`, `doctor` 제외): 데이터 폴더가 없거나 `meta.yaml`이 없거나 등록 목록을 읽을 수 없음 |
 | 4 | 스킬 하나에 매이지 않는 네트워크(시간 초과 포함), 권한, git 오류(`setup`, `refresh-dist`, 데이터 폴더 쓰기 실패). 바뀐 것 없음. 예외로 `refresh-dist`는 원격 단계에서 실패하면 `.tmp-refresh-failed`를 쓰고, 마지막 커밋이 실패하면 바뀐 배포 사본이 커밋되지 않은 채 남는다. stderr에 원인과, 네트워크, 권한, git 오류이면(데이터 폴더 커밋 실패는 제외) 실행 환경 문서(`<플러그인>/docs/environment.md`)의 절대 경로를 가리키는 안내 한 줄(`실행 환경 문제이면 <절대 경로> 를 참고하십시오.`) |
-| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없음. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-design-skills의 최신화를 실행하라는 안내 |
+| 5 | 배포 목록의 형식 version을 읽을 수 없거나 목록 파일이 없거나 UTF-8이 아님. `setup`은 아무것도 만들지 않는다. `refresh-dist`는 `.distributed/checked_at`에 현재 시각만 기록하고, 배포 사본, `source.yaml`, 사용자 목록, 데이터 폴더 커밋은 바꾸지 않는다. stderr에 플러그인 업데이트 안내와, 자동 갱신은 최대 24시간 뒤이므로 업데이트 뒤 바로 받으려면 managing-design-skills의 최신화를 실행하라는 안내 |
 
 ## CLI: find_skills.py
 
@@ -503,7 +511,7 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 - `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 두 목록의 파일은 데이터 폴더 잠금 안에서 읽으므로, 다른 프로세스가 배포 사본을 교체하는 동안 실행해도 교체 전이나 후의 상태 하나만 본다.
 - 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 주고, 사용자 설정이 있으면 문제 목록 앞에 `[사용자 설정]` 구역(끈 source, 끈 스킬, 우선순위, 사용 기록)을 더한다.
-- `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `overrides`, `problems[]`.
+- `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `overrides`, `problems[]`. `pending_add[].url`의 userinfo와 query, fragment는 가린다.
 - `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
 - 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나오고, clone이 없는 것은 정상이며 `problems`에 오르지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
 - `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다). 읽을 수 없는 폴더는 건너뛰고 `problems`에 `<경로>: 폴더를 읽을 수 없어 건너뜀 (<오류 종류>)`을 올린다. 권한이 없어 clone 폴더가 있는지 확인할 수 없는 source의 `clone`은 `없음`이다.
@@ -512,23 +520,24 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
   | `problems`의 문구 | 조건 |
   |---|---|
+  | `meta.yaml sources[<n>]: URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음` | 등록 URL에 userinfo, query, fragment가 있다. 현황 출력은 해당 값을 가린다. |
   | `overrides.yaml 을 적용하지 않음: <이유>` | 형식 오류. stderr의 `warn:` 줄도 함께 나온다(위 "overrides.yaml (사용자 설정)"). |
   | `overrides.yaml: 등록 목록에 없는 id <id>` | `disable`이나 `priority`의 id가 두 목록에 source로도 스킬로도 없다. id마다 한 줄이다. |
   | `overrides.yaml: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id <n>개` | 목록 파일 일부를 읽지 못했고, 읽은 목록에는 없는 id가 있다. 등록되어 있을 수 있으므로 없는 id로 알리지 않는다. |
 
 - 작성자 모드에서 `registry`는 모두 `distributed`이고 `distributed_sources`는 비어 있다.
 - `id` 없이 주소만 적은 항목도 실패하지 않고 주소에서 id를 구해 `pending_add`에 넣는다.
-- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. 출력 키는 다음과 같다.
+- `registry_status.py --parse-url <주소> [--json]`: GitHub 주소나 `<owner>/<repo>`를 해석한다. 데이터 폴더는 읽지 않는다. 인증 정보를 직접 넣은 주소는 거부하고 입력을 오류에 다시 출력하지 않는다. 출력 키는 다음과 같다.
   - `id`: `<owner>/<repo>`. source id의 규칙(위 "meta.yaml (입력)")에 맞지 않으면 해석 실패다.
   - `url`: `https://github.com/<owner>/<repo>.git`
   - `branch`: 주소의 브랜치 힌트. `tree`나 `blob` 뒤의 첫 구간이며 없으면 빈 값이다.
   - `branch_candidates`: 브랜치 이름일 수 있는 값의 목록. `tree`나 `blob` 뒤의 구간을 앞에서부터 이어 붙인 이름을 짧은 것부터 모두 담는다. `.../tree/feature/x/skills`이면 `feature`, `feature/x`, `feature/x/skills`다. `tree`나 `blob`이 없으면 빈 목록이다. 사람이 읽는 출력에는 둘 이상일 때만 쉼표로 이은 한 줄로 나온다.
-- `--parse-url`이 받는 주소는 `http://`나 `https://`의 `github.com`, `www.github.com` 주소, 스킴 없이 이 호스트로 시작하는 주소, `git@github.com:<owner>/<repo>`, `ssh://git@github.com/<owner>/<repo>`, `<owner>/<repo>`다. 끝의 `.git`과 `/`를 허용하고, 쿼리(`?...`)와 프래그먼트(`#...`)는 떼고 해석한다. `github.com` 주소에서 저장소 이름 뒤의 `tree`나 `blob`이 아닌 경로(`issues`, `pull/3` 등)는 무시한다.
+- `--parse-url`이 받는 주소는 `http://`나 `https://`의 `github.com`, `www.github.com` 주소, 스킴 없이 이 호스트로 시작하는 주소, `git@github.com:<owner>/<repo>`, `ssh://git@github.com/<owner>/<repo>`, `<owner>/<repo>`다. SSH 이외의 URL 사용자 이름과 모든 URL 암호, 토큰은 거부한다. 끝의 `.git`과 `/`를 허용하고, 쿼리(`?...`)와 프래그먼트(`#...`)는 떼고 해석한다. `github.com` 주소에서 저장소 이름 뒤의 `tree`나 `blob`이 아닌 경로(`issues`, `pull/3` 등)는 무시한다.
 
 | 종료 코드 | 뜻 |
 |---|---|
 | 0 | 정상. 문제는 `problems`로 알리고 0을 유지한다. |
-| 1 | `--parse-url`: GitHub 주소가 아니거나 해석할 수 없다. |
+| 1 | `--parse-url`: GitHub 주소가 아니거나 해석할 수 없거나 URL에 인증 정보가 있다. |
 | 2 | 사용법 오류 |
 | 3 | 데이터 폴더가 없거나 `meta.yaml`이 없다. |
 
@@ -543,8 +552,8 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 ### scan_clone.py
 
 - `scan_clone.py <owner>/<repo> [--home <경로>] [--commit <커밋>]`: 등록하기 전의 clone에서 커밋 하나(생략하면 HEAD)의 모든 파일을 검사한다. 작업 트리를 읽지 않으므로 `--no-checkout`으로 받은 clone도 검사한다. 출력은 JSON이며 키는 `clone`(clone의 절대 경로)과 위 "커밋 검사"의 검사 결과 키다. `base`는 언제나 `null`이다. 정지 신호가 있어도 종료 코드는 0이다.
-- `scan_clone.py <owner>/<repo> [--home <경로>] --commit <커밋> --unpack`: 검사하지 않고 그 커밋을 작업 트리에 푼다. 저장소의 `.gitattributes`는 적용하지 않는다. 출력 키는 `clone`, `unpacked`(커밋 id)다. `--commit`이 없으면 종료 코드 2다.
-- clone이 없거나, 커밋이 없거나, 끝까지 읽지 못하면 stderr에 `error:` 한 줄을 내고 종료 코드 1로 끝낸다.
+- `scan_clone.py <owner>/<repo> [--home <경로>] --commit <커밋> --unpack`: 데이터 폴더 안의 안전한 clone에만 그 커밋을 푼다. 저장소의 `.gitattributes`는 적용하지 않는다. 출력 키는 `clone`, `unpacked`(커밋 id)다. `--commit`이 없으면 종료 코드 2다.
+- clone이 없거나, 경로 또는 git 메타데이터가 안전하지 않거나, 커밋이 없거나, 끝까지 읽지 못하면 stderr에 `error:` 한 줄을 내고 종료 코드 1로 끝낸다.
 
 세 스크립트의 JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 

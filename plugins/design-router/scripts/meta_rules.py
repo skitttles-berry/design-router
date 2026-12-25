@@ -10,6 +10,11 @@ REQUIRED = ("id", "url", "include")
 SOURCE_ID = re.compile(r"[A-Za-z0-9-]+/(?!\.{1,2}\Z)[A-Za-z0-9_.-]+")
 
 
+URL_CREDENTIAL_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)([^/@]+)@")
+URL_PASSWORD_RE = re.compile(r"([^:/ \t@]+):([^/ \t@]+)@")
+
+SCP_GIT_URL_RE = re.compile(r"([^/ \t@]+)@([^/:\s]+):")
+
 def id_key(value: str) -> str:
     """source와 스킬 id의 비교용 표기다. GitHub의 owner/repo는 대소문자를 구분하지 않으므로 소문자로 맞춘다."""
     return value.lower()
@@ -18,6 +23,22 @@ def id_key(value: str) -> str:
 def is_source_id(value) -> bool:
     """<owner>/<repo> 형식의 source id인지 본다. clone 경로로 쓰므로 데이터 폴더를 벗어나는 값은 거짓이다."""
     return isinstance(value, str) and SOURCE_ID.fullmatch(value) is not None
+
+
+def has_url_credentials(text: str) -> bool:
+    """Git URL에 직접 입력한 인증 정보나 query, fragment가 있는지 본다."""
+    if "?" in text or "#" in text:
+        return True
+    match = URL_CREDENTIAL_RE.search(text)
+    if match is not None:
+        userinfo = match.group(2)
+        scheme = match.group(1).split(":", 1)[0].lower()
+        if any(char.isspace() for char in userinfo) or scheme != "ssh" or ":" in userinfo:
+            return True
+    if URL_PASSWORD_RE.search(text):
+        return True
+    scp = SCP_GIT_URL_RE.search(text)
+    return scp is not None and (":" in scp.group(1) or any(char.isspace() for char in scp.group(1)))
 
 
 def _is_text(value) -> bool:
@@ -35,7 +56,7 @@ def _glob_problem(value) -> str | None:
         if not _is_text(item):
             return "목록의 항목은 비어 있지 않은 문자열이어야 함"
         if item.startswith("/") or ".." in item.split("/"):
-            return f"저장소 루트 기준 상대 경로여야 하며 .. 구간을 쓸 수 없음 ({item!r})"
+            return "저장소 루트 기준 상대 경로여야 하며 .. 구간을 쓸 수 없음"
     return None
 
 
@@ -43,9 +64,13 @@ def _field_problem(field: str, value) -> str | None:
     """source 항목의 필드 하나가 어긴 규칙을 <이유> 문구로 돌려준다. 올바르거나 규칙이 없는 필드는 None이다."""
     if field == "id":
         return None if is_source_id(value) else (
-            f"<owner>/<repo> 형식의 문자열이어야 함 (owner는 영문, 숫자, -, repo는 영문, 숫자, _, ., -, 값: {value!r})")
+            "<owner>/<repo> 형식의 문자열이어야 함 (owner는 영문, 숫자, -, repo는 영문, 숫자, _, ., -)")
     if field in ("url", "branch"):
-        return None if _is_text(value) else "비어 있지 않은 문자열이어야 함"
+        if not _is_text(value):
+            return "비어 있지 않은 문자열이어야 함"
+        if field == "url" and has_url_credentials(value):
+            return "URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음. Git credential helper를 사용해야 함"
+        return None
     if field == "include" and value == []:
         return "비어 있지 않은 목록이어야 함"
     if field in ("include", "exclude"):
@@ -62,11 +87,11 @@ def _field_problem(field: str, value) -> str | None:
 def _groups_problem(groups) -> str | None:
     if not isinstance(groups, dict):
         return "그룹 이름에서 분야 목록으로 가는 매핑이어야 함"
-    for name, categories in groups.items():
+    for group_no, (name, categories) in enumerate(groups.items(), 1):
         if not isinstance(name, str):
-            return f"그룹 이름은 문자열이어야 함 ({name!r})"
+            return f"category_groups {group_no}번째 그룹 이름은 문자열이어야 함"
         if not isinstance(categories, list) or not categories or not all(isinstance(c, str) for c in categories):
-            return f"그룹 {name!r} 의 값은 비어 있지 않은 문자열 목록이어야 함"
+            return f"category_groups {group_no}번째 값은 비어 있지 않은 문자열 목록이어야 함"
     return None
 
 

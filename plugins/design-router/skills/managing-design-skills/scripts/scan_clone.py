@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, git_error, git_ok, resolve_home, unpack  # noqa: E402
+from common import git, git_error, git_ok, is_safe_clone_path, resolve_home, unpack  # noqa: E402
 from skill_scan import ScanError, scan_commit  # noqa: E402
 
 
@@ -36,7 +36,11 @@ def main() -> None:
     if args.unpack and args.commit == "HEAD":
         ap.error("--unpack 은 검사한 커밋 id를 --commit 으로 지정해야 한다")
 
-    clone = (resolve_home(args.home) / args.clone).resolve()
+    home = resolve_home(args.home)
+    clone_path = home / args.clone
+    if args.unpack and not is_safe_clone_path(clone_path, home):
+        sys.exit(f"error: {args.clone}: clone 경로 또는 git 메타데이터가 안전하지 않거나 데이터 폴더 밖임")
+    clone = clone_path.resolve()
     try:
         commit = git("--git-dir=.git", "rev-parse", "--verify", f"{args.commit}^{{commit}}", cwd=clone)
         if args.unpack:

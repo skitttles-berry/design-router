@@ -11,13 +11,14 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from common import INDEX_VERSION, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_error, git_ok
+from common import INDEX_VERSION, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_error, git_ok, load_yaml, redact_url
+from meta_rules import has_url_credentials
 from data_folder_state import DIST_DIR, Pending, locked_home, pending_dist_swap, pending_index_write
 from registry import ListError, load_registry, read_list, read_overrides
 
 # 보고하는 순서이기도 하다.
 CHECKS = ("git", "uv", "data_folder", "writable", "pending_index_write", "dist_swap", "lists", "format_version",
-          "leftovers", "overrides", "repo", "commit_signing", "dist_remote")
+          "leftovers", "overrides", "repo", "commit_signing", "dist_url_credentials", "dist_remote")
 Found = dict[str, tuple[str, str]]  # 점검 이름: (상태, 설명)
 
 
@@ -59,10 +60,13 @@ def _check_lists(home: Path, mode: str, found: Found) -> object | None:
     folders = [home / DIST_DIR, home] if mode == "user" else [home]
     try:
         lists = [(folder, *read_list(folder, mode, recover=False)[1:]) for folder in folders]
-        wrong = [f"{folder / name} 의 version 이 {data.get('version')!r} (읽는 값: {expected})"
-                 for folder, index, routes in lists
-                 for name, data, expected in (("index.yaml", index, INDEX_VERSION), ("routes.yaml", routes, ROUTES_VERSION))
-                 if data.get("version") != expected]
+        wrong = []
+        for folder, index, routes in lists:
+            for name, data, expected in (("index.yaml", index, INDEX_VERSION), ("routes.yaml", routes, ROUTES_VERSION)):
+                version = data.get("version")
+                if type(version) is not int or version != expected:
+                    shown = version if type(version) is int else type(version).__name__
+                    wrong.append(f"{folder / name} 의 version 이 {shown!r} (읽는 값: {expected})")
         registry = None if wrong else load_registry(home, include_disabled=True, recover=False)
     except ListError as e:
         found["lists"] = "fail", str(e)
@@ -114,11 +118,24 @@ def _check_repo(home: Path, found: Found) -> None:
 
 
 def _check_remote(url: str) -> tuple[str, str]:
+    safe_url = redact_url(url)
+    if has_url_credentials(url):
+        return "fail", "배포 목록 URL에 인증 정보, query나 fragment를 넣지 마십시오. HTTP(S) 사용자 이름도 금지하며 비공개 HTTPS는 Git credential helper를 사용하십시오."
     try:
         git("ls-remote", "--", url, "HEAD", timeout=REMOTE_CHECK_TIMEOUT)
     except (OSError, subprocess.CalledProcessError) as e:
-        return "warn", f"배포 주소에 닿지 않음 ({url}): {_reason(e)}"
-    return "ok", f"배포 주소에 닿음 ({url})"
+        return "warn", f"배포 주소에 닿지 않음 ({safe_url}): {_reason(e)}"
+    return "ok", f"배포 주소에 닿음 ({safe_url})"
+
+
+def _check_stored_dist_url(dist: Path) -> tuple[str, str]:
+    source = load_yaml(dist / "source.yaml") or {}
+    url = source.get("url") if isinstance(source.get("url"), str) else None
+    if not url:
+        return "skipped", "저장된 배포 URL이 없음"
+    if has_url_credentials(url):
+        return "fail", "source.yaml의 배포 URL에 인증 정보, query나 fragment가 있습니다. 파일에서 지우고 해당 인증 정보도 교체하십시오."
+    return "ok", "source.yaml에 저장된 배포 URL에 인증 정보가 없음"
 
 
 def _check_home(home: Path, mode: str | None, found: Found, dist_url: Callable[[Path | None], str]) -> str:
@@ -137,6 +154,8 @@ def _check_home(home: Path, mode: str | None, found: Found, dist_url: Callable[[
     else:
         registry = _check_lists(home, mode, found)
     if mode == "user":
+        dist = swap.paths[0] / "old" if swap else home / DIST_DIR
+        found["dist_url_credentials"] = _check_stored_dist_url(dist)
         found["overrides"] = _check_overrides(home, mode, registry)
         if found["git"][0] == "ok":
             _check_repo(home, found)

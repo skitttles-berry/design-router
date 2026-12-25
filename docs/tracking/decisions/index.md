@@ -42,3 +42,9 @@
 | 0038 | [라우터의 절차 문서를 읽는 시점별로 나누고, 상한은 시작할 때 읽는 분량에 둔다](0038-read-by-stage.md) |
 | 0039 | [새로 받은 커밋은 악성 신호를 검사한 뒤에만 적용한다](0039-scan-before-apply.md) |
 | 0040 | [데이터 폴더 상태와 등록 목록, 배포 갱신을 역할별 공용 모듈에 둔다](0040-data-folder-modules.md) |
+| 0041 | [처음 준비와 배포 목록 갱신은 필요한 파일만 받는다](0041-partial-clone-distribution-list.md) |
+| 0042 | [clone의 외부 쓰기 경로를 차단한다](0042-reject-clone-metadata-symlinks.md) |
+| 0043 | [clone을 다루는 Git hook을 실행하지 않는다](0043-disable-clone-git-hooks.md) |
+| 0044 | [refresh-dist 커밋을 데이터 폴더 저장소에 고정한다](0044-pin-refresh-commit-root.md) |
+| 0045 | [Git 메타데이터의 심볼릭 링크를 모두 거부한다](0045-recursive-clone-metadata-symlink-check.md) |
+| 0046 | [추적되는 Git URL에 인증 정보를 넣지 않는다](0046-reject-credentials-in-tracked-urls.md) |

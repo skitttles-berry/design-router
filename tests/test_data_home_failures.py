@@ -142,7 +142,7 @@ class TimeoutTest(FailureCase):
         d = self.own_dist()
         commit_files(d.path, {"note.txt": "x\n"}, self.env)
         before = snapshot(self.home)
-        for step in ("ls-remote", "fetch"):
+        for step in ("ls-remote", "clone", "show"):
             with self.subTest(step):
                 self.failed.unlink(missing_ok=True)
                 r = self.slow(step, "refresh-dist", "--home", str(self.home))
@@ -155,11 +155,13 @@ class TimeoutTest(FailureCase):
     def test_setup(self):
         parent = self.tmp / "parent"
         parent.mkdir()
-        r = self.slow("fetch", "setup", "--home", str(parent / "home"))
-        self.assertEqual(r.code, 4)
-        self.assertIn("시간 초과: git fetch", r.err)
-        self.assertIn(HINT, r.err)
-        self.assertEqual(list(parent.iterdir()), [])
+        for step in ("clone", "show"):
+            with self.subTest(step):
+                r = self.slow(step, "setup", "--home", str(parent / "home"))
+                self.assertEqual(r.code, 4)
+                self.assertIn(f"시간 초과: git {step}", r.err)
+                self.assertIn(HINT, r.err)
+                self.assertEqual(list(parent.iterdir()), [])
 
     def assert_ensure_times_out(self, step, *ids):
         r = self.slow(step, "ensure", *ids, "--home", str(self.home))

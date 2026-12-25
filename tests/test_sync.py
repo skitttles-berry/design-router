@@ -534,6 +534,7 @@ TEXT = {
     "skills/dot/SKILL.md": skill_md('"."', "Dot."),
     "skills/dots/SKILL.md": skill_md('".."', "Dots."),
     "skills/number/SKILL.md": skill_md("2048", "Number."),
+    "skills/credentials/SKILL.md": skill_md('"https://user:unit-sync-name-secret@example.invalid"', "Credentials."),
 }
 
 
@@ -562,12 +563,13 @@ class SyncTextTest(ScriptTestCase):
         self.assertEqual(self.skills["openai"]["mentions_keys"], ["CD_API_KEY", "OK_API_KEY"])
 
     def test_unusable_name_falls_back_to_folder(self):
-        shown = {"slash": "../up", "back": "a\\b", "control": repr("a\nb"), "space": " pad", "dot": ".", "dots": ".."}
+        shown = {"slash", "back", "control", "space", "dot", "dots", "credentials"}
         for folder in shown:
             self.assertEqual((self.skills[folder]["id"], self.skills[folder]["name"]), (f"t/kit/{folder}", folder))
+        self.assertNotIn("unit-sync-name-secret", self.result.err)
         self.assertEqual(sorted(w for w in self.result.warnings() if "name" in w), sorted(
-            f"warn: t/kit/skills/{folder}/SKILL.md: name {value} 을 쓸 수 없어 폴더 이름 사용"
-            for folder, value in shown.items()))
+            f"warn: t/kit/skills/{folder}/SKILL.md: name 형식이 올바르지 않아 스킬 폴더 이름 사용"
+            for folder in shown))
         self.assertEqual(self.skills["number"]["name"], "2048")
 
     def test_every_stderr_line_is_a_warning(self):

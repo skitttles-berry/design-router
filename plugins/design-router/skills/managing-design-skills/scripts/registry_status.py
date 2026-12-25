@@ -27,9 +27,9 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, id_key, is_unknown_clone, parse_yaml, read_yaml, resolve_home  # noqa: E402
+from common import git, id_key, is_unknown_clone, parse_yaml, read_yaml, redact_url, resolve_home  # noqa: E402
 from data_folder_state import locked_home, read_generated  # noqa: E402
-from meta_rules import is_source_id  # noqa: E402
+from meta_rules import has_url_credentials, is_source_id  # noqa: E402
 from overrides import resolve_overrides  # noqa: E402
 from registry import OVERRIDES_FILE, read_overrides  # noqa: E402
 
@@ -47,8 +47,11 @@ def parse_url(text: str) -> dict | None:
     """GitHub 주소에서 id, 정규화한 clone 주소, 브랜치 힌트와 후보를 구한다. 해석할 수 없으면 None.
 
     주소만으로는 브랜치 이름과 그 뒤의 경로를 가를 수 없으므로, 가능한 이름을 짧은 것부터 모두 후보로 준다.
+    입력 링크의 query와 fragment는 정규화하면서 제거한다.
     """
     address = re.split(r"[?#]", text, maxsplit=1)[0].strip()
+    if has_url_credentials(address):
+        return None
     for form in URL_FORMS:
         m = form.match(address)
         if m and is_source_id(sid := f"{m['o']}/{m['r']}"):
@@ -130,10 +133,14 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
             problems.append(f"{meta_label} sources[{i}]: 매핑이 아님")
             continue
         sid, url = src.get("id"), src.get("url")
+        url_text = "" if url is None else str(url)
+        if url_text and has_url_credentials(url_text):
+            problems.append(f"{meta_label} sources[{i}]: URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음")
+        url_text = redact_url(url_text)
         if not sid and url:
-            parsed = parse_url(str(url))
+            parsed = parse_url(url_text)
             if not parsed:
-                problems.append(f"{meta_label} sources[{i}]: 주소에서 id를 구할 수 없음 ({url})")
+                problems.append(f"{meta_label} sources[{i}]: 주소에서 id를 구할 수 없음")
                 continue
             sid = parsed["id"]
         if not sid:
@@ -143,7 +150,7 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
         if id_key(sid) in declared:
             problems.append(f"{meta_label}: id 중복 {sid}")
             continue
-        declared[id_key(sid)] = {"id": sid, "url": "" if url is None else str(url)}
+        declared[id_key(sid)] = {"id": sid, "url": url_text}
 
     indexed: list[dict] = []
     for i, src in enumerate(source_list(index, index_label, problems)):
@@ -326,7 +333,9 @@ def main() -> None:
     if args.parse_url is not None:
         parsed = parse_url(args.parse_url)
         if not parsed:
-            sys.exit(f"error: GitHub 저장소 주소로 해석할 수 없습니다: {args.parse_url}")
+            if has_url_credentials(re.split(r"[?#]", args.parse_url, maxsplit=1)[0].strip()):
+                sys.exit("error: URL에 사용자 이름, 암호나 토큰을 넣지 마십시오. 비공개 HTTPS는 Git credential helper를 사용하십시오.")
+            sys.exit("error: GitHub 저장소 주소로 해석할 수 없습니다.")
         if args.json:
             print(json.dumps(parsed, ensure_ascii=False, sort_keys=True, indent=2))
         else:

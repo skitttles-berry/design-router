@@ -75,27 +75,33 @@ class LoadRegistryTest(ScriptTestCase):
         self.assertEqual(reg["path"], str(home / "routes.yaml"))
         self.assertEqual(reg["mode"], "user")
         self.assertIn("최상위가 매핑이 아님", reg["error"])
-        (home / "routes.yaml").write_text("a: !!int ''\n", encoding="utf-8")
+        secret = "unit-registry-yaml-secret"
+        (home / "routes.yaml").write_text(f"a: !!int '?token={secret}'\n", encoding="utf-8")
         reg = self.load(home)
         self.assertEqual((reg["path"], reg["mode"]), (str(home / "routes.yaml"), "user"))
+        self.assertNotIn(secret, reg["error"])
 
     def test_malformed_source_id_is_dropped_with_warning(self):
         home = self.tmp / "home"
         write_list(home / ".distributed", {"version": 1}, {"../evil": ["a/b/x"], "a/b": ["a/b/x", "a/b/y"]})
         write_list(home, {"version": 1}, {"a/..": ["a/../z"], "l/own": ["l/own/z"]})
         index = load_yaml(home / "index.yaml")
-        index["sources"] += [{"id": 5, "skills": []}, {"id": "a/b\nwarn: x", "skills": []}, {"skills": []}]
+        secret = "unit-registry-id-secret"
+        index["sources"] += [{"id": 5, "skills": []}, {"id": "a/b\nwarn: x", "skills": []}, {"skills": []},
+                              {"id": f"https://user:{secret}@example.invalid/repo.git", "skills": []}]
         write_yaml(home / "index.yaml", index)
         reg = self.load(home)
         self.assertEqual(reg["sources"], [["distributed", "a/b"], ["local", "l/own"]])
         self.assertEqual(reg["routes"], [["distributed", "a/b/x"], ["distributed", "a/b/y"], ["local", "l/own/z"]])
+        self.assertNotIn(secret, self.err)
         dist, local = home / ".distributed" / "index.yaml", home / "index.yaml"
         self.assertEqual(self.err.splitlines(), [
-            f"warn: {dist}: source id ../evil 형식이 잘못되어 제외",
-            f"warn: {local}: source id a/.. 형식이 잘못되어 제외",
-            f"warn: {local}: source id 5 형식이 잘못되어 제외",
-            f"warn: {local}: source id 'a/b\\nwarn: x' 형식이 잘못되어 제외",
-            f"warn: {local}: source id None 형식이 잘못되어 제외",
+            f"warn: {dist}: sources 1번째 항목의 id 형식이 잘못되어 제외",
+            f"warn: {local}: sources 1번째 항목의 id 형식이 잘못되어 제외",
+            f"warn: {local}: sources 3번째 항목의 id 형식이 잘못되어 제외",
+            f"warn: {local}: sources 4번째 항목의 id 형식이 잘못되어 제외",
+            f"warn: {local}: sources 5번째 항목의 id 형식이 잘못되어 제외",
+            f"warn: {local}: sources 6번째 항목의 id 형식이 잘못되어 제외",
         ])
 
     def test_missing_folder_reports_path_as_author_mode(self):

@@ -11,8 +11,11 @@ import tempfile
 from pathlib import Path
 
 from common import (
-    CLONE_FETCH_TIMEOUT, REMOTE_CHECK_TIMEOUT, GitTimeout, git, git_error, git_ok, ignore_attributes, same_address, warn,
+    CLONE_FETCH_TIMEOUT, NO_GIT_HOOKS, REMOTE_CHECK_TIMEOUT, GitTimeout, git, git_error, git_ok, ignore_attributes,
+    is_safe_clone_path, same_address, warn,
 )
+
+from meta_rules import has_url_credentials
 
 REF_RE = re.compile(r"\]\((\.\./[^)\s#?]+)|`(\.\./[^`\s]+)`")
 
@@ -52,7 +55,8 @@ def fetching_git(*args: str, cwd: Path | None = None) -> str:
     일부 clone에서는 cat-file, sparse-checkout, checkout도 없는 객체를 그때 받는다. 목록에서 읽은 url과 commit을
     clone, fetch에 넘길 때는 앞에 "--"를 둔다. 없으면 git이 -로 시작하는 값을 옵션으로 읽어 명령을 실행할 수 있다.
     """
-    return git(*args, cwd=cwd, timeout=CLONE_FETCH_TIMEOUT)
+    worktree = (f"--work-tree={cwd.resolve()}", "-c", "core.fsmonitor=false") if cwd else ()
+    return git(*NO_GIT_HOOKS, *worktree, *args, cwd=cwd, timeout=CLONE_FETCH_TIMEOUT)
 
 
 def fetch_commit(repo: Path, commit: str) -> None:
@@ -100,7 +104,11 @@ def new_partial_clone(home: Path, dest: Path, url: str, commit: str, patterns: l
 
 def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str]) -> str | None:
     """배포 source의 clone을 기록된 커밋과 필요한 경로로 맞춘다. 실패하면 건너뛸 이유를 돌려준다."""
+    if has_url_credentials(url):
+        return "unsafe_url"
     dest = home / sid
+    if not is_safe_clone_path(dest, home):
+        return "unsafe_path"
     patterns = sorted({f"/{p}" for p in paths})
     try:
         if not (dest / ".git").exists():
@@ -109,8 +117,8 @@ def prepare_clone(home: Path, sid: str, url: str, commit: str, paths: list[str])
         moved = git("--git-dir=.git", "rev-parse", "HEAD", cwd=dest) != commit
         align_origin(dest, url)
         missing = []
-        if git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and \
-                git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true":
+        if (git_ok("config", "--bool", "core.sparseCheckout", cwd=dest) and
+                git("config", "--bool", "core.sparseCheckout", cwd=dest) == "true"):
             missing = sorted(set(patterns) - set(git("sparse-checkout", "list", cwd=dest).splitlines()))
         if missing or moved:  # 풀 것이 없으면 아무것도 쓰지 않아, 데이터 폴더에 쓸 수 없어도 받아 둔 스킬을 쓸 수 있다.
             ignore_attributes(dest)

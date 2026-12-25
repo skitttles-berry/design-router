@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 import yaml
 
-from common import parse_yaml, warn
+from common import parse_yaml, redact_url_credentials, warn, yaml_error_summary
 from data_folder_state import DIST_DIR, GENERATED_FILES, locked_home, read_generated
 from meta_rules import id_key, is_source_id
 from overrides import Overrides, Settings, no_settings, parse_overrides, resolve_overrides
@@ -18,7 +18,7 @@ class ListError(Exception):
     """목록 파일 하나를 읽을 수 없다. 읽으려던 경로와 데이터 폴더 모드를 담는다."""
 
     def __init__(self, path: Path, mode: str, detail: str):
-        super().__init__(f"{path} 을 읽을 수 없습니다 ({detail})")
+        super().__init__(f"{path} 을 읽을 수 없습니다 ({redact_url_credentials(detail)})")
         self.path, self.mode = path, mode
 class Registry(NamedTuple):
     mode: str  # "author" 또는 "user"
@@ -57,10 +57,12 @@ def _parse_list(folder: Path, mode: str, texts) -> tuple[dict, dict, dict]:
             if text is None:
                 raise FileNotFoundError(path)
             data = parse_yaml(text)
-            if not isinstance(data, dict):
-                raise ValueError("최상위가 매핑이 아님")
-        except (OSError, ValueError, yaml.YAMLError) as e:
+        except OSError as e:
             raise ListError(path, mode, f"{type(e).__name__}: {e}") from e
+        except (ValueError, yaml.YAMLError) as e:
+            raise ListError(path, mode, yaml_error_summary(e)) from e
+        if not isinstance(data, dict):
+            raise ListError(path, mode, "최상위가 매핑이 아님")
         loaded.append(data)
     return loaded[0], loaded[1], loaded[2]
 def read_list(folder: Path, mode: str, recover: bool = True) -> tuple[dict, dict, dict]:
@@ -72,7 +74,7 @@ def read_list(folder: Path, mode: str, recover: bool = True) -> tuple[dict, dict
     with locked_home(folder.parent if folder.name == DIST_DIR else folder, recover):
         texts = _list_texts(folder, recover)
     return _parse_list(folder, mode, texts)
-def read_overrides(home: Path, mode: str) -> Settings:
+def read_overrides(home: Path, mode: str | None) -> Settings:
     """사용자 모드 데이터 폴더의 overrides.yaml을 읽는다. 예외를 내지 않는다.
 
     작성자 모드이면 파일을 열지 않는다. 작성자 모드이거나 파일이 없으면 빈 설정이다. 파일을 읽을 수 없거나 형식이
@@ -116,11 +118,10 @@ def load_registry(home: Path, *, include_disabled: bool = False, recover: bool =
         if registry == "distributed":
             meta = list_meta
         kept = []
-        for src in index.get("sources") or []:
+        for source_no, src in enumerate(index.get("sources") or [], 1):
             value = src.get("id")
             if not is_source_id(value):
-                shown = value if isinstance(value, str) and value and value.isprintable() else repr(value)
-                _warn_once(f"warn: {folder / 'index.yaml'}: source id {shown} 형식이 잘못되어 제외")
+                _warn_once(f"warn: {folder / 'index.yaml'}: sources {source_no}번째 항목의 id 형식이 잘못되어 제외")
                 continue
             source_id = id_key(value)
             if source_id in seen_sources:

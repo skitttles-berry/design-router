@@ -29,6 +29,7 @@
 | `overrides` | 설정을 적용하지 않았으면 끈 스킬이 다시 후보에 들어가므로, `detail`의 이유대로 `<home>/overrides.yaml`을 고친다. 등록 목록에 없는 id이면 `enable <id>`나 `priority <id> clear`로 뺀다. |
 | `repo` | 데이터 폴더에 커밋할 수 없어 추가, 제거, 최신화, 설정 동작이 끝까지 진행되지 않는다. 사용자 정보가 없으면 `git -C <home> config user.name "<이름>"`, `git -C <home> config user.email "<이메일>"`을 실행한다. 저장소가 아니면 `git -C <home> init`을 실행한 뒤 데이터 폴더의 파일을 커밋한다. |
 | `commit_signing` | 서명 도구와 키를 쓸 수 있으면 할 일이 없다. 커밋이 실패하면 "증상과 해결"의 커밋 서명 행을 따른다. 서명은 사용자의 보안 설정이므로 대신 끄지 않는다. |
+| `dist_url_credentials` | `<home>/.distributed/source.yaml`에서 URL의 userinfo, query, fragment를 지우고 해당 인증 정보도 교체한다. 환경 변수로 배포 주소를 바꾸어도 이 점검은 계속한다. |
 | `dist_remote` | "증상과 해결"의 종료 코드 4 행과 시간 초과 행을 따른다. |
 
 `skipped`는 해당하지 않거나 앞선 문제 때문에 확인하지 못한 항목이다. 문제로 세지 않는다.

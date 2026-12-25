@@ -379,6 +379,49 @@ class CommitTest(ScriptTestCase):
                 self.assertEqual({p: (self.repo / p.decode()).read_bytes() for _, p, _ in files}, {p: c for _, p, c in files})
                 self.assertEqual(git(self.repo, "rev-parse", "HEAD", env=self.env), commit)
 
+    def test_unpack_rejects_clone_paths_outside_home(self):
+        outside = self.tmp / "outside"
+        commit = init_repo(outside, {"s/SKILL.md": skill_md("s", "S.")}, self.env)
+        skill = outside / "s" / "SKILL.md"
+        skill.write_text("outside user content\n", encoding="utf-8")
+        link = self.home / "linked"
+        link.symlink_to(outside, target_is_directory=True)
+        before = (skill.read_bytes(), git(outside, "rev-parse", "HEAD", env=self.env),
+                  git(outside, "status", "--porcelain", env=self.env), (outside / ".git" / "config").read_bytes())
+        for path in ("../outside", str(outside), "linked"):
+            with self.subTest(path=path):
+                r = self.run_script(SCAN_CLONE, path, "--home", self.home, "--commit", commit, "--unpack")
+                self.assertEqual((r.code, r.out), (1, ""), r.err)
+                self.assertIn("error:", r.err)
+                self.assertEqual((skill.read_bytes(), git(outside, "rev-parse", "HEAD", env=self.env),
+                                  git(outside, "status", "--porcelain", env=self.env),
+                                  (outside / ".git" / "config").read_bytes()), before)
+
+    def test_unpack_uses_the_clone_as_worktree(self):
+        outside = self.tmp / "outside-worktree"
+        outside.mkdir()
+        external = outside / "s" / "SKILL.md"
+        external.parent.mkdir()
+        external.write_text("outside user content\n", encoding="utf-8")
+        git(self.repo, "config", "core.worktree", str(outside), env=self.env)
+        commit = self.tree_commit([("100644", b"s/SKILL.md", skill_md("s", "Updated.").encode())])
+        r = self.run_script(SCAN_CLONE, "a/b", "--home", self.home, "--commit", commit, "--unpack")
+        self.assertEqual((r.code, json.loads(r.out)["unpacked"]), (0, commit), r.err)
+        self.assertEqual(external.read_text(encoding="utf-8"), "outside user content\n")
+        self.assertEqual((self.repo / "s" / "SKILL.md").read_text(encoding="utf-8"), skill_md("s", "Updated."))
+
+    def test_unpack_ignores_git_index_environment(self):
+        old = git(self.repo, "rev-parse", "HEAD", env=self.env)
+        external_index = self.tmp / "external-index"
+        git(self.repo, "read-tree", old, env=dict(self.env, GIT_INDEX_FILE=str(external_index)))
+        before = external_index.read_bytes()
+        commit = self.tree_commit([("100644", b"s/SKILL.md", skill_md("s", "Updated.").encode())])
+        result = self.run_script(SCAN_CLONE, "a/b", "--home", self.home, "--commit", commit, "--unpack",
+                                 env=dict(self.env, GIT_INDEX_FILE=str(external_index)))
+        self.assertEqual(result.code, 0, result.err)
+        self.assertEqual(external_index.read_bytes(), before)
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD", env=self.env), commit)
+
     def test_unpack_rewrites_files_that_git_had_converted(self):
         """저장소의 속성을 적용해 이미 풀어 둔 clone도 검사한 내용으로 바뀐다."""
         real = "rm -rf ~ # xy\n".encode()
@@ -422,6 +465,14 @@ class CommitTest(ScriptTestCase):
         git(self.repo, "reset", "-q", "--hard", before, env=self.env)
         self.assertEqual(self.scan(commit)["scripts"], ["s/x.sh"])
         self.assertEqual((git(self.repo, "rev-parse", "HEAD", env=self.env), (self.repo / "s/x.sh").exists()), (before, False))
+
+    def test_scan_ignores_git_object_directory_environment(self):
+        commit = git(self.repo, "rev-parse", "HEAD", env=self.env)
+        external_objects = self.tmp / "external-objects"
+        external_objects.mkdir()
+        result = self.run_script(SCAN_CLONE, "a/b", "--home", self.home, "--commit", commit,
+                                 env=dict(self.env, GIT_OBJECT_DIRECTORY=str(external_objects)))
+        self.assertEqual((result.code, result.json()["commit"]), (0, commit), result.err)
 
 
 if __name__ == "__main__":

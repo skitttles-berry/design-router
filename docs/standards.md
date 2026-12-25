@@ -30,7 +30,7 @@
 
 - 플러그인 폴더 `plugins/design-router/`는 폴더 밖의 파일을 참조하지 않는다. 설치하면 이 폴더만 각 도구의 캐시로 복사된다. 스킬은 스크립트와 규칙 문서를 SKILL.md 위치 기준의 상대 경로(`../../scripts/`, `../../docs/`)로 찾는다.
 - 플러그인 폴더에 상태를 쓰지 않는다. 등록 목록, 인덱스, clone은 데이터 폴더에 둔다.
-- 여러 스크립트가 함께 쓰는 코드는 목적별 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `data_folder_state.py`, `registry.py`, `distribution.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)이며 PEP 723 헤더가 없다. 일반 YAML, frontmatter, 경로와 git 규칙은 `common.py`, 데이터 폴더 잠금과 기록 복구는 `data_folder_state.py`, 등록 목록과 사용자 설정은 `registry.py`, 배포 사본 갱신 절차는 `distribution.py`가 맡는다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
+- 여러 스크립트가 함께 쓰는 코드는 목적별 공용 모듈에 둔다. 스크립트는 공용 모듈만 import하고 스크립트끼리는 import하지 않는다. 공용 모듈은 `plugins/design-router/scripts/`에 두는, 단독으로 실행하지 않는 파일(`common.py`, `data_folder_state.py`, `registry.py`, `distribution.py`, `meta_rules.py`, `overrides.py`, `meta_edit.py`, `partial_clone.py`, `doctor.py`, `skill_scan.py`)이며 PEP 723 헤더가 없다. 일반 YAML, frontmatter, 경로와 git 규칙은 `common.py`, 데이터 폴더 잠금과 기록 복구는 `data_folder_state.py`, 등록 목록과 사용자 설정은 `registry.py`, 배포 사본 갱신 절차는 `distribution.py`, source id와 Git URL 및 meta.yaml 검증은 `meta_rules.py`가 맡는다. import 전에 `sys.dont_write_bytecode = True`를 켜서 플러그인 폴더에 `__pycache__`를 남기지 않는다. 실행 방법은 그대로 `uv run <스크립트 경로>`다.
 - 스킬은 규칙 문서 전체가 아니라 필요한 절만 절 제목으로 가리켜 읽는다. 표기는 `plugins/design-router/docs/contracts.md`의 "문서 참조 표기"에 있다. 플러그인 `docs/`의 절 제목을 바꾸거나 절을 옮기면, 그 절을 가리키는 스킬과 문서를 같은 커밋에서 고친다. 자동 테스트 `tests/test_doc_references.py`가 가리킨 절이 실제로 있는지 확인한다.
 - 라우터가 시작할 때 읽는 분량은 38,000자를 넘지 않는다. 재는 대상은 `docs/tracking/decisions/0038-read-by-stage.md`에 있고 같은 테스트가 확인한다. 해당할 때만 쓰거나 나중 단계에서 쓰는 절차는 `using-design-skills`의 `references/`에 두고, 그 단계를 시작하는 곳에서 가리킨다.
 - 스킬이 실행 중에 읽는 규칙은 플러그인 `docs/`에만 둔다. 저장소의 `docs/`는 같은 내용을 적지 않고 그 위치를 가리킨다. 스킬 본문은 프로젝트 문서(`CLAUDE.md`, 저장소의 `docs/`, `repo/AGENTS.md`)를 실행 중에 읽지 않는다.
@@ -84,7 +84,7 @@
 
 - `README.md`에는 처음 쓰는 사람에게 필요한 내용(소개, 빠른 시작, 설치, 사용 예시, 외부 동작과 신뢰 안내, 지원 환경, 등록된 저장소, 업데이트, 문제 해결, 제거, 개발 문서 한 줄)만 둔다. 데이터 폴더, 시안 절차 같은 세부 동작은 플러그인 `docs/`와 스킬 문서에 두고 README에 다시 적지 않는다(결정 기록 0025).
 - README는 배지 글자까지 한국어로만 쓴다. 제품과 도구 이름, 명령, 경로는 그대로 둔다(결정 기록 0026).
-- README 이미지는 `.github/assets/`에 두고 모두 합쳐 약 200KB 이하로 유지한다. 설치하는 사람이 처음 준비와 배포 목록 갱신 때 저장소의 최신 파일 전체를 받기 때문이다.
+- README 이미지는 `.github/assets/`에 두고 모두 합쳐 약 200KB 이하로 유지한다. 저장소 크기와 README 첫 화면의 전송량을 줄이기 위한 기준이다.
 
 ## 문서 문체
 

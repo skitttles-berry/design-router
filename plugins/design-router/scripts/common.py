@@ -5,6 +5,7 @@
 """
 
 import os
+import re
 import reprlib
 import signal
 import subprocess
@@ -14,11 +15,17 @@ from pathlib import Path
 
 import yaml
 
-from meta_rules import id_key
+from meta_rules import SCP_GIT_URL_RE, URL_CREDENTIAL_RE, URL_PASSWORD_RE, id_key
 
 DEFAULT_HOME = "~/.design-router"
 INDEX_VERSION = 2
 ROUTES_VERSION = 1
+NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null")
+GIT_PATH_ENV = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_REPLACE_REF_BASE",
+}
 
 def resolve_home(arg: str | None) -> Path:
     """--home, DESIGN_ROUTER_HOME, ~/.design-router 순서로 데이터 폴더를 정하고 링크를 따라간 경로를 돌려준다."""
@@ -58,6 +65,75 @@ def read_yaml(path: Path):
 def is_file_in(path: Path, root: Path) -> bool:
     """path가 실제 경로가 root 안인 파일인지 본다. clone의 링크가 clone 밖 파일을 가리키면 거짓이다."""
     return path.is_file() and path.resolve().is_relative_to(root.resolve())
+
+
+def is_safe_path(path: Path, root: Path) -> bool:
+    """root 안의 경로인지 확인한다. 경로 구성 요소에 심볼릭 링크가 있으면 거짓이다."""
+    root = root.resolve()
+    try:
+        resolved = path.resolve()
+        relative = path.relative_to(root)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if not resolved.is_relative_to(root) or any(part in (".", "..") for part in relative.parts):
+        return False
+    current = root
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            return False
+    return True
+
+
+def is_safe_git_dir(clone: Path) -> bool:
+    """git 작업이 clone 바깥 메타데이터를 쓰지 않도록 링크 경로와 common dir을 거부한다."""
+    git_dir = clone / ".git"
+    try:
+        if git_dir.is_symlink():
+            return False
+        if not git_dir.exists():
+            return True
+        if not git_dir.is_dir() or (git_dir / "commondir").exists():
+            return False
+        return not any(path.is_symlink() for path in git_dir.rglob("*"))
+    except (OSError, RuntimeError):
+        return False
+
+
+def is_safe_clone_path(path: Path, root: Path) -> bool:
+    """clone 경로와 git 메타데이터가 root 안의 실제 경로인지 확인한다."""
+    return is_safe_path(path, root) and is_safe_git_dir(path)
+
+
+def redact_url_credentials(text: str) -> str:
+    """Git 진단 문구에 들어간 URL의 userinfo, query, fragment 값을 가린다."""
+    text = URL_CREDENTIAL_RE.sub(r"\1<redacted>@", text)
+    text = URL_PASSWORD_RE.sub("<redacted>@", text)
+    text = SCP_GIT_URL_RE.sub(r"<redacted>@\2:", text)
+    for marker in re.finditer(r"[?#]", text):
+        prefix = text[:marker.start()]
+        url_context = ("://" in prefix
+                       or re.search(r"(?i)(?:^|[\s'\"(])//[^/\s?#]+/", prefix) is not None
+                       or re.search(r"(?i)\b[a-z0-9.-]+\.[a-z]{2,}[:/]", prefix) is not None
+                       or re.search(r"(?:^|[\s'\"(])[^/\s@]+@[^/\s:]+:", prefix) is not None
+                       or re.search(r"(?:^|[\s'\"(])[^/\s:?#]+(?:/[^/\s:?#]+)+", prefix) is not None)
+        if url_context:
+            return f"{prefix}{marker.group()}<redacted>"
+    return text
+
+
+def redact_url(url: str) -> str:
+    """URL 값이 단독 입력으로 확정된 경우 userinfo, query, fragment를 가린다."""
+    safe = redact_url_credentials(url)
+    marker = re.search(r"[?#]", safe)
+    return f"{safe[:marker.start()]}{marker.group()}<redacted>" if marker else safe
+
+
+def yaml_error_summary(error: Exception) -> str:
+    """YAML 오류 원문에서 값이 노출되지 않도록 오류 종류와 행만 돌려준다."""
+    line = getattr(getattr(error, "problem_mark", None), "line", None)
+    return f"{type(error).__name__} ({line + 1}행)" if isinstance(line, int) else type(error).__name__
+
 
 def load_yaml(path: Path, loader=yaml.SafeLoader) -> dict | None:
     """YAML 파일을 읽어 딕셔너리를 돌려준다. 없거나 읽을 수 없으면 None이다."""
@@ -150,10 +226,11 @@ class GitTimeout(subprocess.CalledProcessError):
     def __init__(self, cmd: list[str], seconds: float):
         super().__init__(-signal.SIGTERM, cmd)
         self.seconds = seconds
+        self.operation = git_operation(cmd)
 
     def __str__(self) -> str:
         # 주소에는 인증 값이 들어 있을 수 있으므로 하위 명령 이름만 적는다.
-        return f"시간 초과: git {self.cmd[1]} 가 {self.seconds}초 안에 끝나지 않아 중단함"
+        return f"시간 초과: git {self.operation} 가 {self.seconds}초 안에 끝나지 않아 중단함"
 
 def _stop_group(process: subprocess.Popen) -> None:
     """git과 그 자식(git-remote-https, ssh 등)을 모두 끝낸다. 자식이 남으면 물려받은 출력을 계속 잡고 있다."""
@@ -168,12 +245,29 @@ def _stop_group(process: subprocess.Popen) -> None:
         except OSError:
             pass
 
+def git_environment() -> dict[str, str]:
+    """부모 환경에서 저장소 경로나 설정을 바꾸는 GIT 변수를 제거한다."""
+    env = os.environ.copy()
+    for key in tuple(env):
+        if (key in GIT_PATH_ENV or key in ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
+                or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))):
+            env.pop(key)
+    return env
+
+def git_operation(cmd: list[str]) -> str:
+    """Git 인자에서 전역 옵션을 건너뛰고 하위 명령 이름을 돌려준다."""
+    operation = 1
+    while operation < len(cmd) and cmd[operation].startswith("-"):
+        operation += 2 if cmd[operation] in ("-c", "-C", "--git-dir", "--work-tree") else 1
+    return cmd[operation] if operation < len(cmd) else "git"
+
 def _run_git(args: tuple[str, ...], cwd: Path | None, timeout: float | None, text: bool) -> subprocess.CompletedProcess:
     cmd = ["git", *args]
+    env = git_environment()
     if timeout is None:
-        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=text)
+        return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=text)
     # 새 세션으로 실행해야 자식까지 한 그룹으로 끝낼 수 있다. 터미널의 Ctrl-C는 직접 받지 못하므로 여기서 끝낸다.
-    with subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+    with subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
                           start_new_session=True) as process:
         try:
             out, err = process.communicate(timeout=timeout)
@@ -195,12 +289,21 @@ def git(*args: str, cwd: Path | None = None, timeout: float | None = None) -> st
     done.check_returncode()
     return done.stdout.strip()
 
+
+def git_bytes(*args: str, cwd: Path | None = None, timeout: float | None = None) -> bytes:
+    """git의 stdout을 바이트로 돌려준다. 파일 원문과 시간 제한을 보존할 때 쓴다."""
+    done = _run_git(args, cwd, timeout, text=False)
+    done.check_returncode()
+    return done.stdout
+
 def ignore_attributes(clone: Path) -> None:
     """clone을 풀 때 저장소의 .gitattributes가 파일 내용을 바꾸지 못하게 한다.
 
     줄바꿈, 인코딩, filter(LFS 포함) 변환을 끄지 않으면 검사한 내용과 작업 트리의 내용이 달라질 수 있다.
     .git/info/attributes는 저장소 안의 어떤 속성 파일보다 우선한다.
     """
+    if not is_safe_git_dir(clone):
+        raise OSError(f"clone git 메타데이터가 안전하지 않음 ({clone / '.git'})")
     info = clone / ".git" / "info"
     info.mkdir(exist_ok=True)
     (info / "attributes").write_text("* -text !eol !filter !ident !working-tree-encoding\n", encoding="utf-8")
@@ -214,13 +317,15 @@ def unpack(clone: Path, commit: str) -> None:
     """clone의 HEAD와 추적 파일을 commit의 내용 그대로 맞춘다. 로컬 변경은 버린다."""
     ignore_attributes(clone)
     # .git이 손상된 clone에서 git이 상위 폴더의 저장소를 바꾸지 않게 한다. fsmonitor가 켜져 있으면 git이 파일의 내용을 비교하지 않는다.
-    git("--git-dir=.git", "-c", "core.fsmonitor=false", "reset", "--hard", commit, cwd=clone)
+    git(*NO_GIT_HOOKS, f"--work-tree={clone.resolve()}", "--git-dir=.git", "-c", "core.fsmonitor=false",
+        "reset", "--hard", commit, cwd=clone)
 
 def git_error(e: subprocess.CalledProcessError) -> str:
-    """git 오류 출력에서 fatal:, error: 줄을 한 줄로 모은다. 없으면 마지막 줄을 쓴다. GitTimeout은 시간 초과 문구다."""
-    lines = (e.stderr or "").strip().splitlines()
+    """git 오류 출력에서 fatal:, error: 줄을 모으고 URL 인증 정보를 가린다."""
+    lines = redact_url_credentials(e.stderr or "").strip().splitlines()
     fatal = [line for line in lines if line.startswith(("fatal:", "error:"))]
-    return " ".join(fatal or lines[-1:]) or str(e)
+    message = " ".join(fatal or lines[-1:]) or str(e)
+    return redact_url_credentials(message)
 
 def git_ok(*args: str, cwd: Path | None = None, timeout: float | None = None) -> bool:
     """git이 종료 코드 0으로 끝났는지 본다. timeout을 넘기면 git()과 같이 모두 끝내고 거짓이다."""

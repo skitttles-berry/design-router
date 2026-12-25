@@ -92,7 +92,7 @@ uv run <skill>/scripts/registry_status.py --parse-url "<주소>" [--json]
 ```
 
 - 종료 코드 0: 절차는 `--json` 출력을 읽는다. 현황 동작은 기본 출력을 사용자에게 그대로 보여 준다.
-- 종료 코드 1: `--parse-url`의 입력이 GitHub 저장소 주소가 아니다(`references/add.md`의 "2. 입력 해석").
+- 종료 코드 1: `--parse-url` 입력을 해석할 수 없거나 사용자 이름, 암호, 토큰이 URL에 들어 있다(`references/add.md`의 "2. 입력 해석"). 주소 원문은 오류에 나오지 않는다.
 - 종료 코드 3: 데이터 폴더나 `<home>/meta.yaml`이 없다. 출력 원문을 알리고 끝낸다.
 
 **clone 조사** (`inspect_clone.py`)

@@ -11,14 +11,15 @@ from pathlib import Path
 import yaml
 
 from common import (
-    INDEX_VERSION, LIST_FETCH_TIMEOUT, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_error, load_yaml, parse_yaml, warn,
+    INDEX_VERSION, GitTimeout, LIST_FETCH_TIMEOUT, NO_GIT_HOOKS, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_bytes,
+    git_error, git_operation, is_safe_git_dir, load_yaml, parse_yaml, redact_url, warn,
 )
 from data_folder_state import (
     DIST_DIR, GENERATED_FILES, home_mode, locked_home, read_generated, swap_dist, write_generated_pair,
 )
 from doctor import signing_on
 from meta_edit import edit_meta_text
-from meta_rules import id_key, meta_problem
+from meta_rules import has_url_credentials, id_key, meta_problem
 from registry import LIST_FILES
 
 DEFAULT_DIST = "https://github.com/skitttles-berry/design-router.git"
@@ -48,7 +49,7 @@ def fail(what: str, e: OSError | subprocess.CalledProcessError, hint: bool = Tru
     """
     detail = git_error(e) if isinstance(e, subprocess.CalledProcessError) else str(e)
     lines = [f"{what}: {detail}", *([ENV_HINT] if hint else [])]
-    if (repo and isinstance(e, subprocess.CalledProcessError) and e.cmd[1] == "commit"
+    if (repo and isinstance(e, subprocess.CalledProcessError) and git_operation(e.cmd) == "commit"
             and SIGN_ERROR.search(e.stderr or "") and signing_on(repo)):
         lines.append(SIGN_HINT)
     return Fail(4, "\n".join(lines))
@@ -113,38 +114,46 @@ def dist_url(dist: Path | None) -> str:
     # 로컬 경로는 git을 다른 작업 폴더에서 실행해도 같은 곳을 가리키도록 절대 경로로 바꾼다.
     local = Path(url).expanduser()
     return str(local.resolve()) if local.exists() else url
+
+
+def require_credential_free_url(url: str) -> None:
+    if has_url_credentials(url):
+        raise Fail(4, "배포 목록 URL에 인증 정보, query나 fragment를 넣지 마십시오. HTTP(S) 사용자 이름도 금지하며 비공개 HTTPS는 Git credential helper를 사용하십시오.")
 def latest_commit(url: str) -> str:
+    require_credential_free_url(url)
     try:
         out = git("ls-remote", "--", url, f"refs/heads/{DIST_REF}", timeout=REMOTE_CHECK_TIMEOUT)
     except subprocess.CalledProcessError as e:
-        raise fail(f"배포 목록의 최신 커밋을 확인하지 못했습니다({url})", e)
+        raise fail(f"배포 목록의 최신 커밋을 확인하지 못했습니다({redact_url(url)})", e)
     if not out:
-        raise Fail(4, f"배포 목록에 {DIST_REF} 브랜치가 없습니다: {url}")
+        raise Fail(4, f"배포 목록에 {DIST_REF} 브랜치가 없습니다: {redact_url(url)}")
     return out.split()[0]
 def download_dist(url: str, workdir: Path) -> tuple[str, dict[str, str]]:
-    """배포 목록 세 파일을 한 커밋에서 받아 형식을 검사한다. workdir 안의 임시 저장소는 지운다."""
+    """목록 세 파일을 한 커밋에서 부분 clone으로 받고 형식을 검사한다."""
+    require_credential_free_url(url)
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-fetch-", dir=workdir))
+    repo = tmp / "repo"
     try:
         try:
-            git("init", "-q", "--bare", str(tmp))
-            git("fetch", "-q", "--depth", "1", "--", url, f"refs/heads/{DIST_REF}", cwd=tmp,
-                timeout=LIST_FETCH_TIMEOUT)
-            commit = git("rev-parse", "FETCH_HEAD", cwd=tmp)
+            git(*NO_GIT_HOOKS, "clone", "-q", "--bare", "--depth", "1", "--filter=blob:none", "--single-branch",
+                "--branch", DIST_REF, "--", url, str(repo), timeout=LIST_FETCH_TIMEOUT)
+            commit = git("rev-parse", "HEAD", cwd=repo)
+            texts = {name: show_list_file(repo, commit, name) for name in LIST_FILES}
         except subprocess.CalledProcessError as e:
-            raise fail(f"배포 목록을 받지 못했습니다({url})", e)
-        texts = {name: show_list_file(tmp, commit, name) for name in LIST_FILES}
+            raise fail(f"배포 목록을 받지 못했습니다({redact_url(url)})", e)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     check_versions(commit, texts)
     return commit, texts
 def show_list_file(repo: Path, commit: str, name: str) -> str:
     try:
-        # git()은 끝 공백을 지우므로 원본 바이트를 그대로 받는다.
-        return subprocess.run(
-            ["git", "show", f"{commit}:repo/{name}"], cwd=repo, check=True, capture_output=True, text=True
-        ).stdout
+        return git_bytes("show", f"{commit}:repo/{name}", cwd=repo, timeout=LIST_FETCH_TIMEOUT).decode("utf-8")
+    except GitTimeout as e:
+        raise fail(f"배포 목록 repo/{name} 을 읽지 못했습니다", e) from None
     except subprocess.CalledProcessError:
         raise Fail(5, f"배포 목록에 repo/{name} 이 없습니다(커밋 {commit[:7]}). 플러그인을 업데이트하십시오.")
+    except UnicodeDecodeError:
+        raise Fail(5, f"배포 목록 repo/{name} 이 UTF-8이 아닙니다(커밋 {commit[:7]}). 플러그인을 업데이트하십시오.") from None
 def check_versions(commit: str, texts: dict[str, str]) -> None:
     parsed = {}
     for name, text in texts.items():
@@ -164,23 +173,35 @@ def check_versions(commit: str, texts: dict[str, str]) -> None:
             "플러그인을 업데이트하십시오."
         ))
 def write_dist(dest: Path, url: str, commit: str, texts: dict[str, str]) -> None:
+    require_credential_free_url(url)
     dest.mkdir()
     for name, text in texts.items():
         (dest / name).write_text(text, encoding="utf-8")
     source = {"url": url, "ref": DIST_REF, "commit": commit, "fetched_at": now()}
     (dest / "source.yaml").write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
-def run_sync(home: Path) -> subprocess.CompletedProcess:
+def run_sync(home: Path, linked_source_root: Path | None = None) -> subprocess.CompletedProcess:
+    args = ["uv", "run", "--quiet", str(SYNC), "--offline", "--home", str(home)]
+    if linked_source_root is not None:
+        args.extend(("--linked-source-root", str(linked_source_root)))
     return subprocess.run(
-        ["uv", "run", "--quiet", str(SYNC), "--offline", "--home", str(home)],
+        args,
         capture_output=True, text=True,
     )
 def commit_paths(home: Path, message: str, paths: list[str]) -> str | None:
     """지정한 경로의 변경만 커밋한다. 사용자가 손으로 바꾼 다른 파일은 담지 않는다."""
-    git("add", "-A", "--", *paths, cwd=home)
-    if not git("status", "--porcelain", "--", *paths, cwd=home):
+    dot_git = home / ".git"
+    if dot_git.is_symlink() or not dot_git.exists() or (dot_git.is_dir() and not is_safe_git_dir(home)):
+        raise OSError(f"데이터 폴더 git 메타데이터가 안전하지 않음 ({dot_git})")
+    top = Path(git("rev-parse", "--show-toplevel", cwd=home))
+    if not top.samefile(home):
+        raise OSError(f"데이터 폴더가 git 저장소 루트가 아님 ({home})")
+    git_dir = git("rev-parse", "--absolute-git-dir", cwd=home)
+    repo = (f"--git-dir={git_dir}", f"--work-tree={home.resolve()}")
+    git(*repo, "add", "-A", "--", *paths, cwd=home)
+    if not git(*repo, "status", "--porcelain", "--", *paths, cwd=home):
         return None
-    git("commit", "-q", "-m", message, "--", *paths, cwd=home)
-    return git("rev-parse", "HEAD", cwd=home)
+    git(*repo, "commit", "-q", "-m", message, "--", *paths, cwd=home)
+    return git(*repo, "rev-parse", "HEAD", cwd=home)
 def dist_readable(home: Path) -> bool:
     return all(load_yaml(home / DIST_DIR / n) is not None for n in LIST_FILES)
 def replace_file(path: Path, data: bytes) -> None:
@@ -239,7 +260,7 @@ def finish_local(home: Path) -> tuple[list[str], bool] | None:
     kept = {s["id"] for s in (yaml.safe_load(new) or {}).get("sources") or []}
     try:
         removed = [s["id"] for s in yaml.safe_load(text or "")["sources"] if s["id"] not in kept]
-    except (yaml.YAMLError, TypeError, KeyError):
+    except (yaml.YAMLError, ValueError, TypeError, KeyError):
         removed = []  # 이전 인덱스를 읽을 수 없으면 뺀 항목을 알 수 없다. 인덱스는 아래 sync가 새로 만든다.
     result = run_sync(home)
     if result.returncode:
@@ -296,7 +317,7 @@ def clean_local(home: Path, dist_text: str) -> tuple[list[str], bool]:
             link = tmp / s["id"]
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(home / s["id"], target_is_directory=True)
-        result = run_sync(tmp)
+        result = run_sync(tmp, linked_source_root=home)
         if result.returncode:
             sync_failed(result)
             return done, True
@@ -316,7 +337,7 @@ def commit_refresh(home: Path, commit: str, removed: list[str], skipped: bool) -
         # git이 .distributed/를 경로로 읽는 동안 다른 갱신이 그 폴더를 교체하지 않게 한다.
         with locked_home(home):
             return commit_paths(home, message, paths)
-    except subprocess.CalledProcessError as e:
+    except (OSError, subprocess.CalledProcessError) as e:
         raise fail("데이터 폴더 커밋에 실패했습니다", e, hint=False, repo=home)
 def cmd_refresh(home: Path, args) -> tuple[dict, int]:
     with locked_home(home):
@@ -336,6 +357,8 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
         result["checked"] = True
         with locked_home(home):
             current = (load_yaml(home / DIST_DIR / "source.yaml") or {}).get("commit") == latest and dist_readable(home)
+        commit = latest
+        texts: dict[str, str] = {}
         if not current:
             commit, texts = download_dist(url, home)
     except Fail as e:
@@ -373,5 +396,5 @@ def cmd_refresh(home: Path, args) -> tuple[dict, int]:
         return result, 0
     removed, skipped = cleaned
     result.update(removed_local=removed, local_skipped=skipped)
-    result["commit"] = commit_refresh(home, latest if current else commit, removed, skipped)
+    result["commit"] = commit_refresh(home, commit, removed, skipped)
     return result, 0
