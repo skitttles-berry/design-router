@@ -48,3 +48,4 @@
 | 0044 | [refresh-dist 커밋을 데이터 폴더 저장소에 고정한다](0044-pin-refresh-commit-root.md) |
 | 0045 | [Git 메타데이터의 심볼릭 링크를 모두 거부한다](0045-recursive-clone-metadata-symlink-check.md) |
 | 0046 | [추적되는 Git URL에 인증 정보를 넣지 않는다](0046-reject-credentials-in-tracked-urls.md) |
+| 0047 | [스킬별 검색어를 상세 인덱스에 보탠다](0047-skill-specific-search-aliases.md) |

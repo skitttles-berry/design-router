@@ -318,6 +318,11 @@ sources:
     group: general
     invocation: auto
     description: 把用户提供的素材（网页 URL / PDF / DOCX / Markdown / 纯文本 / 截图 / 粘贴材料）编辑、设计成一篇美丽的、可离线打开和分享的**单文件 HTML 网页文章**。基于 reacticle 组件协议：不手写裸 HTML/CSS，而用语义组件 + 受主题约束的 Raw 自由层；按 source→规划→双确认→生成→终审→修复的小型 harness 流程推进，默认 100% 信息保留的长文。触发场景：把 URL/PDF/DOCX/文章做成网页文章 / 长文 / briefing / 解释文 / 视觉文章 / 教程 / 审阅复盘 / 方案分析，'render this as a beautiful web article / 把这篇做成网页文章 / 生成一篇可分享的 HTML 长文 / reacticle 文章'。只生成文章，不生成后台、表单、dashboard、产品原型或通用 Web App。
+    keywords:
+    - offline
+    - shareable
+    - single file
+    - single-file HTML article
   - id: ConardLi/garden-skills/kb-retriever
     name: kb-retriever
     path: ConardLi/garden-skills/skills/kb-retriever
@@ -325,6 +330,11 @@ sources:
     group: general
     invocation: auto
     description: 面向本地知识库目录的检索和问答助手。核心流程：(1)分层索引导航 (2)遇到PDF/Excel时必须先读取references学习处理方法 (3)处理文件后再检索。按文件类型组合使用 grep、Read、pdfplumber、pandas 进行渐进式检索，避免整文件加载。用户问题涉及"从知识库目录回答问题/检索信息/查资料"时使用。
+    keywords:
+    - knowledge base
+    - knowledge retrieval
+    - question answering
+    - document search
   - id: ConardLi/garden-skills/motion-showreel
     name: motion-showreel
     path: ConardLi/garden-skills/skills/motion-showreel

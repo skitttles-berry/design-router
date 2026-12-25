@@ -36,6 +36,7 @@ class MetaProblemTest(ScriptTestCase):
             {"sources": {}}, {"sources": ""}, {"sources": 0}, {"sources": False},
             {"category_groups": {"ui": ["web", "app"]}, "sources": [
                 source("Own-er/re_po.x-1", branch="main", exclude=[], category="web", priority=-3),
+                source("a/aliases", search_aliases={"skills/example/SKILL.md": ["offline", "shareable"]}),
                 source("a/...", category_from_path=0, priority=0, exclude=["skills/x/SKILL.md"]),
             ]},
             # 선택 필드의 null은 없는 것과 같다.
@@ -88,6 +89,10 @@ class MetaProblemTest(ScriptTestCase):
             "category": [5, ["ui"], True],
             "category_from_path": [-1, True, "1", 1.0, [1]],
             "priority": [True, False, "5", 1.5, [1]],
+            "search_aliases": ["skills/example/SKILL.md", [], {"/skills/example/SKILL.md": ["x"]},
+                               {"skills//example/SKILL.md": ["x"]}, {"skills/../example/SKILL.md": ["x"]},
+                               {"skills/example/README.md": ["x"]}, {"skills/example/SKILL.md": "offline"},
+                               {"skills/example/SKILL.md": []}, {"skills/example/SKILL.md": ["", 5]}],
         }
         cases = [(field, value) for field, values in bad.items() for value in values]
         found = self.problems([{"sources": [source("ok/first"), source(**{field: value}) if field != "id" else source(value)]}

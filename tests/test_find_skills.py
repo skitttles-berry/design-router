@@ -30,7 +30,8 @@ META = {
     "category_groups": GROUPS,
     "sources": [
         {"id": "acme/alpha", "url": "u", "include": ["skills/*/SKILL.md"], "category": "ui"},
-        {"id": "beta/tools", "url": "u", "include": ["skills/*/SKILL.md"], "category": "general", "priority": 5},
+        {"id": "beta/tools", "url": "u", "include": ["skills/*/SKILL.md"], "category": "general", "priority": 5,
+         "search_aliases": {"skills/helper/SKILL.md": ["knowledge base", "question answering"]}},
         {"id": "gamma/move", "url": "u", "include": ["skills/*/SKILL.md"], "category": "motion"},
     ],
 }
@@ -116,6 +117,10 @@ class SearchTest(FindSkillsCase):
             {"name": "audit", "summary": "Audit things.", "matched": True},
         ])
         self.assertEqual(self.ids("--keyword", "craft"), [])
+
+    def test_search_aliases_from_meta_yaml(self):
+        self.assertEqual(self.ids("--keyword", "knowledge"), ["beta/tools/helper"])
+        self.assertEqual(self.ids("--keyword", "question answering"), ["beta/tools/helper"])
 
     def test_limit(self):
         data = self.find("search", "--keyword", "button", "--limit", "2").json()

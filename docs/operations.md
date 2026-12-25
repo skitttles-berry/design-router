@@ -58,7 +58,7 @@ source 추가, 제거, 최신화는 `managing-design-skills` 스킬로 한다. �
 - Codex에서는 같은 스킬을 `$design-router:managing-design-skills`로 부른다.
 - 스킬은 현재 폴더가 아니라 데이터 폴더를 대상으로 한다. 작성자 환경에서는 `~/.design-router` 링크를 따라 `repo/`를 쓴다.
 
-손으로 등록할 때는 clone을 `--no-checkout`으로 받아 `uv run plugins/design-router/skills/managing-design-skills/scripts/scan_clone.py <owner>/<repo> --home repo`의 결과를 먼저 확인한다. 이어 `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴과 `repo/AGENTS.md`의 확인 기준을 따르고, `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
+손으로 등록할 때는 clone을 `--no-checkout`으로 받아 `uv run plugins/design-router/skills/managing-design-skills/scripts/scan_clone.py <owner>/<repo> --home repo`의 결과를 먼저 확인한다. 이어 `plugins/design-router/docs/contracts.md`의 meta.yaml 편집 패턴과 `repo/AGENTS.md`의 확인 기준을 따르고, 비영어 요약이나 부족한 검색 표현이 있는 스킬에는 source 상대 SKILL.md 경로를 키로 한 `search_aliases`를 추가할 수 있다. `repo/meta.yaml`, `repo/index.yaml`, `repo/routes.yaml`을 함께 커밋한다. 손으로 제거한 뒤 남은 `repo/<owner>/<repo>/`는 "meta.yaml 에 없는 clone" 경고가 나오므로 직접 지운다.
 
 ## 디자인 작업
 

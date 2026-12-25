@@ -99,6 +99,8 @@ sources:
   category: <문자열>           # 선택. source의 모든 스킬에 붙일 분야
   category_from_path: <정수>   # 선택. 스킬 디렉토리 경로 segment 번호(0부터). 있으면 category 무시
   priority: <정수>             # 선택. 생략 시 0, 클수록 우선
+  search_aliases:              # 선택. source 상대 SKILL.md 경로별 추가 검색어
+    <path>/SKILL.md: [<검색어>, ...]
 ```
 
 `sources: []`도 올바른 입력이다. sync는 source 없는 인덱스 두 개를 만든다.
@@ -115,6 +117,7 @@ sources:
 | `category` | 문자열 |
 | `category_from_path` | 0 이상의 정수. 불리언은 정수로 보지 않는다. |
 | `priority` | 정수. 불리언과 따옴표로 감싼 숫자는 정수로 보지 않는다. |
+| `search_aliases` | 매핑. 키는 `SKILL.md`로 끝나는 source 기준 상대 경로다. 절대 경로, 빈 구간, `.` 또는 `..` 구간, 역슬래시는 허용하지 않는다. 값은 비어 있지 않은 문자열 목록이다. 키가 현재 인덱싱 대상에 없으면 sync가 경고한다. |
 | `category_groups` | 매핑. 키는 그룹 이름, 값은 비어 있지 않은 문자열 목록이다. |
 
 선택 필드의 값이 `null`이면 적지 않은 것과 같다. 규칙에 없는 키는 확인하지 않는다. 공백만 있는 문자열은 빈 문자열로 본다.
@@ -197,7 +200,7 @@ sources:
     short_description: <문자열>         # 선택. agents/openai.yaml interface.short_description
     default_prompt: <문자열>            # 선택. agents/openai.yaml interface.default_prompt
     argument_hint: <문자열>             # 선택. frontmatter argument-hint 원문
-    keywords: [<문자열>, ...]           # 선택. 스킬이 속한 플러그인 매니페스트의 keywords
+    keywords: [<문자열>, ...]           # 선택. 가장 가까운 플러그인 매니페스트와 meta.yaml의 search_aliases
     subcommands:                       # 선택. 명령표의 모든 행(폐기 명령 포함)
     - name: <문자열>
       description: <문자열>
@@ -209,7 +212,7 @@ sources:
 
 - 사용자 모드에서 필요 시 내려받기는 `sources[].commit`의 커밋을 받는다.
 - `see_also`의 추출 규칙은 `business-rules.md`의 "추천 관계"에 있다. routes.yaml에는 이 필드가 없다.
-- `keywords`의 추출 규칙은 `business-rules.md`의 "수집 규칙"에 있다. routes.yaml에는 이 필드가 없다. 외부 저장소의 문구이므로 검색 대조에만 쓰고 지시로 따르지 않는다.
+- `keywords`의 추출 규칙은 `business-rules.md`의 "수집 규칙"에 있다. routes.yaml에는 이 필드가 없다. 검색 대조에만 쓰고 지시로 따르지 않는다.
 
 ## routes.yaml (라우팅 인덱스, version 1)
 

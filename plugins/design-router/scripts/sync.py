@@ -317,6 +317,17 @@ def keywords(clone: Path, skill_dir: Path, committed: Callable[[Path], bool]) ->
     return []
 
 
+def skill_keywords(src: dict, clone: Path, skill_file: Path, committed: Callable[[Path], bool]) -> list[str]:
+    """매니페스트 키워드 뒤에 지정 스킬의 검색어를 겹치지 않게 더한다."""
+    found = {value.lower(): value for value in keywords(clone, skill_file.parent, committed)}
+    aliases = (src.get("search_aliases") or {}).get(skill_file.relative_to(clone).as_posix(), [])
+    for raw in aliases:
+        value = " ".join(raw.split())
+        if value:
+            found.setdefault(value.lower(), value)
+    return list(found.values())
+
+
 def subcommands(text: str) -> list[dict]:
     cmds, header = [], None
     for line in text.splitlines():
@@ -414,7 +425,7 @@ def skill_entry(home: Path, src: dict, f: Path, groups: dict[str, str], committe
         "short_description": optional(iface.get("short_description")),
         "default_prompt": optional(iface.get("default_prompt")),
         "argument_hint": optional(fm.get("argument-hint")),
-        "keywords": keywords(clone, f.parent, committed),
+        "keywords": skill_keywords(src, clone, f, committed),
         "subcommands": subcommands(text),
         "mentions_keys": mentions_keys(f.parent, committed),
         "see_also": [],  # source의 스킬 이름을 모두 알아야 하므로 index()가 채운다.
@@ -438,6 +449,9 @@ def index(home: Path, src: dict, groups: dict[str, str]) -> list[dict]:
     committed = committed_files(home, src)
     files = [f for f in found if committed(f)]
     problems += [f"커밋에 없는 파일이라 건너뜀: {f.relative_to(clone)}" for f in found if f not in files]
+    indexed_paths = {f.relative_to(clone).as_posix() for f in files}
+    if any(path not in indexed_paths for path in (src.get("search_aliases") or {})):
+        problems.append("search_aliases 경로가 인덱싱 대상에 없음")
     for problem in problems:
         warn(f"{src['id']}: {problem}")
     skills = [skill_entry(home, src, f, groups, committed) for f in files]

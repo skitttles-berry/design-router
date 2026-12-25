@@ -610,7 +610,9 @@ class SyncKeywordsTest(ScriptTestCase):
         cls.home = cls.ctmp / "home"
         source = {"url": "u", "include": ["**/SKILL.md"], "category": "ui"}
         make_home(cls.home, {"category_groups": {"ui": ["ui"]}, "sources": [
-            {"id": "k/kit", **source}, {"id": "k/none", **source}, {"id": "k/links", **source}]}, {
+            {"id": "k/kit", **source,
+             "search_aliases": {"p/skills/one/SKILL.md": [" Single file ", "single   file", "offline share"]}},
+            {"id": "k/none", **source}, {"id": "k/links", **source}]}, {
             "k/kit": KEYWORDS,
             "k/none": {"s/SKILL.md": skill_md("plain", "No manifest in this clone.")},
             "k/links": {"s/SKILL.md": skill_md("linked", "Linked."), "in/SKILL.md": skill_md("inside", "Inside."),
@@ -631,8 +633,21 @@ class SyncKeywordsTest(ScriptTestCase):
         cls.skills = {s["name"]: s for src in load_yaml(cls.home / "index.yaml")["sources"] for s in src["skills"]}
 
     def test_normalized_values_of_claude_manifest_for_every_skill_below(self):
-        for name in ("one", "two"):
-            self.assertEqual(self.skills[name]["keywords"], ["Glass morphism", "ui", "한글"])
+        self.assertEqual(self.skills["two"]["keywords"], ["Glass morphism", "ui", "한글"])
+
+    def test_search_aliases_apply_only_to_the_matching_skill(self):
+        self.assertEqual(self.skills["one"]["keywords"], ["Glass morphism", "ui", "한글", "Single file", "offline share"])
+        self.assertEqual(self.skills["two"]["keywords"], ["Glass morphism", "ui", "한글"])
+
+    def test_unmatched_search_alias_path_warns_without_printing_the_path(self):
+        home = self.ctmp / "stale-alias"
+        source = {"id": "k/kit", "url": "u", "include": ["**/SKILL.md"], "category": "ui",
+                  "search_aliases": {"gone/SKILL.md": ["missing"]}}
+        make_home(home, {"category_groups": {"ui": ["ui"]}, "sources": [source]},
+                  {"k/kit": {"skills/one/SKILL.md": skill_md("one", "One.")}}, self.cenv)
+        result = sync(home, self.cenv)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertEqual(result.err.splitlines(), ["warn: k/kit: search_aliases 경로가 인덱싱 대상에 없음"])
 
     def test_nearest_manifest_wins(self):
         self.assertEqual(self.skills["near"]["keywords"], ["near codex"])

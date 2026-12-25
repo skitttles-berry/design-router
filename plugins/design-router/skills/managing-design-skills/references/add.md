@@ -246,6 +246,8 @@ rg --color=never --no-filename -o -r '$1' '^    name: (.+)$' <home>/index.yaml |
 **이번 커밋에 함께 들어가는 변경**
 - <meta.yaml의 기존 미커밋 편집 요약 | 없음>
 
+설명 문구가 영어 요청어 검색에 거의 쓰이지 않는 스킬에는 `search_aliases`를 제안할 수 있다. source 기준 `SKILL.md` 경로별로 설명과 본문이 뒷받침하는 영어 검색어를 넣는다. 모든 스킬에 공통으로 붙이지 않는다.
+
 **meta.yaml에 들어갈 항목** (sources 맨 끝)
 ```yaml
 # <정규 사본이나 제외를 고른 이유. 없으면 이 줄 생략>
@@ -256,6 +258,8 @@ rg --color=never --no-filename -o -r '$1' '^    name: (.+)$' <home>/index.yaml |
   exclude:
   - <경로>/SKILL.md  # <API 키 | 유료 | 계정 | 한 도구만>
   category: <분야>
+  search_aliases:
+    <경로>/SKILL.md: [<영어 검색어>, ...]
 ```
 <category_groups 변경이 있으면: `<그룹>: [..., <새 분야>]`>
 

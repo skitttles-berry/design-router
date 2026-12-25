@@ -4,9 +4,9 @@
 
 2026-12-20에 `claude plugin validate plugins/design-router`는 경고와 함께 통과했다. 다만 디렉터리 제출 검사에서는 라이선스 파일과 플러그인 라이선스 지정이 없어 제출을 거부한다고 알렸고, 아이콘도 없다고 경고했다. 저장소의 라이선스는 아직 정하지 않았다. 버전 미기재 경고는 정의 파일에 버전을 적지 않는 현재 규칙에 따른다.
 
-## 영어가 아닌 요약문
+## 영어 키워드로 찾기 어려운 중국어 요약문 (해결됨)
 
-`general` 그룹의 일부 스킬(ConardLi 저장소)은 요약문이 중국어라서 영어 키워드 검색에 걸리지 않는다. 라우터가 이 스킬을 찾으려면 `--group general`로 목록을 직접 보아야 한다.
+2026-12-26에 `find_skills.py search --home repo --keyword offline`은 0건, `knowledge`와 `retrieval`은 대상 ConardLi 스킬을 반환하지 않는 것을 확인했다. 스킬 ID에 포함된 `article`이나 `retriever`로는 넓은 결과에 우연히 걸렸다. source별 `search_aliases`를 추가하고 `beautiful-article`과 `kb-retriever`에 영어 검색어를 등록했다. 선택 회귀 테스트 27개와 전체 테스트 470개가 통과했으며, offline sync 두 차례에서 같은 목록과 경고를 확인했다. 현재 인덱싱 대상이 아닌 별칭 경로는 경로를 드러내지 않는 source별 경고로 알린다.
 
 ## 등록 스킬 지시와 라우터 규칙의 경계를 문서화함
 

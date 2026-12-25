@@ -60,6 +60,19 @@ def _glob_problem(value) -> str | None:
     return None
 
 
+def _search_aliases_problem(value) -> str | None:
+    if not isinstance(value, dict):
+        return "SKILL.md 상대 경로에서 검색어 목록으로 가는 매핑이어야 함"
+    for path, aliases in value.items():
+        parts = path.split("/") if isinstance(path, str) else []
+        if (not parts or "\\" in path or path.startswith("/") or parts[-1] != "SKILL.md"
+                or any(part in ("", ".", "..") for part in parts)):
+            return "SKILL.md 상대 경로에서 검색어 목록으로 가는 매핑이어야 함"
+        if not isinstance(aliases, list) or not aliases or any(not _is_text(alias) for alias in aliases):
+            return "각 SKILL.md의 검색어는 비어 있지 않은 문자열 목록이어야 함"
+    return None
+
+
 def _field_problem(field: str, value) -> str | None:
     """source 항목의 필드 하나가 어긴 규칙을 <이유> 문구로 돌려준다. 올바르거나 규칙이 없는 필드는 None이다."""
     if field == "id":
@@ -77,6 +90,8 @@ def _field_problem(field: str, value) -> str | None:
         return _glob_problem(value)
     if field == "category":
         return None if isinstance(value, str) else "문자열이어야 함"
+    if field == "search_aliases":
+        return _search_aliases_problem(value)
     if field == "category_from_path":
         return None if _is_int(value) and value >= 0 else "0 이상의 정수여야 함"
     if field == "priority":

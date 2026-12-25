@@ -6,7 +6,7 @@
 |---|---|---|
 | `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json` | 마켓플레이스 `design-router`. 플러그인 `design-router` 하나를 상대 경로 `./plugins/design-router`로 가리킨다. Claude Code는 앞 파일을, Codex는 두 파일을 읽는다. | 플러그인 폴더 |
 | `plugins/design-router/` | 플러그인 폴더. `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`(같은 이름, 설명, 저장소 주소, `version` 없음), 두 스킬, 스크립트, 실행 중에 읽는 규칙 문서(`docs/`)를 담는다. 설치하면 각 도구가 자기 캐시로 복사하므로 상태를 쓰지 않고, 폴더 밖의 파일을 참조하지 않는다. | 없음 |
-| 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-design-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
+| 데이터 폴더의 `meta.yaml` | 수집할 source 목록과 source별 수집, 분야, 우선순위, 스킬별 검색어 설정, 분야를 묶는 공통 그룹 대응표. 사람이나 managing-design-skills 스킬이 편집한다. 작성자의 데이터 폴더는 `repo/`다. | 없음 (입력) |
 | `plugins/design-router/scripts/sync.py` | 데이터 폴더의 meta.yaml을 읽어 clone을 최신화하고 두 인덱스를 생성한다. 새 커밋은 악성 신호를 검사한 뒤에 적용한다. `--check`이면 검사 결과만 낸다. `--source`로 받을 source를 고르고, `--keep-going`이면 받지 못했거나 검사에 걸린 source를 이전 상태로 둔 채 계속한다. `--report`이면 최신화 판정 자료를 JSON으로 낸다. | meta.yaml, clone, git CLI, PyYAML |
 | `plugins/design-router/scripts/`의 공용 모듈 | 단독으로 실행하지 않는 파일 열 개다. `common.py`는 YAML, 경로와 git 메타데이터 심볼릭 링크 검사, frontmatter, SKILL.md 선택, git 실행을 맡는다. `data_folder_state.py`는 잠금과 모드 판정, 생성 파일 쌍과 `.distributed` 교체 및 복구를 맡는다. `registry.py`는 목록과 사용자 설정 해석, `distribution.py`는 배포 사본 초기 준비와 전체 갱신 절차를 맡는다. `meta_rules.py`는 source id와 Git URL 규칙 및 `meta.yaml` 검증, `overrides.py`는 사용자 설정 원문 해석, `meta_edit.py`는 `meta.yaml` 줄 단위 편집, `partial_clone.py`는 일부 clone 준비, `doctor.py`는 점검, `skill_scan.py`는 악성 신호 검사를 맡는다. import해도 `__pycache__`를 남기지 않는다. | PyYAML, git CLI |
 | `plugins/design-router/scripts/data_home.py` | 데이터 폴더 명령행, 사용자 모드 처음 준비, 필요 시 내려받기, 사용 기록을 맡는다. 배포 사본 갱신은 `distribution.py`에 위임한다. 처음 준비와 갱신은 배포 저장소를 blob:none 부분 clone해 목록 세 파일만 읽는다. `doctor`는 데이터 폴더와 실행 환경을 읽기 전용으로 점검한다. 두 스킬이 함께 쓴다. | 데이터 폴더, distribution.py, sync.py(하위 프로세스), git CLI, 배포 저장소, 등록 저장소 |
@@ -38,7 +38,7 @@
 3. source마다 다음을 순서대로 수행한다.
    1. clone의 `HEAD` 커밋을 기록한다.
    2. `include` glob 결과에서 `exclude` glob 결과를 빼고 정렬해 SKILL.md 목록을 만든다.
-   3. SKILL.md마다 frontmatter, 본문 명령표, `agents/openai.yaml`, 가장 가까운 플러그인 매니페스트의 `keywords`, 스킬 디렉토리 아래 텍스트 파일, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래)을 읽어 스킬 항목 하나를 만든다.
+   3. SKILL.md마다 frontmatter, 본문 명령표, `agents/openai.yaml`, 가장 가까운 플러그인 매니페스트의 `keywords`, `meta.yaml`의 경로별 `search_aliases`, 스킬 디렉토리 아래 텍스트 파일, 미리보기 파일(`demo/` 아래, 없으면 스킬 디렉토리 바로 아래)을 읽어 스킬 항목 하나를 만든다.
    4. source의 스킬 항목을 모두 만든 뒤, 각 설명이 가리키는 같은 source의 스킬을 `see_also`로 채운다.
    5. 같은 스킬 항목에서 routes 항목 하나를 파생한다.
 4. 데이터 폴더의 clone 중 meta.yaml에 없는 디렉토리를 찾아 경고한다. 점으로 시작하는 폴더는 건너뛰고, 사용자 모드에서는 배포 사본에 있는 source의 clone도 경고하지 않는다.

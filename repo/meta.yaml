@@ -39,6 +39,9 @@ sources:
   exclude:
   - skills/gpt-image-2/SKILL.md # 한 도구만
   category: general
+  search_aliases:
+    skills/beautiful-article/SKILL.md: [offline, shareable, single file, single-file HTML article]
+    skills/kb-retriever/SKILL.md: [knowledge base, knowledge retrieval, question answering, document search]
 
 - id: elayadesign/ai-design-skills
   url: https://github.com/elayadesign/ai-design-skills.git
