@@ -78,6 +78,36 @@ print(json.dumps([is_safe_path(Path(path), root) for path in paths]))
         self.assertEqual((r.code, r.err), (0, ""))
         self.assertEqual(json.loads(r.out), [True, False, False, False])
 
+    def test_open_regular_nofollow_rejects_leaf_and_parent_links(self):
+        root = self.tmp / "root"
+        root.mkdir()
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        leaf = root / "leaf"
+        leaf.symlink_to(outside / "leaf")
+        linked = self.tmp / "linked"
+        linked.symlink_to(outside, target_is_directory=True)
+        code = f"""
+import json, os
+from pathlib import Path
+from common import open_regular_nofollow
+def blocked(folder, name):
+    try:
+        fd = open_regular_nofollow(Path(folder), name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NONBLOCK)
+    except OSError:
+        return True
+    os.close(fd)
+    return False
+print(json.dumps([blocked({str(root)!r}, "leaf"), blocked({str(linked)!r}, "new")] ))
+"""
+        r = run_module(PLUGIN / "scripts", code, env=self.env)
+        self.assertEqual((r.code, r.err), (0, ""))
+        self.assertEqual(json.loads(r.out), [True, True])
+        self.assertFalse((outside / "leaf").exists())
+        self.assertFalse((outside / "new").exists())
+        self.assertTrue(leaf.is_symlink())
+        self.assertTrue(linked.is_symlink())
+
     def test_safe_clone_rejects_git_metadata_symlinks(self):
         code = """
 import json

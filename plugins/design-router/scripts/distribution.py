@@ -12,7 +12,7 @@ import yaml
 
 from common import (
     INDEX_VERSION, GitTimeout, LIST_FETCH_TIMEOUT, NO_GIT_HOOKS, REMOTE_CHECK_TIMEOUT, ROUTES_VERSION, git, git_bytes,
-    git_error, git_operation, is_safe_git_dir, load_yaml, parse_yaml, redact_url, warn,
+    git_error, git_operation, is_safe_git_dir, load_yaml, open_regular_nofollow, parse_yaml, redact_url, warn,
 )
 from data_folder_state import (
     DIST_DIR, GENERATED_FILES, home_mode, locked_home, read_generated, swap_dist, write_generated_pair,
@@ -75,14 +75,19 @@ def require_mode(home: Path) -> str:
     return m
 def read_line(path: Path) -> str | None:
     try:
-        return path.read_text(encoding="utf-8").strip() or None
+        fd = open_regular_nofollow(path.parent, path.name, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "r", encoding="utf-8") as source:
+            return source.read().strip() or None
     except (OSError, ValueError):
         return None
 def read_checked_at(home: Path) -> str | None:
     return read_line(home / DIST_DIR / "checked_at")
 def write_checked_at(home: Path) -> None:
     with locked_home(home):
-        (home / DIST_DIR / "checked_at").write_text(now() + "\n", encoding="utf-8")
+        fd = open_regular_nofollow(home / DIST_DIR, "checked_at",
+                                   os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NONBLOCK)
+        with os.fdopen(fd, "w", encoding="utf-8") as target:
+            target.write(now() + "\n")
 def read_failed_at(home: Path) -> str | None:
     """배포 사본 갱신이 마지막으로 실패한 시각이다. 기록이 없거나 시각으로 읽을 수 없으면 None이다."""
     value = read_line(home / REFRESH_FAILED)
@@ -93,7 +98,11 @@ def failed_recently(home: Path) -> bool:
     return failed is not None and timedelta(0) <= datetime.now(timezone.utc) - failed < RETRY_AFTER
 def record_failure(home: Path) -> None:
     try:
-        (home / REFRESH_FAILED).write_text(now() + "\n", encoding="utf-8")
+        with locked_home(home):
+            fd = open_regular_nofollow(home, REFRESH_FAILED,
+                                       os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NONBLOCK)
+            with os.fdopen(fd, "w", encoding="utf-8") as target:
+                target.write(now() + "\n")
     except OSError:
         pass  # 기록하지 못해도 원래 오류와 종료 코드를 그대로 알린다.
 def clear_failure(home: Path) -> None:
@@ -228,7 +237,16 @@ def publish_local(home: Path, old: bytes, new: bytes, pair: dict[str, str]) -> b
     with locked_home(home):
         if (home / "meta.yaml").read_bytes() != old:
             return False
-        marker.write_bytes(new)
+        if marker.is_symlink():
+            marker.unlink()
+        fd = open_regular_nofollow(home, LOCAL_MARKER,
+                                   os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NONBLOCK)
+        try:
+            with os.fdopen(fd, "wb") as target:
+                target.write(new)
+        except BaseException:
+            marker.unlink(missing_ok=True)
+            raise
         try:
             replace_file(home / "meta.yaml", new)
             problem = write_generated_pair(home, pair)
@@ -240,24 +258,50 @@ def publish_local(home: Path, old: bytes, new: bytes, pair: dict[str, str]) -> b
     if problem:
         warn(problem)
     return True
+def replace_local_marker(home: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-local-marker-", dir=home)
+    try:
+        with os.fdopen(fd, "wb") as target:
+            target.write(data)
+        os.replace(tmp, home / LOCAL_MARKER)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 def finish_local(home: Path) -> tuple[list[str], bool] | None:
     """도중에 종료된 사용자 목록 정리를 마친다. 끝나지 않은 정리가 없으면 None, 있으면 clean_local과 같은 값이다.
 
     meta.yaml은 이미 바뀌었으므로 sync로 두 인덱스를 맞춘다. 그 뒤 사용자가 meta.yaml을 고쳤으면 관여하지 않는다.
     """
     marker = home / LOCAL_MARKER
-    if not marker.is_file():
-        return None
+    marker_identity = None
     with locked_home(home):
+        if marker.is_symlink():
+            marker.unlink()
+            return None
+        if not marker.is_file():
+            return None
         try:
-            new = marker.read_bytes()
+            fd = open_regular_nofollow(home, LOCAL_MARKER, os.O_RDONLY | os.O_NONBLOCK)
+            info = os.fstat(fd)
+            marker_identity = (info.st_dev, info.st_ino, info.st_ctime_ns)
+            with os.fdopen(fd, "rb") as source:
+                new = source.read()
         except FileNotFoundError:
-            return None  # 잠금을 기다리는 동안 다른 프로세스가 게시를 마쳤다.
+            return None
+        except OSError:
+            if marker.is_symlink():
+                marker.unlink()
+                return None
+            raise
         if new != (home / "meta.yaml").read_bytes():
             marker.unlink()
             return None
         text = read_generated(home, ("index.yaml",))["index.yaml"]
-    kept = {s["id"] for s in (yaml.safe_load(new) or {}).get("sources") or []}
+    try:
+        kept = {s["id"] for s in (yaml.safe_load(new) or {}).get("sources") or []}
+    except (yaml.YAMLError, ValueError, TypeError, KeyError, AttributeError):
+        warn("복구 표시 파일의 meta.yaml 형식이 올바르지 않아 사용자 목록 정리를 건너뜁니다.")
+        return [], True
     try:
         removed = [s["id"] for s in yaml.safe_load(text or "")["sources"] if s["id"] not in kept]
     except (yaml.YAMLError, ValueError, TypeError, KeyError):
@@ -266,7 +310,29 @@ def finish_local(home: Path) -> tuple[list[str], bool] | None:
     if result.returncode:
         sync_failed(result)
         return [], True
-    marker.unlink(missing_ok=True)
+    with locked_home(home):
+        try:
+            fd = open_regular_nofollow(home, LOCAL_MARKER, os.O_RDONLY | os.O_NONBLOCK)
+        except FileNotFoundError:
+            current_meta = (home / "meta.yaml").read_bytes()
+            if current_meta == new:
+                return removed, False
+            replace_local_marker(home, current_meta)
+            return [], True
+        except OSError:
+            return [], True
+        info = os.fstat(fd)
+        with os.fdopen(fd, "rb") as source:
+            current = source.read()
+        current_meta = (home / "meta.yaml").read_bytes()
+        if (info.st_dev, info.st_ino, info.st_ctime_ns) != marker_identity:
+            return [], True
+        if current_meta != new:
+            replace_local_marker(home, current_meta)
+            return [], True
+        if current != new:
+            return [], True
+        marker.unlink()
     return removed, False
 def clean_local(home: Path, dist_text: str) -> tuple[list[str], bool]:
     """사용자 목록에서 배포 사본(meta.yaml 원문 dist_text)과 겹치는 source를 빼고 그룹 대응을 맞춘다.

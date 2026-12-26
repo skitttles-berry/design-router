@@ -103,6 +103,7 @@ print(json.dumps([count, bad[:5]]))
             p = subprocess.Popen([sys.executable, "-B", "-c", code], env={**self.env, "PYTHONPATH": str(SCRIPTS)},
                                  cwd=tempfile.gettempdir(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             self.addCleanup(lambda p=p: (p.kill() if p.poll() is None else None, p.communicate()))
+            assert p.stdout is not None
             self.assertEqual(p.stdout.readline(), "ready\n")
             readers.append(p)
         try:
@@ -178,6 +179,99 @@ class CleanLocalTest(DataHomeCase):
         self.assertEqual((real / "meta.yaml").stat().st_mode & 0o777, 0o600)
         self.assertEqual(sorted(p.name for p in real.iterdir()), sorted(LIST_FILES))
         self.assertEqual(self.leftovers(), [])
+
+    def test_dangling_local_marker_does_not_write_outside_home(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        target = outside / "marker"
+        (self.home / ".tmp-local-publish").symlink_to(target)
+        self.commit()
+        self.publish_dup()
+
+        r = self.dh("refresh-dist")
+
+        self.assertEqual((r.code, r.json()["removed_local"], r.json()["local_skipped"]),
+                         (0, ["dist/dup"], False), r.err)
+        self.assertFalse(target.exists())
+        self.assertEqual(self.lists(), self.CLEAN)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_corrupt_recovery_meta_does_not_echo_yaml_value(self):
+        marker = self.home / ".tmp-local-publish"
+        invalid = b"version: !!int unit-secret\n"
+        (self.home / "meta.yaml").write_bytes(invalid)
+        marker.write_bytes(invalid)
+
+        r = run_module(SCRIPTS, f"""
+from pathlib import Path
+import distribution
+print(distribution.finish_local(Path({str(self.home)!r})))
+""", env=self.env)
+
+        self.assertEqual((r.code, r.out), (0, "([], True)\n"), r.err)
+        self.assertNotIn("unit-secret", r.err)
+        self.assertTrue(marker.exists())
+
+    def test_finish_local_keeps_new_marker_after_sync(self):
+        marker = self.home / ".tmp-local-publish"
+        marker.write_bytes((self.home / "meta.yaml").read_bytes())
+
+        r = run_module(SCRIPTS, f"""
+from pathlib import Path
+from types import SimpleNamespace
+import distribution
+def run_sync(home):
+    marker = home / ".tmp-local-publish"
+    marker.unlink()
+    marker.write_bytes(b"new transaction")
+    return SimpleNamespace(returncode=0, stderr="")
+distribution.run_sync = run_sync
+print(distribution.finish_local(Path({str(self.home)!r})))
+""", env=self.env)
+
+        self.assertEqual((r.code, r.out), (0, "([], True)\n"), r.err)
+        self.assertEqual(marker.read_bytes(), b"new transaction")
+
+    def test_finish_local_requeues_when_meta_changes_after_marker_removal(self):
+        marker = self.home / ".tmp-local-publish"
+        marker.write_bytes((self.home / "meta.yaml").read_bytes())
+        new_meta = self.old_meta + "# edited during sync\n"
+
+        r = run_module(SCRIPTS, f"""
+from pathlib import Path
+from types import SimpleNamespace
+import distribution
+def run_sync(home):
+    (home / ".tmp-local-publish").unlink()
+    (home / "meta.yaml").write_text({new_meta!r}, encoding="utf-8")
+    return SimpleNamespace(returncode=0, stderr="")
+distribution.run_sync = run_sync
+print(distribution.finish_local(Path({str(self.home)!r})))
+""", env=self.env)
+
+        self.assertEqual((r.code, r.out), (0, "([], True)\n"), r.err)
+        self.assertEqual(marker.read_bytes(), new_meta.encode("utf-8"))
+        self.assertEqual((self.home / "meta.yaml").read_text(encoding="utf-8"), new_meta)
+
+    def test_finish_local_replaces_stale_marker_after_meta_changes(self):
+        marker = self.home / ".tmp-local-publish"
+        marker.write_bytes((self.home / "meta.yaml").read_bytes())
+        new_meta = self.old_meta + "# edited during sync\n"
+
+        r = run_module(SCRIPTS, f"""
+from pathlib import Path
+from types import SimpleNamespace
+import distribution
+def run_sync(home):
+    (home / "meta.yaml").write_text({new_meta!r}, encoding="utf-8")
+    return SimpleNamespace(returncode=0, stderr="")
+distribution.run_sync = run_sync
+print(distribution.finish_local(Path({str(self.home)!r})))
+""", env=self.env)
+
+        self.assertEqual((r.code, r.out), (0, "([], True)\n"), r.err)
+        self.assertEqual(marker.read_bytes(), new_meta.encode("utf-8"))
+        self.assertEqual((self.home / "meta.yaml").read_text(encoding="utf-8"), new_meta)
 
     def test_approved_stops_do_not_block_cleanup(self):
         """사용자가 이미 승인한 커밋은 정리에서 다시 검사하지 않는다."""

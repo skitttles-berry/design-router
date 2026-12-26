@@ -39,9 +39,10 @@ class FailureCase(DataHomeCase):
         (folder / "git").chmod(0o755)
         env = dict(self.env, PATH=f"{folder}{os.pathsep}{self.env['PATH']}", SLOW=step)
         start = time.monotonic()
+        timeout = 15.0 if step == "none" else 5.0
         r = run_module(SCRIPTS, f"""
 import common, sys
-common.REMOTE_CHECK_TIMEOUT = common.LIST_FETCH_TIMEOUT = common.CLONE_FETCH_TIMEOUT = 1.5
+common.REMOTE_CHECK_TIMEOUT = common.LIST_FETCH_TIMEOUT = common.CLONE_FETCH_TIMEOUT = {timeout}
 {patch}
 import data_home
 sys.argv = ["data_home.py", *{args!r}, "--json"]
@@ -122,6 +123,27 @@ class RefreshFailureTest(FailureCase):
         self.assertEqual(self.dh("refresh-dist").code, 4)
         self.assertTrue(self.failed.exists())
 
+    def test_checked_at_symlink_is_not_followed(self):
+        outside = self.tmp / "outside-checked-at"
+        self.checked.symlink_to(outside)
+
+        r = self.dh("refresh-dist")
+
+        self.assertEqual(r.code, 4, r.err)
+        self.assertFalse(outside.exists())
+        self.assertTrue(self.checked.is_symlink())
+
+    def test_failure_marker_symlink_is_not_followed(self):
+        self.no_remote()
+        outside = self.tmp / "outside-failure-time"
+        self.failed.symlink_to(outside)
+
+        r = self.dh("refresh-dist")
+
+        self.assertEqual(r.code, 4, r.err)
+        self.assertFalse(outside.exists())
+        self.assertTrue(self.failed.is_symlink())
+
     def test_local_failure_is_not_recorded(self):
         """받은 뒤 데이터 폴더에 쓰지 못한 것은 원격의 실패가 아니다."""
         d = self.own_dist()
@@ -147,7 +169,7 @@ class TimeoutTest(FailureCase):
                 self.failed.unlink(missing_ok=True)
                 r = self.slow(step, "refresh-dist", "--home", str(self.home))
                 self.assertEqual((r.code, r.out), (4, ""), r.err)
-                self.assertIn(f"시간 초과: git {step} 가 1.5초 안에 끝나지 않아 중단함\n{HINT}\n", r.err)
+                self.assertIn(f"시간 초과: git {step} 가 5.0초 안에 끝나지 않아 중단함\n{HINT}\n", r.err)
                 self.assertTrue(self.failed.exists())
                 self.failed.unlink()
                 self.assertEqual(snapshot(self.home), before)
@@ -167,7 +189,7 @@ class TimeoutTest(FailureCase):
         r = self.slow(step, "ensure", *ids, "--home", str(self.home))
         self.assertEqual(r.code, 1, r.err)
         self.assertEqual(r.json(), {"ready": [], "skipped": [{"id": i, "reason": "network"} for i in ids]})
-        self.assertRegex(r.err, rf"acme/kit: 시간 초과: git {step.split()[0]} 가 1\.5초 안에 끝나지 않아 중단함\n")
+        self.assertRegex(r.err, rf"acme/kit: 시간 초과: git {step.split()[0]} 가 5\.0초 안에 끝나지 않아 중단함\n")
         self.assertEqual([p.name for p in self.home.iterdir() if p.name.startswith(".tmp")], [])
 
     def test_ensure_new_clone(self):

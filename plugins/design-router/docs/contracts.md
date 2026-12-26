@@ -74,6 +74,7 @@
 - `checked_at`은 같은 형식의 시각 한 줄이다. 확인만 하고 받을 것이 없을 때 커밋할 변경이 생기지 않도록 추적하지 않는다. 없으면 `fetched_at`을 쓴다.
 - `.gitignore`는 최상위의 모든 폴더(clone)를 추적하지 않고 `.distributed/`만 추적한다. `.distributed/checked_at`, `usage.jsonl`, `.tmp`로 시작하는 파일과 폴더도 추적하지 않는다. `/usage.jsonl` 줄은 이 줄이 없던 때 준비한 데이터 폴더에는 없으므로, managing-design-skills가 사용 기록을 켤 때 더한다.
 - `.tmp-refresh-failed`는 `checked_at`과 같은 형식의 시각 한 줄이다. 갱신에 성공하거나 `data_home.py`가 종료 코드 5(형식 version 불일치)로 끝나면 지운다.
+- `checked_at`, `.tmp-refresh-failed`, `.tmp-local-publish`, `usage.jsonl`은 프로그램이 관리하는 상태 및 기록 파일이다. 스크립트는 이 경로의 심볼릭 링크를 따라 쓰지 않는다. `usage.jsonl`이 심볼릭 링크이면 `record-usage`는 종료 코드 4로 끝난다. 사용자가 정한 `meta.yaml`, `index.yaml`, `routes.yaml`의 심볼릭 링크 동작은 별도 규칙을 따른다.
 - `overrides.yaml`의 형식은 아래 "overrides.yaml (사용자 설정)"에 있다. `usage.jsonl`은 한 줄에 JSON 하나를 담는다.
 - `.distributed/`는 데이터 폴더 안의 `.tmp-dist-<임의>/`에 새 사본을 다 쓴 뒤 이름을 두 번 바꿔 통째로 교체한다(이전 사본은 그 폴더의 `old`, 새 사본은 `new`). 교체, 모드 판정, 목록 읽기, 생성 파일 쌍의 기록은 데이터 폴더 자체의 잠금(`flock`) 하나를 함께 쓴다. 그래서 교체 중에 실행한 스크립트는 교체 전이나 후의 사본을 보며, 그 폴더를 작성자 모드로 판정하지 않는다.
 - 교체 도중 프로세스가 종료되어 `.distributed/`가 없고 `old`가 남아 있으면 사용자 모드다. 다음에 모드를 판정하거나 목록을 읽는 스크립트가 `old`를 `.distributed/`로 되돌리고 그 임시 폴더를 지운 뒤 진행한다. `.distributed/`가 있으면 덮어쓰지 않고 남은 임시 폴더도 지우지 않는다.
@@ -396,6 +397,7 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 - `refresh-dist`가 원격을 확인하거나 받는 단계에서 실패하면(시간 초과 포함) 실패 시각을 `.tmp-refresh-failed`에 적는다. 그 뒤 1시간 안의 `--if-stale`은 원격을 확인하지 않고 종료 코드 0, `checked: false`로 끝난다. `--if-stale` 없이 실행하면 항상 시도한다. 배포 사본을 바꾸었거나, 받을 것이 없음을 확인했거나, 종료 코드 5로 끝나면 파일을 지운다. 시각으로 읽을 수 없거나 미래인 값은 없는 것으로 보고 시도한다. `status`의 `dist.failed_at`은 이 파일의 시각이고, 파일이 없거나 시각으로 읽을 수 없으면 `null`이다.
 - `refresh-dist`는 커밋 전에 Git 작업 트리 루트가 데이터 폴더인지 확인하고 실제 Git 디렉터리와 작업 트리를 명시한다. 데이터 폴더가 저장소 루트가 아니거나 git 메타데이터가 안전하지 않으면 종료 코드 4로 끝내며 상위 저장소는 바꾸지 않는다.
 - 사용자 목록 정리는 임시 폴더에서 sync까지 성공한 뒤 `meta.yaml`을 먼저 바꾸고, 두 인덱스를 sync와 같은 잠금과 복구 기록으로 함께 게시한다. 파일이 심볼릭 링크이면 링크를 두고 가리키는 파일을 바꾼다. 쓰기에 실패하면 세 파일을 모두 되돌리고, 정리하는 동안 `meta.yaml`이 바뀌었으면 게시하지 않는다(둘 다 `local_skipped: true`). 게시 도중 프로세스가 종료되면 `.tmp-local-publish`가 남는다. 다음 sync가 두 인덱스를 맞추며, 다음 `refresh-dist`는 받을 것이 없어도 sync로 두 인덱스를 맞춘 뒤 커밋한다. 이때 `changed`는 `false`이고 `removed_local`, `commit`에 마친 결과가 들어간다. 그사이 사용자가 `meta.yaml`을 고쳤으면 그 파일을 그대로 둔다.
+- `finish_local()`은 sync 뒤 데이터 폴더 잠금을 다시 잡고, 처음 읽은 복구 marker와 현재 marker의 파일 identity와 내용, `meta.yaml`이 모두 일치할 때만 marker를 지운다. sync 중 marker가 새 파일로 바뀌면 보존한다. marker가 사라지고 `meta.yaml`이 바뀌었거나 같은 marker가 남은 채 `meta.yaml`이 바뀌었으면 현재 `meta.yaml`을 복구 marker로 원자적으로 다시 기록해 다음 갱신이 인덱스를 맞춘다.
 - `data_home.py`가 원격에 접근하는 git 호출에는 시간 제한이 있다. 원격 확인(`git ls-remote`) 30초, 배포 목록 받기 120초, clone 받기 300초다. 초과하면 그 git과 자식 프로세스를 끝내고 네트워크 오류와 같이 처리한다(`setup`, `refresh-dist`는 종료 코드 4, `ensure`는 `network`). stderr에 `시간 초과: git <하위 명령> 가 <초>초 안에 끝나지 않아 중단함`을 낸다.
 - 데이터 폴더 커밋이 서명 실패로 끝나면 서명 설정을 바꾸지 않고 종료 코드 4로 끝낸다. 오류 줄 뒤에 원인이 커밋 서명이라는 것과 `environment.md`의 해당 항목을 가리키는 한 줄을 더한다.
 - `ensure`는 사용자 모드의 배포 사본 스킬만 내려받는다. 작성자 모드와 사용자 목록의 스킬은 clone이 있는지만 본다. 기존 clone의 origin이 배포 사본에 등록된 `url`과 다르면 origin을 그 `url`로 바꾼 뒤 받는다. 두 주소는 끝의 `/`와 `.git`을 빼고 비교한다.
@@ -430,6 +432,7 @@ sync는 받아들인 적 없는 커밋을 악성 신호 검사(`skill_scan.py`) 
 
 - 요청 문장, 프로젝트 경로, 파일 이름은 기록하지 않으며 이 값을 받는 인자가 없다. `--skill`은 등록 목록에 있는 스킬 id(끈 스킬 포함), `--group`은 배포 사본의 `category_groups`에 있는 이름만 받는다. 스킬 id는 대소문자를 무시하고 찾아 등록된 표기로 적는다. 목록에 없는 값이 하나라도 있으면 아무것도 적지 않고 사용법 오류로 끝낸다.
 - `--skill`이 없거나, `--drafts`가 1보다 작거나, `--chosen`이 `--drafts` 없이 왔거나 1과 `--drafts` 사이가 아니어도 사용법 오류다. 이 확인은 기록이 꺼져 있어도 한다. id와 그룹이 목록에 있는지는 기록할 때만 확인한다.
+- 사용 기록 파일이 심볼릭 링크이면 대상에 쓰지 않고 종료 코드 4로 끝난다.
 - 여러 프로세스가 함께 기록해도 줄이 섞이지 않는다. 이 파일은 데이터 폴더 저장소에 커밋하지 않는다.
 
 `doctor`의 `checks[]`는 항상 다음 순서로 모두 들어 있다. `status`는 `ok`, `warn`, `fail`, `skipped` 가운데 하나이고 `detail`은 한 줄 설명이다.

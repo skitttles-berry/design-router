@@ -146,6 +146,7 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - `refresh-dist`를 되풀이하는 동안 실행한 다른 명령이 작성자 모드로 판정하지 않고, 사용자 목록 정리를 단계마다 중단해도 다음 sync나 `refresh-dist`가 맞춘다.
 - `ensure`가 스킬 폴더만 기록된 커밋으로 받는다(받은 폴더 크기와 HEAD 확인). SKILL.md가 링크나 코드 표기로 가리키는 폴더 밖 파일은 함께 받고 `followed`에 적으며, 폴더와 저장소 밖 경로는 따르지 않는다. 받을 수 없는 커밋이면 `commit_unavailable`로 건너뛴다. 끈 스킬은 `disabled`로 건너뛴다.
 - `ensure`가 안전하지 않은 clone 또는 git 메타데이터 경로를 `unsafe_path`로 건너뛰고, sync와 `scan_clone.py --unpack`이 외부 파일을 수정하지 않는지 확인한다. `.git/commondir`은 거부하고 `core.worktree`, `GIT_DIR`, `GIT_INDEX_FILE`가 있어도 작업 대상이 clone에 고정되는지 시험한다. clone Git hook은 실행하지 않는다.
+- `record-usage`, refresh 상태 파일, 중단된 사용자 목록 정리가 파일 심볼릭 링크를 따라 외부에 쓰지 않는지 확인한다. 복구 marker가 잘못된 YAML이면 원문 값을 오류 출력에 넣지 않고, sync 중 바뀐 marker를 완료한 프로세스가 지우지 않는지, marker가 사라진 뒤 목록이 바뀌면 다시 복구하도록 남기는지도 확인한다.
 - `refresh-dist`가 데이터 폴더 자체의 저장소만 커밋하고, 저장소가 없을 때 상위 저장소의 index와 이력을 바꾸지 않는지 확인한다.
 - `setup`과 `refresh-dist`가 목록 파일 세 개만 지연 수신하고, UTF-8이 아닌 목록 파일에는 traceback 없이 종료 코드 5를 내는지 확인한다.
 - `doctor`를 정상, 기록 중단, 교체 중단, 손상, 빈 폴더, 없는 폴더에서 실행해도 데이터 폴더의 항목, 내용, 수정 시각이 같다.

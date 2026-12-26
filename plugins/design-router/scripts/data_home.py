@@ -39,7 +39,7 @@ import yaml
 
 sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴더에 __pycache__를 남기지 않는다.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import git, git_ok, id_key, load_yaml, resolve_home, warn  # noqa: E402
+from common import git, git_ok, id_key, load_yaml, open_regular_nofollow, resolve_home, warn  # noqa: E402
 from data_folder_state import DIST_DIR, locked_home  # noqa: E402
 from distribution import (  # noqa: E402
     ENV_HINT, Fail, TIME_FMT, cmd_refresh, dist_url, download_dist, fail, is_stale, mode, now, read_checked_at,
@@ -378,7 +378,8 @@ def append_line(home: Path, path: Path, line: str) -> None:
     """여러 프로세스가 함께 써도 줄이 섞이지 않게 잠금 안에서 한 번에 쓴다."""
     data = f"{line}\n".encode()
     with locked_home(home):
-        fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o666)
+        fd = open_regular_nofollow(path.parent, path.name,
+                                   os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK)
         try:
             size = os.fstat(fd).st_size
             if size and os.pread(fd, 1, size - 1) != b"\n":

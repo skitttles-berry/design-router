@@ -4,6 +4,18 @@
 
 2026-12-20에 `claude plugin validate plugins/design-router`는 경고와 함께 통과했다. 다만 디렉터리 제출 검사에서는 라이선스 파일과 플러그인 라이선스 지정이 없어 제출을 거부한다고 알렸고, 아이콘도 없다고 경고했다. 저장소의 라이선스는 아직 정하지 않았다. 버전 미기재 경고는 정의 파일에 버전을 적지 않는 현재 규칙에 따른다.
 
+## 데이터 폴더 운영 파일의 심볼릭 링크 쓰기 (해결됨)
+
+2026-12-26 독립 재현에서 `.distributed/checked_at`, `.tmp-refresh-failed`, `.tmp-local-publish`, `usage.jsonl`의 끊어진 심볼릭 링크가 데이터 폴더 밖 파일을 만들거나 썼다. 실제 `refresh-dist`와 `record-usage` 실행에서 확인했다. 공용 `open_regular_nofollow()`를 추가해 프로그램 관리 상태 및 기록 파일을 일반 파일로 열고, 대상과 상위 폴더 심볼릭 링크를 따르지 않도록 했다. 사용자 지정 `meta.yaml`, `index.yaml`, `routes.yaml` 링크 동작은 보존했다. 각 상태 파일과 사용 기록, 공유 파일 열기 함수에 회귀 테스트를 추가했다.
+
+## 중단 복구 중 잘못된 YAML 값이 오류 출력에 포함됨 (해결됨)
+
+2026-12-26에 손상된 `.tmp-local-publish`와 일치하는 `meta.yaml`을 `finish_local()`에 전달해 PyYAML `ValueError`가 값을 포함하는 것을 재현했다. 잘못된 복구 자료는 원문을 출력하지 않고 정리를 건너뛰며 사용자에게 일반 안내만 내도록 처리하고 회귀 테스트를 추가했다.
+
+## 동시 목록 복구가 새 marker를 지움 (해결됨)
+
+2026-12-26 독립 재검토에서 `finish_local()`이 sync 뒤 잠금 없이 marker 경로를 지우는 경쟁 조건을 확인했다. 다른 갱신이 새 marker를 게시한 뒤 중단되면 첫 프로세스가 복구 표식을 없앨 수 있었다. stale sync 뒤 marker가 없어졌어도 `meta.yaml`이 바뀌었다면 인덱스가 이전 목록과 어긋날 수 있었다. 삭제 전 잠금을 다시 잡고 처음 읽은 파일 identity와 내용, 현재 `meta.yaml`을 확인하도록 고쳤다. 목록이 바뀌면 새 marker를 원자적으로 남겨 다음 실행이 다시 동기화한다. marker 교체와 삭제 중 목록 변경을 재현하는 회귀 테스트를 추가했다.
+
 ## 영어 키워드로 찾기 어려운 중국어 요약문 (해결됨)
 
 2026-12-26에 `find_skills.py search --home repo --keyword offline`은 0건, `knowledge`와 `retrieval`은 대상 ConardLi 스킬을 반환하지 않는 것을 확인했다. 스킬 ID에 포함된 `article`이나 `retriever`로는 넓은 결과에 우연히 걸렸다. source별 `search_aliases`를 추가하고 `beautiful-article`과 `kb-retriever`에 영어 검색어를 등록했다. 선택 회귀 테스트 27개와 전체 테스트 470개가 통과했으며, offline sync 두 차례에서 같은 목록과 경고를 확인했다. 현재 인덱싱 대상이 아닌 별칭 경로는 경로를 드러내지 않는 source별 경고로 알린다.

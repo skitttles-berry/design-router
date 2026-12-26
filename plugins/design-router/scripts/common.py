@@ -8,6 +8,7 @@ import os
 import re
 import reprlib
 import signal
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -83,6 +84,24 @@ def is_safe_path(path: Path, root: Path) -> bool:
         if current.is_symlink():
             return False
     return True
+
+
+def open_regular_nofollow(folder: Path, name: str, flags: int, mode: int = 0o666) -> int:
+    """폴더의 일반 파일을 심볼릭 링크를 따르지 않고 연다."""
+    if not name or name in (".", "..") or Path(name).name != name:
+        raise ValueError(f"파일 이름이 폴더 밖을 가리킴: {name}")
+    directory_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fd = os.open(name, flags | os.O_NOFOLLOW, mode, dir_fd=directory_fd)
+    finally:
+        os.close(directory_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"일반 파일이 아님: {folder / name}")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 def is_safe_git_dir(clone: Path) -> bool:

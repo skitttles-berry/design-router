@@ -54,6 +54,18 @@ class RecordUsageTest(UsageCase):
         self.assertTrue(self.log.read_text(encoding="utf-8").endswith("}\n"))
         self.assertEqual(self.git("status", "--porcelain"), "?? overrides.yaml")
 
+    def test_enabled_usage_log_does_not_follow_symlink(self):
+        self.turn_on()
+        outside = self.tmp / "outside"
+        self.log.symlink_to(outside)
+
+        r = self.dh("record-usage", "--kind", "run", "--skill", FOO)
+
+        self.assertEqual(r.code, 4, r.err)
+        self.assertIn("사용 기록을 쓰지 못했습니다", r.err)
+        self.assertFalse(outside.exists())
+        self.assertTrue(self.log.is_symlink())
+
     def test_usage_errors(self):
         self.turn_on()
         base = ("--kind", "create", "--skill", FOO)
