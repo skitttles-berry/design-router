@@ -8,7 +8,7 @@
    ```bash
    uv run <skill>/scripts/registry_status.py --home <home> --json
    ```
-2. `problems`에 `URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음`이 있으면 해당 항목의 처리를 멈춘다. 원문 URL이나 줄을 대화에 옮기지 말고, 사용자가 `meta.yaml`에서 인증 정보, query, fragment를 지우고 기존 인증 정보도 교체해야 한다고 안내한다. 그 밖에 `pending_add`나 `pending_remove`가 있으면 아래 "미처리 항목의 처리 순서"대로 처리한다. 이때부터는 파일을 바꾸므로 `SKILL.md`의 "시작 조건" 2, 3을 먼저 확인한다(1번은 이미 확인했다). 항목별 시작 조건(4, 5번)은 각 항목을 처리할 때 확인한다.
+2. `problems`에 `URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음`이 있으면 해당 항목의 처리를 멈춘다. 원문 URL이나 줄을 대화에 옮기지 말고, 사용자가 `meta.yaml`에서 인증 정보, query, fragment를 지우고 기존 인증 정보도 교체해야 한다고 안내한다. `id 형식이 잘못됨`, `clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀`, `경로 안전성을 확인할 수 없어 건너뜀`이 있으면 미처리 항목을 처리하지 않는다. 잘못된 id를 고치거나 경로와 권한을 바로잡아 안전성을 확인한 뒤 다시 실행하라고 안내한다. 그 밖에 `pending_add`나 `pending_remove`가 있으면 아래 "미처리 항목의 처리 순서"대로 처리한다. 이때부터는 파일을 바꾸므로 `SKILL.md`의 "시작 조건" 2, 3을 먼저 확인한다(1번은 이미 확인했다). 항목별 시작 조건(4, 5번)은 각 항목을 처리할 때 확인한다.
 3. 처리할 것이 없거나 처리가 끝나면 사람이 읽는 형식으로 현황을 보여 준다.
    ```bash
    uv run <skill>/scripts/registry_status.py --home <home>
@@ -22,6 +22,9 @@
      - 사용자 목록의 id가 배포 사본에도 있다: 다음 최신화의 배포 사본 갱신이 사용자 목록에서 그 항목을 뺀다.
      - `overrides.yaml 을 적용하지 않음`: 설정 전체가 적용되지 않아 끈 스킬이 다시 후보에 들어간다. 적힌 이유대로 파일을 고쳐야 한다.
      - `overrides.yaml: 등록 목록에 없는 id`: 그 항목은 효과가 없다. `enable <id>`나 `priority <id> clear`로 뺄 수 있다.
+     - `id 형식이 잘못됨`: `meta.yaml` id가 잘못되었으면 원본을 고친 뒤 sync를 실행한다. `index.yaml`에만 문제가 있으면 clone과 목록을 확인한 뒤 offline sync로 다시 만든다. `index.yaml`은 직접 고치지 않는다.
+     - `index.yaml sources[<n>]: skills 가 목록이 아님`, `index.yaml skills[<n>]: 항목이 매핑이 아님`, `index.yaml skills[<n>]: id 형식이 잘못됨`: 유효하지 않은 항목을 source별 수와 합계에서 뺐다. `index.yaml`은 직접 고치지 말고 source clone을 확인한 뒤 offline sync를 실행한다.
+     - clone 또는 하위 폴더의 경로 안전성을 확인할 수 없음: 링크와 접근 권한을 사용자가 확인할 때까지 해당 경로를 내려받기, 최신화, 재사용 대상으로 다루지 않는다.
 
 ## 미처리 항목의 처리 순서
 

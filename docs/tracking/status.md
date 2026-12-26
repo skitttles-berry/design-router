@@ -18,6 +18,7 @@
 - 등록 관리 스킬 이름 변경(0014): `managing-skills`를 `managing-design-skills`로 바꿨다.
 - 라우터의 스킬 연계(0015): 요청마다 등록 스킬 여러 개의 조합을 정해 쓴다. 만들기는 함께, 다듬기는 차례로 하고, 시안 제시 전과 최종 뒤에 점검 스킬로 고친다. 시안은 공통 스킬과 시안별 스타일 스킬을 쓰고 차이를 지킨다. 검토는 점검 스킬 여럿의 결과를 합치고, 추천은 조합을 보여 준다.
 - 아키텍처 검토 반영(0016~0020): 합쳐진 등록 목록 읽기를 당시 `common.py`의 `load_registry()` 하나로 모았다. sync의 `--report`가 최신화 판정 자료(새 경고, source별 변화, 결정성)를 JSON으로 낸다. `ensure`는 SKILL.md가 직접 가리키는 폴더 밖 파일도 받는다. 순수 함수는 `run_module`로 직접 시험한다. 임시 폴더 교체 절차는 모으지 않기로 했다.
+- 아키텍처와 상태 조회 검토(2026-12-26): `registry_status.py`와 `scan_clone.py`가 공용 안전 helper를 확인한 뒤에만 clone을 읽는다. 잘못된 source 및 skill 항목과 확인할 수 없는 경로를 문제로 표시하며, 외부 clone의 HEAD, Git 객체와 폴더 목록을 읽지 않는다. source별 수와 합계는 유효한 skill 항목만 반영하고 전체 합계와 group은 `id_key()` 기준으로 중복을 제거해 sync와 일치시킨다. 회귀 테스트와 CLI 계약을 갱신했다.
 - 등록 목록의 중복 스킬 id는 검색, 상세 조회와 준비에서 첫 항목을 공통으로 쓰며 대소문자만 다른 중복도 경고한다. sync의 생성 파일 쌍은 잠금과 복구 기록으로 게시한다. 지원 reader는 동시 쓰기를 기다리고 프로세스 종료 뒤 이전 쌍을 복구한다(0029).
 - 사용 편의 추가(0021~0023): 새 대화에서 시안 고르기를 이어 하는 절차와 시안 폴더의 기록, 스킬 설명이 가리키는 스킬을 모은 `see_also`(index.yaml의 선택 필드, 형식 번호는 그대로)와 `find_skills.py show`의 출력, 등록 스킬의 외부 동작 알림과 사용 통계 끄기를 더했다.
 - 레퍼런스 조사 스킬 등록: `oniani1/design-ref-skill`, `animalzinc/claude-plugins`, `Saad-ISAA/saad-claude-skills`, `filipwojda/regards-skill`을 등록했다. 계정이 필요한 스킬(`miraclus-3d`, `regards-interactions`)은 제외했다. `regards-art-direction`은 regards.design 계정이 없으면 묶음 자료로 방향을 정하는 대체 절차로만 동작한다.

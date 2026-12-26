@@ -189,6 +189,7 @@ class StatusTest(ScriptTestCase):
         self.assertEqual((s["source_count"], s["meta_source_count"], s["distributed_source_count"]), (4, 5, 0))
         self.assertEqual((s["total_skills"], s["groups"], s["ungrouped"]), (4, {"ui": 4}, 0))
 
+
     def test_human_output(self):
         r = run_script(REGISTRY_STATUS, "--home", self.home, env=self.env)
         self.assertEqual(r.code, 0, r.err)
@@ -229,6 +230,105 @@ class StatusTest(ScriptTestCase):
         self.assertEqual(s["problems"], ["dd/src: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음"])
         self.assertEqual((s["distributed_source_count"], s["source_count"], s["total_skills"]), (1, 2, 2))
         self.assertEqual(s["orphan_clones"], [])
+
+
+class UnsafePathStatusTest(ScriptTestCase):
+    def test_registered_clone_symlink_does_not_read_external_head(self):
+        home = self.tmp / "registered"
+        write_list(home, {"own/kit": ["mine"]})
+        external = self.tmp / "external"
+        head = init_repo(external, one_skill("mine"), self.env)
+        (home / "own").mkdir()
+        (home / "own" / "kit").symlink_to(external, target_is_directory=True)
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual([(item["clone"], item["head"]) for item in status["sources"]], [("어긋남", "")])
+        self.assertNotIn(head, result.out + result.err)
+        self.assertIn("own/kit: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀", status["problems"])
+        self.assertFalse(status["orphan_clones"])
+
+    def test_pending_add_does_not_follow_external_clone_symlink(self):
+        home = self.tmp / "pending"
+        write_list(home, {"own/kit": ["mine"]})
+        write_yaml(home / "index.yaml", {"version": 2, "sources": []})
+        external = self.tmp / "external"
+        init_repo(external, one_skill("mine"), self.env)
+        (home / "own").mkdir()
+        (home / "own" / "kit").symlink_to(external, target_is_directory=True)
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual(status["pending_add"], [{"id": "own/kit", "url": "https://github.com/own/kit.git",
+                                                   "clone": "확인 불가"}])
+        self.assertIn("own/kit: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀", status["problems"])
+
+    def test_invalid_source_ids_are_not_used_as_paths(self):
+        home = self.tmp / "invalid"
+        write_yaml(home / "meta.yaml", {"version": 1, "sources": [source("../external")]})
+        write_yaml(home / "index.yaml", {"version": 2, "sources": [
+            {"id": "../external", "commit": "a" * 40, "skills": []},
+        ]})
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual((status["sources"], status["pending_add"], status["pending_remove"]), ([], [], []))
+        self.assertEqual(status["problems"], [
+            "meta.yaml sources[0]: id 형식이 잘못됨",
+            "index.yaml sources[0]: id 형식이 잘못됨",
+        ])
+
+
+class IndexStatusCountingTest(ScriptTestCase):
+    def test_non_list_skills_are_reported_and_counted_as_zero(self):
+        home = self.tmp / "non-list-skills"
+        write_list(home, {"own/kit": []})
+        write_yaml(home / "index.yaml", {"version": 2, "sources": [{
+            "id": "own/kit", "commit": "a" * 40, "skills": "broken",
+        }]})
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual(status["sources"][0]["skills"], 0)
+        self.assertEqual(status["problems"], ["index.yaml sources[0]: skills 가 목록이 아님"])
+
+    def test_invalid_skill_entries_are_reported_and_skipped(self):
+        home = self.tmp / "home"
+        write_list(home, {"own/kit": ["broken"]})
+        write_yaml(home / "index.yaml", {"version": 2, "sources": [{
+            "id": "own/kit", "commit": "a" * 40,
+            "skills": [None, {"id": ["not-a-string"], "name": "broken", "group": "ui"}],
+        }]})
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual(status["sources"][0]["skills"], 0)
+        self.assertEqual((status["total_skills"], status["groups"], status["ungrouped"]), (0, {}, 0))
+        self.assertEqual(status["problems"], [
+            "own/kit: index.yaml skills[0]: 항목이 매핑이 아님",
+            "own/kit: index.yaml skills[1]: id 형식이 잘못됨",
+        ])
+
+    def test_skill_id_counts_ignore_case(self):
+        home = self.tmp / "case-duplicate"
+        write_list(home, {"own/kit": []})
+        write_yaml(home / "index.yaml", {"version": 2, "sources": [{
+            "id": "own/kit", "commit": "a" * 40,
+            "skills": [
+                {"id": "own/kit/Button", "name": "Button", "group": "ui"},
+                {"id": "own/kit/button", "name": "button", "group": "web"},
+            ],
+        }]})
+
+        result = run_script(REGISTRY_STATUS, "--home", home, "--json", env=self.env)
+        self.assertEqual(result.code, 0, result.err)
+        status = result.json()
+        self.assertEqual((status["total_skills"], status["groups"], status["ungrouped"]), (1, {"ui": 1}, 0))
 
 
 def write_list(folder, sources):
@@ -410,15 +510,19 @@ class UnreadableFolderTest(UserHomeCase):
             (self.home / name).mkdir(parents=True)
         self.close(self.home / "own")
         s, err = self.status()
-        self.assertEqual(s["problems"], [f"{self.home / 'own'}: 폴더를 읽을 수 없어 건너뜀 (PermissionError)"])
+        self.assertEqual(s["problems"], [
+            "own/kit: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀",
+            "own/new: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀",
+            f"{self.home / 'own'}: 폴더를 읽을 수 없어 건너뜀 (PermissionError)",
+        ])
         self.assertEqual(s["orphan_clones"], ["zz/orphan"])
         self.assertEqual([(e["id"], e["clone"]) for e in s["sources"] + s["pending_add"]],
-                         [("own/kit", "없음"), ("own/new", "없음")])
+                         [("own/kit", "어긋남"), ("own/new", "확인 불가")])
         self.assertEqual(err, "")
 
     def test_clone_folder_is_a_problem(self):
         init_repo(self.home / "own" / "kit", one_skill("mine"), self.env)
         self.close(self.home / "own" / "kit")
         s, _ = self.status()
-        self.assertEqual(s["problems"], ["own/kit: clone HEAD를 읽을 수 없음"])
+        self.assertEqual(s["problems"], ["own/kit: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀"])
         self.assertEqual([(e["id"], e["clone"], e["head"]) for e in s["sources"]], [("own/kit", "어긋남", "")])

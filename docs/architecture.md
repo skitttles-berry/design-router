@@ -43,7 +43,7 @@
    5. 같은 스킬 항목에서 routes 항목 하나를 파생한다.
 4. 데이터 폴더의 clone 중 meta.yaml에 없는 디렉토리를 찾아 경고한다. 점으로 시작하는 폴더는 건너뛰고, 사용자 모드에서는 배포 사본에 있는 source의 clone도 경고하지 않는다.
 5. 데이터 폴더 잠금을 얻고 두 생성 파일, 기존 내용의 사본, 복구 기록을 준비한다. `index.yaml`(version 2)과 `routes.yaml`(version 1)을 차례로 쓴 뒤 복구 기록을 완료 상태로 바꾼다. 기록 중 오류가 나면 기존 쌍을 복구한다. 프로세스가 기록 도중 끝나면 다음 지원 reader가 잠금을 얻은 뒤 기존 쌍을 복구하고 반환한다. 동시에 읽는 지원 reader는 기록이 끝날 때까지 기다린다.
-6. 지원 reader는 `data_folder_state.py`의 `read_generated()`를 사용한다. `registry.py`의 `load_registry()`는 검색과 준비에서 쓰며, `sync.py --report`와 `registry_status.py`는 생성 파일을 직접 읽는다. 두 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed` 교체와 복구는 `data_folder_state.py`가 맡고, 전체 최신화 절차는 `distribution.py`가 잠금 규칙을 지켜 수행한다.
+6. 지원 reader는 `data_folder_state.py`의 `read_generated()`를 사용한다. `registry.py`의 `load_registry()`는 검색과 준비에서 쓰며, `sync.py --report`와 `registry_status.py`도 생성 파일을 `read_generated()`로 읽는다. 생성 파일을 직접 읽는 외부 호출은 보장 범위에서 제외한다. `.distributed` 교체와 복구는 `data_folder_state.py`가 맡고, 전체 최신화 절차는 `distribution.py`가 잠금 규칙을 지켜 수행한다.
 
 stdout에는 source별 스킬 수와 커밋, 마지막에 총 스킬 수를 출력한다. 경고는 stderr로 내보내며 종료 코드는 0을 유지한다. `meta.yaml`을 읽을 수 없거나 형식이 틀리거나, 받지 않는 source의 clone이 없거나, 새 커밋에 정지 신호가 있거나, git 명령이 실패하면 원인을 `error:` 한 줄로 알리고 종료 코드 1로 끝내며 두 생성 파일을 쓰지 않는다. `--keep-going`에서 기존 clone이 있는 source를 받지 못했거나 새 커밋이 검사에 걸렸으면 두 생성 파일을 쓴 뒤 종료 코드 4로 끝낸다. 모르는 옵션은 종료 코드 2다. 사용자 모드에서 sync는 사용자 목록만 다루고 배포 사본은 다시 만들지 않는다.
 

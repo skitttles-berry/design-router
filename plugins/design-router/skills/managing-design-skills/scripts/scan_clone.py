@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from common import git, git_error, git_ok, is_safe_clone_path, resolve_home, unpack  # noqa: E402
+from meta_rules import is_source_id  # noqa: E402
 from skill_scan import ScanError, scan_commit  # noqa: E402
 
 
@@ -36,9 +37,11 @@ def main() -> None:
     if args.unpack and args.commit == "HEAD":
         ap.error("--unpack 은 검사한 커밋 id를 --commit 으로 지정해야 한다")
 
+    if not is_source_id(args.clone):
+        sys.exit("error: clone id 형식이 잘못됨. <owner>/<repo> 형식이어야 합니다.")
     home = resolve_home(args.home)
     clone_path = home / args.clone
-    if args.unpack and not is_safe_clone_path(clone_path, home):
+    if not is_safe_clone_path(clone_path, home):
         sys.exit(f"error: {args.clone}: clone 경로 또는 git 메타데이터가 안전하지 않거나 데이터 폴더 밖임")
     clone = clone_path.resolve()
     try:

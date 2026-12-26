@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True  # 공용 모듈을 import해도 플러그인 폴
 # 스킬 폴더가 링크여도 플러그인의 scripts/를 찾도록 이 파일의 실제 위치에서 계산한다.
 SCRIPTS = Path(os.path.realpath(__file__)).parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from common import git, id_key, is_unknown_clone, parse_yaml, read_yaml, redact_url, resolve_home  # noqa: E402
+from common import git, id_key, is_safe_clone_path, is_safe_path, is_unknown_clone, parse_yaml, read_yaml, redact_url, resolve_home  # noqa: E402
 from data_folder_state import locked_home, read_generated  # noqa: E402
 from meta_rules import has_url_credentials, is_source_id  # noqa: E402
 from overrides import resolve_overrides  # noqa: E402
@@ -118,7 +118,7 @@ def load_generated_yaml(home: Path, rel: str, problems: list[str]):
 
 
 def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, dict], list[dict], bool]:
-    """prefix 아래 meta.yaml, index.yaml을 읽어 선언한 source(소문자 id 키)와 인덱스 source 목록을 돌려준다.
+    """prefix 아래 meta.yaml, index.yaml을 읽어 유효한 source와 skill 목록을 돌려준다.
 
     셋째 값은 두 파일의 sources를 모두 읽었는가다. 거짓이면 앞의 두 값에 없는 id도 등록되어 있을 수 있다.
     """
@@ -146,7 +146,9 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
         if not sid:
             problems.append(f"{meta_label} sources[{i}]: id와 url이 모두 없음")
             continue
-        sid = str(sid)
+        if not is_source_id(sid):
+            problems.append(f"{meta_label} sources[{i}]: id 형식이 잘못됨")
+            continue
         if id_key(sid) in declared:
             problems.append(f"{meta_label}: id 중복 {sid}")
             continue
@@ -157,15 +159,35 @@ def read_list(home: Path, prefix: str, problems: list[str]) -> tuple[dict[str, d
         if not isinstance(src, dict) or not src.get("id"):
             problems.append(f"{index_label} sources[{i}]: id 없음")
             continue
-        skills = src.get("skills") if isinstance(src.get("skills"), list) else []
-        indexed.append({"id": str(src["id"]), "commit": str(src.get("commit") or ""), "skills": skills})
+        sid = src["id"]
+        if not is_source_id(sid):
+            problems.append(f"{index_label} sources[{i}]: id 형식이 잘못됨")
+            continue
+        raw_skills = src.get("skills")
+        if not isinstance(raw_skills, list):
+            problems.append(f"{index_label} sources[{i}]: skills 가 목록이 아님")
+            raw_skills = []
+        skills = []
+        for skill_no, skill in enumerate(raw_skills):
+            if not isinstance(skill, dict):
+                problems.append(f"{sid}: index.yaml skills[{skill_no}]: 항목이 매핑이 아님")
+                continue
+            skill_id = skill.get("id")
+            if not isinstance(skill_id, str) or not skill_id:
+                problems.append(f"{sid}: index.yaml skills[{skill_no}]: id 형식이 잘못됨")
+                continue
+            skills.append(skill)
+        indexed.append({"id": sid, "commit": str(src.get("commit") or ""), "skills": skills})
     complete = all(isinstance(data, dict) and isinstance(data.get("sources"), list) for data in (meta, index))
     return declared, indexed, complete
 
 
 def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dict:
-    """clone 유무와 HEAD를 인덱스의 commit과 비교한다. report가 거짓이면 HEAD 읽기 실패를 문제로 올리지 않는다."""
+    """안전한 clone의 유무와 HEAD를 인덱스 commit과 비교한다."""
     clone = home / src["id"]
+    if not is_safe_clone_path(clone, home):
+        problems.append(f"{src['id']}: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀")
+        return {"clone": "어긋남", "head": ""}
     if not os.path.isdir(clone):
         return {"clone": "없음", "head": ""}
     head = git_head(clone)
@@ -175,9 +197,18 @@ def clone_state(home: Path, src: dict, problems: list[str], report: bool) -> dic
 
 
 def subfolders(folder: Path, problems: list[str]) -> list[Path]:
-    """점으로 시작하지 않는 하위 폴더를 정렬해 돌려준다. 읽을 수 없는 폴더는 sync.py와 같이 건너뛰고 문제로 알린다."""
+    """점으로 시작하지 않는 안전한 하위 폴더를 정렬해 돌려준다."""
     try:
-        return sorted(d for d in folder.iterdir() if not d.name.startswith(".") and os.path.isdir(d))
+        result = []
+        for d in folder.iterdir():
+            if d.name.startswith("."):
+                continue
+            if not is_safe_path(d, folder):
+                problems.append(f"{d}: 경로 안전성을 확인할 수 없어 건너뜀")
+                continue
+            if d.is_dir():
+                result.append(d)
+        return sorted(result)
     except OSError as e:
         problems.append(f"{folder}: 폴더를 읽을 수 없어 건너뜀 ({type(e).__name__})")
         return []
@@ -218,9 +249,10 @@ def status(home: Path) -> dict:
     def count(src: dict) -> None:
         nonlocal ungrouped
         for skill in src["skills"]:
-            if not isinstance(skill, dict):
+            key = id_key(skill["id"])
+            if key in seen:
                 continue
-            seen.add(skill.get("id"))
+            seen.add(key)
             if skill.get("group"):
                 groups[str(skill["group"])] = groups.get(str(skill["group"]), 0) + 1
             else:
@@ -249,10 +281,17 @@ def status(home: Path) -> dict:
     names = {k: d["id"] for k, d in declared.items()} | {id_key(s["id"]): s["id"] for s in indexed}
     for key in sorted((set(declared) | indexed_keys) & dist_keys):
         problems.append(f"{names[key]}: 배포 사본에도 있어 사용자 목록의 항목은 쓰이지 않음")
-    pending_add = [
-        {**d, "clone": "있음" if os.path.isdir(home / d["id"]) else "없음"}
-        for key, d in sorted(declared.items()) if key not in indexed_keys
-    ]
+    pending_add = []
+    for key, d in sorted(declared.items()):
+        if key in indexed_keys:
+            continue
+        clone = home / d["id"]
+        if is_safe_clone_path(clone, home):
+            clone_status = "있음" if os.path.isdir(clone) else "없음"
+        else:
+            clone_status = "확인 불가"
+            problems.append(f"{d['id']}: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀")
+        pending_add.append({**d, "clone": clone_status})
     known = set(declared) | indexed_keys | dist_keys
     # 점으로 시작하는 폴더(.git, .distributed, 임시 폴더)는 clone이 아니므로 안을 읽지 않고 건너뛴다.
     orphans = sorted(

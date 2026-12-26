@@ -69,21 +69,21 @@ def is_file_in(path: Path, root: Path) -> bool:
 
 
 def is_safe_path(path: Path, root: Path) -> bool:
-    """root 안의 경로인지 확인한다. 경로 구성 요소에 심볼릭 링크가 있으면 거짓이다."""
-    root = root.resolve()
+    """root 안의 경로인지 확인한다. 링크가 있거나 경로 안전성을 확인할 수 없으면 거짓이다."""
     try:
+        root = root.resolve()
         resolved = path.resolve()
         relative = path.relative_to(root)
+        if not resolved.is_relative_to(root) or any(part in (".", "..") for part in relative.parts):
+            return False
+        current = root
+        for part in relative.parts:
+            current /= part
+            if current.is_symlink():
+                return False
+        return True
     except (OSError, RuntimeError, ValueError):
         return False
-    if not resolved.is_relative_to(root) or any(part in (".", "..") for part in relative.parts):
-        return False
-    current = root
-    for part in relative.parts:
-        current /= part
-        if current.is_symlink():
-            return False
-    return True
 
 
 def open_regular_nofollow(folder: Path, name: str, flags: int, mode: int = 0o666) -> int:

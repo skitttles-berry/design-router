@@ -365,6 +365,16 @@ class CommitTest(ScriptTestCase):
             self.assertTrue(r.err.startswith(f"error: {args[0]}: "), r.err)
         self.assertEqual(self.run_script(SCAN_CLONE, "a/b", "--home", self.home, "--unpack").code, 2)
 
+    def test_scan_rejects_clone_symlink_outside_home(self):
+        outside = self.tmp / "outside"
+        commit = init_repo(outside, {"s/SKILL.md": skill_md("s", "S.")}, self.env)
+        link = self.home / "a" / "linked"
+        link.symlink_to(outside, target_is_directory=True)
+
+        result = self.run_script(SCAN_CLONE, "a/linked", "--home", self.home, "--commit", commit)
+        self.assertEqual((result.code, result.out), (1, ""))
+        self.assertIn("error:", result.err)
+
     def test_unpack_writes_exactly_what_was_scanned(self):
         """저장소의 속성 파일은 풀리는 내용을 바꾸지 못한다."""
         shown = "echo ok\n".encode("utf-16-le").decode("utf-8").encode()

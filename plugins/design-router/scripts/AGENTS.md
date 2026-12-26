@@ -145,7 +145,7 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 배포 원본에 새 커밋이 생기면 `refresh-dist`가 사본을 바꾸고 커밋하며, 사용자 목록의 중복 항목을 뺀다. `--if-stale`은 24시간 안에서는 아무것도 하지 않고, 실패한 뒤 1시간 안에는 원격을 확인하지 않는다.
 - `refresh-dist`를 되풀이하는 동안 실행한 다른 명령이 작성자 모드로 판정하지 않고, 사용자 목록 정리를 단계마다 중단해도 다음 sync나 `refresh-dist`가 맞춘다.
 - `ensure`가 스킬 폴더만 기록된 커밋으로 받는다(받은 폴더 크기와 HEAD 확인). SKILL.md가 링크나 코드 표기로 가리키는 폴더 밖 파일은 함께 받고 `followed`에 적으며, 폴더와 저장소 밖 경로는 따르지 않는다. 받을 수 없는 커밋이면 `commit_unavailable`로 건너뛴다. 끈 스킬은 `disabled`로 건너뛴다.
-- `ensure`가 안전하지 않은 clone 또는 git 메타데이터 경로를 `unsafe_path`로 건너뛰고, sync와 `scan_clone.py --unpack`이 외부 파일을 수정하지 않는지 확인한다. `.git/commondir`은 거부하고 `core.worktree`, `GIT_DIR`, `GIT_INDEX_FILE`가 있어도 작업 대상이 clone에 고정되는지 시험한다. clone Git hook은 실행하지 않는다.
+- `ensure`가 안전하지 않은 clone 또는 git 메타데이터 경로를 `unsafe_path`로 건너뛰고, sync와 `scan_clone.py`가 검사와 풀기 모두에서 외부 Git 데이터에 접근하거나 파일을 수정하지 않는지 확인한다. `.git/commondir`은 거부하고 `core.worktree`, `GIT_DIR`, `GIT_INDEX_FILE`가 있어도 작업 대상이 clone에 고정되는지 시험한다. clone Git hook은 실행하지 않는다.
 - `record-usage`, refresh 상태 파일, 중단된 사용자 목록 정리가 파일 심볼릭 링크를 따라 외부에 쓰지 않는지 확인한다. 복구 marker가 잘못된 YAML이면 원문 값을 오류 출력에 넣지 않고, sync 중 바뀐 marker를 완료한 프로세스가 지우지 않는지, marker가 사라진 뒤 목록이 바뀌면 다시 복구하도록 남기는지도 확인한다.
 - `refresh-dist`가 데이터 폴더 자체의 저장소만 커밋하고, 저장소가 없을 때 상위 저장소의 index와 이력을 바꾸지 않는지 확인한다.
 - `setup`과 `refresh-dist`가 목록 파일 세 개만 지연 수신하고, UTF-8이 아닌 목록 파일에는 traceback 없이 종료 코드 5를 내는지 확인한다.
@@ -153,5 +153,6 @@ data_home.py를 바꾼 뒤 확인할 사항:
 - 형식 version이 다르면 종료 코드 5다. `setup`은 아무것도 만들지 않고, `refresh-dist`는 `.distributed/checked_at`만 기록하며 그 밖에는 바뀐 것이 없다.
 
 공통:
+- `registry_status.py`는 meta.yaml과 index.yaml에서 읽은 source id를 규칙으로 확인하고, index skill 목록과 항목 및 id 형식을 검사한다. 합계와 group은 `id_key()`로 중복 제거해 `registry.py`와 일치시킨다. id 기반 clone과 orphan 폴더 경로는 공용 안전 helper로 검사한 뒤에만 읽는다. 잘못된 항목이 source별 수에 포함되지 않는지, 심볼릭 링크, 외부 경로, 확인할 수 없는 권한에서 HEAD나 폴더 내용을 따라가지 않는지 회귀 테스트로 확인한다.
 - 새 테스트는 `tests/test_<이름>.py`로 더하고 `tests/helpers.py`의 도우미를 쓴다. 테스트 프로세스에서 플러그인 스크립트를 import하지 않는다. 명령은 하위 프로세스로 실행하고, 순수 함수(`registry.load_registry`, `meta_edit.edit_meta_text` 등)는 `run_module`로 바이트코드 쓰기를 끈 하위 프로세스에서 import해 시험한다.
 - 다른 코드에서 스크립트를 import해 확인했다면 이 디렉토리의 `__pycache__/`를 지운다.

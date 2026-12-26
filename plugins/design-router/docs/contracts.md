@@ -516,17 +516,26 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 ### registry_status.py
 
 - `registry_status.py [--home <경로>] [--json]`: 등록 현황을 출력한다. 두 목록의 파일은 데이터 폴더 잠금 안에서 읽으므로, 다른 프로세스가 배포 사본을 교체하는 동안 실행해도 교체 전이나 후의 상태 하나만 본다.
-- 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 주고, 사용자 설정이 있으면 문제 목록 앞에 `[사용자 설정]` 구역(끈 source, 끈 스킬, 우선순위, 사용 기록)을 더한다.
+- 기본 출력: 첫 줄 `home: <경로> (mode <모드>)`, source별 id, 스킬 수, 커밋 앞 7자리, clone 상태(일치, 어긋남, 없음), source 수와 총 스킬 수, 그룹별 스킬 수와 그룹 없는 스킬 수, 미처리 추가, 미처리 제거, 등록되지 않은 clone, 문제 목록. 미처리 추가 clone은 있음, 없음, 확인 불가로 표시한다. 사용자 모드에서는 배포 사본 source를 먼저 따로 보여 주고, 사용자 설정이 있으면 문제 목록 앞에 `[사용자 설정]` 구역(끈 source, 끈 스킬, 우선순위, 사용 기록)을 더한다.
 - `--json` 키: `home`, `mode`(`author` 또는 `user`), `sources[]`(`id`, `skills`, `commit`, `registry`, `clone`, `head`), `distributed_sources[]`(`id`, `commit`, `skills`, `registry`, `clone`, `head`), `distributed_source_count`, `groups`, `ungrouped`, `source_count`, `meta_source_count`, `total_skills`, `pending_add[]`(`id`, `url`, `clone`), `pending_remove[]`(`id`, `skills`, `commit`, `registry`), `orphan_clones[]`, `overrides`, `problems[]`. `pending_add[].url`의 userinfo와 query, fragment는 가린다.
-- `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. 그래서 어긋난 clone(clone이 없거나 HEAD가 기록된 커밋과 다른 source)은 `clone`이 `어긋남` 또는 `없음`인 항목이다. `pending_add[]`의 `clone`은 clone 폴더가 있는지(`있음`, `없음`)다.
-- 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나오고, clone이 없는 것은 정상이며 `problems`에 오르지 않는다. 어긋난 clone 판정은 사용자 목록에만 적용한다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
-- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다). 읽을 수 없는 폴더는 건너뛰고 `problems`에 `<경로>: 폴더를 읽을 수 없어 건너뜀 (<오류 종류>)`을 올린다. 권한이 없어 clone 폴더가 있는지 확인할 수 없는 source의 `clone`은 `없음`이다.
+- `meta.yaml`, `index.yaml`의 source id가 `meta_rules.is_source_id()`에 맞지 않으면 해당 항목을 건너뛰고 `problems`에 형식 오류를 올린다. 따라서 `source_count`, `meta_source_count`, `sources`, `pending_add`, `pending_remove`에는 유효한 id만 반영된다.
+- `sources[]`에는 데이터 폴더의 `meta.yaml`과 `index.yaml`에 모두 있는 source만 들어간다. clone이 없거나 HEAD가 기록된 commit과 다르면 `clone`은 `어긋남` 또는 `없음`이다. clone 경로와 Git 메타데이터의 안전성을 확인하지 못한 source는 HEAD를 읽지 않고 `clone`을 `어긋남`, `head`를 빈 문자열로 표시하며 `problems`에 이유를 올린다.
+- `pending_add[]`의 `clone`은 안전한 경로에서 폴더가 있으면 `있음`, 없으면 `없음`이다. 경로 안전성을 확인하지 못하면 `확인 불가`로 표시하며 폴더나 Git 메타데이터를 읽지 않는다.
+- `sources[].skills`가 목록이 아니면 빈 목록으로 처리하고 `problems`에 형식 오류를 올린다. 목록 안의 매핑이 아닌 항목과 문자열이 아니거나 빈 skill id도 각각 건너뛰고 문제로 기록한다. source별 `skills` 수와 전체 합계는 이 유효 항목만 반영한다. `total_skills`, `groups`, `ungrouped`는 비어 있지 않은 문자열 skill id를 대소문자 무시 기준으로 중복 제거해 센다. 같은 id가 여러 번 있으면 첫 항목의 group만 센다.
+- 사용자 모드에서 `sources`, `pending_add`, `pending_remove`, `source_count`, `meta_source_count`는 사용자 목록만 다룬다. 배포 사본 source의 clone 상태는 `distributed_sources[]`에만 나온다. 배포 사본 clone의 부재나 HEAD 불일치는 문제로 올리지 않지만, 경로 안전성을 확인하지 못하면 두 목록 모두 문제로 알린다. `groups`, `ungrouped`, `total_skills`는 두 목록을 합한 값이다. 사용자 목록의 id가 배포 사본에도 있으면 `problems`에 오른다.
+- `orphan_clones`는 두 목록 어디에도 없는 clone이다(점으로 시작하는 폴더는 건너뛴다). 링크가 있거나 경로 안전성을 확인할 수 없는 하위 폴더는 읽지 않고 `problems`에 올린다. 디렉터리를 열 수 없으면 `<경로>: 폴더를 읽을 수 없어 건너뜀 (<오류 종류>)`을 올린다.
 - `overrides`는 사용자 설정 `overrides.yaml`이다. 작성자 모드에서는 파일이 있어도 `null`이다. 사용자 모드에서는 `disabled_sources`(목록), `disabled_skills`(목록), `priority`(id에서 정수로 가는 매핑), `usage_log`(불리언)를 담은 매핑이며, id는 파일에 적힌 표기다. 설정 파일이 없거나 형식 오류로 적용하지 않았으면 빈 목록, 빈 매핑, `false`다. 나머지 키의 수치와 목록은 설정과 관계없이 등록 기준이다.
 - 설정의 문제는 `problems`에 오르며 종료 코드를 바꾸지 않는다. `meta.yaml`이나 `index.yaml` 가운데 하나에라도 있는 source id는 등록된 것으로 본다.
 
   | `problems`의 문구 | 조건 |
   |---|---|
   | `meta.yaml sources[<n>]: URL에 사용자 이름, 암호, 토큰, query나 fragment를 넣을 수 없음` | 등록 URL에 userinfo, query, fragment가 있다. 현황 출력은 해당 값을 가린다. |
+  | `<meta.yaml 또는 index.yaml 경로> sources[<n>]: id 형식이 잘못됨` | source id가 `meta_rules.is_source_id()`를 통과하지 못해 항목을 건너뛰었다. |
+  | `index.yaml sources[<n>]: skills 가 목록이 아님` | source의 skills 값이 목록이 아니어서 빈 목록으로 처리했다. |
+  | `<source id>: index.yaml skills[<n>]: 항목이 매핑이 아님` | skill 항목이 매핑이 아니어서 source별 수와 합계에서 제외했다. |
+  | `<source id>: index.yaml skills[<n>]: id 형식이 잘못됨` | skill id가 문자열이 아니거나 비어 있어 현황 합계에서 해당 항목을 건너뛰었다. |
+  | `<id>: clone 경로의 안전성을 확인할 수 없어 상태를 건너뜀` | 경로, 권한 또는 Git 메타데이터를 안전하다고 확인하지 못했다. clone 상태를 어긋남으로 표시하고 HEAD를 읽지 않는다. |
+  | `<경로>: 경로 안전성을 확인할 수 없어 건너뜀` | orphan 검색에서 링크가 있거나 안전성을 확인할 수 없는 하위 폴더를 건너뛰었다. |
   | `overrides.yaml 을 적용하지 않음: <이유>` | 형식 오류. stderr의 `warn:` 줄도 함께 나온다(위 "overrides.yaml (사용자 설정)"). |
   | `overrides.yaml: 등록 목록에 없는 id <id>` | `disable`이나 `priority`의 id가 두 목록에 source로도 스킬로도 없다. id마다 한 줄이다. |
   | `overrides.yaml: 읽지 못한 목록이 있어 등록 여부를 확인하지 못한 id <n>개` | 목록 파일 일부를 읽지 못했고, 읽은 목록에는 없는 id가 있다. 등록되어 있을 수 있으므로 없는 id로 알리지 않는다. |
@@ -557,9 +566,9 @@ using-design-skills의 읽기 전용 검색 스크립트다. 위치는 `<플러�
 
 ### scan_clone.py
 
-- `scan_clone.py <owner>/<repo> [--home <경로>] [--commit <커밋>]`: 등록하기 전의 clone에서 커밋 하나(생략하면 HEAD)의 모든 파일을 검사한다. 작업 트리를 읽지 않으므로 `--no-checkout`으로 받은 clone도 검사한다. 출력은 JSON이며 키는 `clone`(clone의 절대 경로)과 위 "커밋 검사"의 검사 결과 키다. `base`는 언제나 `null`이다. 정지 신호가 있어도 종료 코드는 0이다.
+- `scan_clone.py <owner>/<repo> [--home <경로>] [--commit <커밋>]`: 유효한 source id의 데이터 폴더 안 안전한 clone에서 커밋 하나(생략하면 HEAD)의 모든 파일을 검사한다. 작업 트리를 읽지 않으므로 `--no-checkout`으로 받은 clone도 검사한다. 출력은 JSON이며 키는 `clone`(clone의 절대 경로)과 위 "커밋 검사"의 검사 결과 키다. `base`는 언제나 `null`이다. 정지 신호가 있어도 종료 코드는 0이다.
 - `scan_clone.py <owner>/<repo> [--home <경로>] --commit <커밋> --unpack`: 데이터 폴더 안의 안전한 clone에만 그 커밋을 푼다. 저장소의 `.gitattributes`는 적용하지 않는다. 출력 키는 `clone`, `unpacked`(커밋 id)다. `--commit`이 없으면 종료 코드 2다.
-- clone이 없거나, 경로 또는 git 메타데이터가 안전하지 않거나, 커밋이 없거나, 끝까지 읽지 못하면 stderr에 `error:` 한 줄을 내고 종료 코드 1로 끝낸다.
+- clone id가 source 형식에 맞지 않거나, clone이 없거나, 경로 또는 git 메타데이터가 안전하지 않거나, 커밋이 없거나, 끝까지 읽지 못하면 stderr에 `error:` 한 줄을 내고 종료 코드 1로 끝낸다.
 
 세 스크립트의 JSON 출력 키와 종료 코드의 뜻은 이 문서가 정한다. 스킬 본문에는 호출 형식과 종료 코드별로 할 일을 둔다. 키 이름이나 종료 코드를 바꾸면 이 문서와 스킬 본문을 함께 고친다.
 

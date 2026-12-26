@@ -20,6 +20,26 @@
 
 2026-12-26에 `find_skills.py search --home repo --keyword offline`은 0건, `knowledge`와 `retrieval`은 대상 ConardLi 스킬을 반환하지 않는 것을 확인했다. 스킬 ID에 포함된 `article`이나 `retriever`로는 넓은 결과에 우연히 걸렸다. source별 `search_aliases`를 추가하고 `beautiful-article`과 `kb-retriever`에 영어 검색어를 등록했다. 선택 회귀 테스트 27개와 전체 테스트 470개가 통과했으며, offline sync 두 차례에서 같은 목록과 경고를 확인했다. 현재 인덱싱 대상이 아닌 별칭 경로는 경로를 드러내지 않는 source별 경고로 알린다.
 
+## 등록 현황 조회가 데이터 폴더 밖 clone 경로를 따름 (해결됨)
+
+2026-12-26에 `registry_status.py`의 source id를 외부 clone 심볼릭 링크에 연결하고 `--json`을 실행해 데이터 폴더 밖 저장소의 HEAD가 출력되는 것을 재현했다. status reader가 clone 경로와 orphan 폴더를 읽기 전에 `common.py`의 안전 helper를 적용하도록 고쳤다. `meta.yaml`과 `index.yaml`의 잘못된 source id는 건너뛰고 문제로 기록한다. 경로 안전성을 확인하지 못한 미처리 추가는 `확인 불가`로 표시해 기존 폴더처럼 재사용하지 않도록 계약과 스킬 안내를 맞췄다. 안전 helper가 권한 오류를 예외로 올리지 않도록 고쳤다. symlink, 잘못된 id, 권한 오류 회귀 테스트를 추가했다.
+
+## 등록 현황 조회가 잘못된 skill id에서 중단됨 (해결됨)
+
+2026-12-26에 `index.yaml` skill id가 목록이나 매핑이면 `registry_status.py`가 중복 집계용 집합에 넣다가 `TypeError`로 종료되는 것을 재현했다. 문자열이 아니거나 빈 id인 skill은 합계에서 건너뛰고 `problems`에 기록하도록 고쳤다. CLI 계약과 관리 스킬 안내를 갱신하고 회귀 테스트를 추가했다.
+
+## 잘못된 skill 항목이 source별 수에 포함됨 (해결됨)
+
+2026-12-26에 `index.yaml`의 `skills`에 매핑이 아닌 값과 잘못된 id를 넣으면 전체 합계에서는 빠지지만 source별 수에는 남는 것을 재현했다. `registry_status.py`가 목록과 각 항목을 읽는 경계에서 형식을 검사해 유효한 항목만 source별 수와 합계에 반영하도록 고쳤다. 잘못된 목록과 항목을 `problems`에 기록하며 계약, 관리 안내와 회귀 테스트를 갱신했다.
+
+## 등록 현황의 대소문자 id 중복 집계 (해결됨)
+
+2026-12-26에 `index.yaml`에 대소문자만 다른 skill id 두 개를 넣고 status의 total이 sync와 달라지는 것을 확인했다. 현황 합계와 group 집계가 `registry.py`, `sync.py`와 같은 `id_key()` 비교를 쓰도록 고쳤다. 첫 항목만 세는 규칙을 계약에 기록하고 회귀 테스트를 추가했다.
+
+## 등록 전 scan이 데이터 폴더 밖 clone을 읽음 (해결됨)
+
+2026-12-26에 `scan_clone.py`를 안전하지 않은 clone 심볼릭 링크에 실행해 `--unpack` 없이도 외부 Git 저장소의 커밋을 읽는 것을 재현했다. 모든 검사와 풀기에서 source id와 clone 경로를 확인하고, `common.is_safe_clone_path()`를 통과하지 않으면 Git을 실행하지 않도록 고쳤다. 보안 규칙과 CLI 계약을 갱신하고 회귀 테스트를 추가했다.
+
 ## 등록 스킬 지시와 라우터 규칙의 경계를 문서화함
 
 2026-12-22에 다음 실행 규칙을 `using-design-skills`와 `security.md`에 추가했다.
